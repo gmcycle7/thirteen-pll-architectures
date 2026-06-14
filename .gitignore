@@ -1,0 +1,7 @@
+# Local Claude Code tooling / editor config (not part of the site)
+.claude/
+
+# macOS / editor junk
+.DS_Store
+*.swp
+*~

@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="單一個週期間（cycle-to-cycle）抖動數值（30 fs，f0 = 14.4 GHz）如何經由隨機漫步（Wiener）模型變成整條 1/f^2 自由運行 VCO 相位雜訊曲線：完整推導、實算數字（D = 6.48e-18 s、L(1 MHz) = -91.7 dBc/Hz）、可執行的 NumPy 驗證，以及十三種架構的主公式轉角預覽。">
+<link rel="icon" href="favicon.svg">
+<title>從 VCO C2C 抖動到相位雜訊 | 十三種 PLL 架構</title>
+<link rel="stylesheet" href="vendor/katex/katex.min.css">
+<link rel="stylesheet" href="css/site.css">
+</head>
+<body data-page="02" data-lang="zh">
+
+<!-- CONTENT -->
+<div class="crumb">第 2 頁 · 自由運行 VCO · 貫穿後續每一頁的隨機漫步模型</div>
+<h1>從 VCO 週期間（Cycle-to-Cycle）抖動到相位雜訊</h1>
+<p class="subtitle">自由運行振盪器沒有任何參考可依靠，因此其時序誤差是一種隨機漫步
+（random walk）——一個變異數無上界持續增長的 Wiener process。本頁將一步一步說明，
+這單一張圖像如何把<em>一個</em>實測數值 $\sigma_{\mathrm{VCO,c2c}}$ 變成<em>一整條</em>
+具有典型 $1/f^2$（−20 dB/dec）斜率的相位雜訊曲線，接著推導出後續每一頁都會重複使用的
+主積分。本比較中的十三種架構，每一種究其本質都是一台用來截斷該漫步的機器；第 3–15 頁問的
+只是每一種架構<em>在何處</em>把它切斷。</p>
+
+<div class="key">
+  <span class="callout-t">先講結論</span>
+  <p style="margin:.2em 0 0">對自由運行 VCO 而言，每週期的時序變異數 $\sigma_T^2$ 是
+  <em>唯一</em>的自由度。它決定了擴散率 $D$，$D$ 決定了時序抖動 PSD，
+  時序抖動 PSD 又決定了相位雜訊 PSD。因此</p>
+  $$ \boxed{\;\sigma_{\mathrm{VCO,c2c}}\;\Longleftrightarrow\;\text{one }1/f^2\text{ free-running phase-noise line}\;} $$
+  <p style="margin:.4em 0 0">斜率永遠是 −20 dB/dec；而<em>位準</em>完全由
+  $\sigma_{\mathrm{VCO,c2c}}$（以及 $f_0$）決定。在本站的標準工作點——由
+  $f_{\mathrm{ref}} = 3.6$ GHz、$N = 4$ 得到 $f_0 = 14.4$ GHz，$\sigma_{\mathrm{VCO,c2c}} = 30$ fs——
+  這條線在 1 MHz 偏移處通過 $-91.7$ dBc/Hz。這個數字的每一位數，我們都會親手算出來。</p>
+</div>
+
+<h2>1 · 自由運行的時序抖動是一個 Wiener process</h2>
+
+<p>在孤立的振盪器中，每個週期都會被獨立地擾動：諧振槽（tank）與主動元件中的熱雜訊，
+使波形在每一個週期都稍微早一點或稍微晚一點越過門檻——而且由於沒有回授把它拉回來，
+這個誤差永遠不會被遺忘。把第 $n$ 個週期建模為</p>
+
+$$ T_n = T_{\mathrm{vco}} + \eta_n,\qquad
+   \eta_n \text{ zero-mean, independent, } \mathrm{Var}[\eta_n]=\sigma_T^2 , $$
+
+<p>其中 $T_{\mathrm{vco}}=1/f_0$，$\sigma_T$ 為單一週期（絕對週期）抖動。
+相鄰 $\eta_n$ 彼此獨立是一項明確的假設：這就是 <strong>white-FM</strong> 模型。
+真實 VCO 在 flicker corner 以上符合這個假設；在 flicker corner 以下，$1/f$ 元件雜訊
+會使相鄰週期彼此相關，並加入一段 $1/f^3$ 的相位雜訊區域，本模型刻意將其排除在外。</p>
+
+<p><strong>第一步——把 $\sigma_T$ 與實測的週期間抖動連起來。</strong>週期間抖動
+（cycle-to-cycle jitter）$\sigma_{\mathrm{VCO,c2c}}$ 的定義（第 1 頁）是相鄰兩個週期
+<em>差值</em> $\Delta T_n = T_{n+1}-T_n=\eta_{n+1}-\eta_n$ 的 RMS。把變異數展開，
+並利用獨立性消去交叉項：</p>
+
+$$ \mathrm{E}[\Delta T_n^2]
+   = \mathrm{E}[\eta_{n+1}^2] + \mathrm{E}[\eta_n^2] - 2\,\mathrm{E}[\eta_{n+1}\eta_n]
+   = \sigma_T^2 + \sigma_T^2 - 0 = 2\sigma_T^2
+   \;\Longrightarrow\;
+   \sigma_{T}=\frac{\sigma_{\mathrm{VCO,c2c}}}{\sqrt2}. $$
+
+<p><strong>第二步——累積。</strong>第 $k$ 個邊緣在
+$t_k = k\,T_{\mathrm{vco}} + x_k$ 觸發，其絕對時序誤差為
+$x_k=\sum_{n=1}^{k}\eta_n$——一個離散的<strong>隨機漫步（random walk）</strong>。
+再次利用獨立性可得 $\mathrm{Var}[x_k]=k\,\sigma_T^2$：變異數隨週期數<em>線性</em>增長，
+這正是連續極限下 Wiener process 的定義性質。不存在任何穩態變異數；只有增量是平穩的。
+由於 VCO 每秒完成 $f_0$ 個週期，$k=f_0 t$，且
+$\mathrm{Var}[x(t)]=\sigma_T^2 f_0\, t \equiv D\,t$，其中</p>
+
+$$ D = \sigma_T^2\, f_0 = \tfrac12\,\sigma_{\mathrm{VCO,c2c}}^2\, f_0 . $$
+
+<p>這個<strong>擴散率（diffusion rate）</strong>$D$ 就是自由運行 VCO 的全部指紋——
+一個單位為 $\mathrm{s^2/s}=\mathrm{s}$ 的單一純量。</p>
+
+<div class="note">
+  <span class="callout-t">實例演算 1 — σ_T、D，以及邊緣會漂多遠</span>
+  <p style="margin:.2em 0 0">在標準工作點，$f_0=14.4$ GHz（$T_{\mathrm{vco}}=69.44$ ps），
+  $\sigma_{\mathrm{VCO,c2c}}=30$ fs：</p>
+  $$ \sigma_T=\frac{30\ \mathrm{fs}}{\sqrt2}=21.21\ \mathrm{fs}
+     \quad\Big(\approx 3\times10^{-4}\ \text{of one period}\Big), $$
+  $$ D=\tfrac12\,(30\times10^{-15})^2\,(14.4\times10^{9})
+     =\tfrac12\,(9.0\times10^{-28})(1.44\times10^{10})
+     =6.48\times10^{-18}\ \mathrm{s}. $$
+  <p style="margin:.4em 0 0">自由運行一段時間 $t$ 之後的 RMS 漂移量為 $\sqrt{D t}$：
+  經過 1 µs 是 $\sqrt{6.48\times10^{-24}}=2.55$ ps（一個週期的 3.7 %——看起來仍像
+  一個時脈）；經過 1 ms 則是 $80.5$ ps——<em>已超過一整個 VCO 週期</em>。一個每週期
+  僅 21 fs 的振盪器，被放著不管一毫秒之後，就再也分不清哪個邊緣是哪個了。這種無上界的
+  增長，正是本站每一種架構存在的理由。</p>
+</div>
+
+<p>下方程式片段會建立 4000 條這樣的漫步，從資料中量測週期間抖動與擴散率，
+並與閉式解比較。兩者都是與慣例無關的時域量——目前還不需要任何頻譜定義。</p>
+
+<pre><code>import numpy as np
+rng = np.random.default_rng(1)
+f0, sigma_c2c = 14.4e9, 30e-15
+sigma_T = sigma_c2c/np.sqrt(2)          # 21.21 fs per-period jitter
+M, K = 4000, 512                        # 4000 walks, 512 cycles each
+eta = rng.normal(0.0, sigma_T, (M, K))  # per-cycle timing increments
+x = np.cumsum(eta, axis=1)              # absolute edge error: a random walk
+# (1) cycle-to-cycle jitter = RMS of adjacent-period difference = sqrt(2)*sigma_T
+c2c = np.std(np.diff(eta, axis=1))
+# (2) Var[x_k] grows linearly in k: slope = sigma_T^2 per cycle  -&gt;  D = slope*f0
+k = np.arange(1, K+1)
+var_k = x.var(axis=0)
+slope = np.sum(k*var_k)/np.sum(k*k)     # least-squares fit through the origin
+D_hat = slope*f0
+D_th  = 0.5*sigma_c2c**2*f0             # theory: 6.48e-18 s
+print(f"c2c measured : {c2c*1e15:6.2f} fs   (theory 30.00 fs)")
+print(f"D   measured : {D_hat:.3e} s  (theory {D_th:.3e} s)")
+print(f"RMS at k=512 : {np.sqrt(var_k[-1])*1e15:6.1f} fs  "
+      f"(theory sqrt(512)*sigma_T = {np.sqrt(512)*sigma_T*1e15:.1f} fs)")
+# import matplotlib.pyplot as plt; plt.plot(k, np.sqrt(var_k)*1e15); plt.show()</code></pre>
+
+<p>典型輸出：<code>c2c measured : 29.99 fs</code>、<code>D measured : 6.7e-18 s</code>，
+對照理論值 $6.48\times10^{-18}$ s——擴散率的估計落在百分之幾以內（4000 條漫步系集的
+Monte-Carlo 誤差），而 c2c 檢查則精確地驗證了 $\sqrt2$ 關係。</p>
+
+<div class="note">
+  <span class="callout-t">為何稱為「white-FM」</span>
+  <p style="margin:.2em 0 0">每週期固定的<em>時序</em>變異數，等價於一個平坦
+  （白色）的<em>頻率</em>起伏頻譜。對白頻率雜訊積分一次，會得到隨機漫步的相位——也就是
+  Leeson 模型中的「white-FM」區域。那一次積分恰恰就是接下來要推導的
+  $1/f^2$ 相位雜訊斜率；其中沒有任何擬合參數，只有 $D$。</p>
+</div>
+
+<h2>2 · 從漫步到時序抖動 PSD</h2>
+
+<p>進入連續極限：$x(t)$ 滿足 $\dot x = \nu(t)$，其中 $\nu$ 是白色的週期起伏過程，
+其歸一化方式使得純積分能重現第 1 節的擴散律 $\mathrm{Var}[x(t)]=Dt$。積分是一個
+轉移函數為 $1/(j2\pi f)$ 的線性系統，因此它把平坦的增量頻譜映射成 $1/(2\pi f)^2$ 的
+功率頻譜。在本站全程採用的單邊慣例（SPEC §2）下，與擴散率 $D$ 一致的唯一 PSD 為</p>
+
+$$ S_{x,\mathrm{VCO}}(f) = \frac{D}{(2\pi f)^2}. $$
+
+<p>依序做幾個 sanity check。<em>單位：</em>$D$ 的單位是 s，$(2\pi f)^2$ 的單位是
+$\mathrm{Hz^2}$，因此 $S_{x,\mathrm{VCO}}$ 的單位是 $\mathrm{s^2/Hz}$——一個時序抖動
+密度。<em>形狀：</em>振幅上積分一次是 $1/f$，因此功率上是 $1/f^2$：−20 dB/dec。
+緩慢的漂移非常巨大，快速的起伏非常微小。<em>發散：</em>當 $f\to0$ 時
+$\int_0 S_{x,\mathrm{VCO}}\,df$ 發散——這是無上界變異數增長在頻譜上的重述——
+也是沒有絕對時間參考的振盪器的標誌。後續每一頁馴服的，正是這個發散。</p>
+
+<div class="note">
+  <span class="callout-t">實例演算 2 — 時序抖動 PSD 的一個抽查值</span>
+  <p style="margin:.2em 0 0">在 1 MHz 偏移處：
+  $S_{x,\mathrm{VCO}}(1\,\mathrm{MHz})=\dfrac{6.48\times10^{-18}}{(2\pi\times10^{6})^2}
+  =\dfrac{6.48\times10^{-18}}{3.95\times10^{13}}=1.64\times10^{-31}\ \mathrm{s^2/Hz}
+  =0.164\ \mathrm{fs^2/Hz}$，亦即約 $0.41\ \mathrm{fs}/\sqrt{\mathrm{Hz}}$。以每赫茲來看
+  微不足道——但往 DC 方向積分下去就會發散。</p>
+</div>
+
+<div class="warnbox">
+  <span class="callout-t">慣例警告——因子 2 就藏在這裡</span>
+  <p style="margin:.2em 0 0">單邊與雙邊 PSD，加上下面的 SSB 定義
+  $L(f)=S_{\phi}/2$，會在同樣「標準」的教科書之間搬動因子 2。本站一次性地固定一組
+  內部一致的慣例：$S_{x,\mathrm{VCO}}=D/(2\pi f)^2$ 為單邊、$L=10\log_{10}(S_\phi/2)$，
+  以及第 5 節的積分 $\sigma^2=D/(8\pi f_c)$——正是 <code>js/pll-core.js</code> 所實作的
+  那一組。把兩本書的慣例混著用，你的 jitter 數字就會悄悄地移動 $\sqrt2$；
+  全部在同一組慣例裡推導，它們就不可能出錯。</p>
+</div>
+
+<h2>3 · 從時序抖動到相位雜訊：$1/f^2$ 曲線</h2>
+
+<p>過量相位與時序抖動是同一個物理量、只是單位不同。一個被位移 $x$ 的邊緣，
+等於被位移了一整個週期的 $x/T_{\mathrm{vco}}$ 比例，也就是相位
+$\phi = 2\pi x/T_{\mathrm{vco}} = 2\pi f_0\, x$。確定性的線性縮放會把 PSD 乘上
+其平方：</p>
+
+$$ S_{\phi,\mathrm{VCO}}(f) = (2\pi f_0)^2\, S_{x,\mathrm{VCO}}(f)
+   = \frac{(2\pi f_0)^2\, D}{(2\pi f)^2}. $$
+
+<p>有兩點可以讀出。第一，對偏移的依賴純粹是 $1/f^2$：以分貝表示就是一條斜率為
+$-20\ \mathrm{dB/dec}$ 的直線，也就是<strong>典型自由運行斜率</strong>。第二，
+位準由 $(2\pi f_0)^2 D=(2\pi f_0)^2\cdot\tfrac12\sigma_{\mathrm{VCO,c2c}}^2 f_0$ 決定——
+亦即在 $f_0$ 固定後，完全由 $\sigma_{\mathrm{VCO,c2c}}$ 決定。相位雜訊規格書引用的是
+以 dBc/Hz 為單位的單邊帶比值 $L(f)$——單邊相位 PSD 的一半再取對數刻度
+（在小角度範圍內成立，即量測頻帶內的積分相位 $\ll1$ rad）：</p>
+
+$$ L(f) = 10\log_{10}\!\left(\frac{S_{\phi,\mathrm{VCO}}(f)}{2}\right)\;[\mathrm{dBc/Hz}]. $$
+
+<div class="note">
+  <span class="callout-t">實例演算 3 — 30 fs → D → L(f)，全程沒有任何擬合</span>
+  <p style="margin:.2em 0 0">$(2\pi f_0)^2/(2\pi f)^2$ 因子化簡為 $(f_0/f)^2$；在
+  $f=1$ MHz、$f_0=14.4$ GHz 時即 $(1.44\times10^{4})^2=2.07\times10^{8}$。於是</p>
+  $$ S_{\phi,\mathrm{VCO}}(1\,\mathrm{MHz})=\Big(\frac{f_0}{f}\Big)^2 D
+     =(2.07\times10^{8})(6.48\times10^{-18})=1.34\times10^{-9}\ \mathrm{rad^2/Hz}, $$
+  $$ L(1\,\mathrm{MHz})=10\log_{10}\!\frac{1.34\times10^{-9}}{2}=-91.7\ \mathrm{dBc/Hz}. $$
+  <p style="margin:.4em 0 0">往上一個十倍頻程，這條線恰好低 20 dB：
+  $L(10\,\mathrm{MHz})=-111.7$ dBc/Hz。而在 90.71 MHz——這個工作點在第 8 頁產生的
+  injection lock range $f_L$——它讀作 $-130.9$ dBc/Hz。把這三個抽查值記好；
+  架構頁面正是繞著這幾個偏移把這條線彎折。</p>
+</div>
+
+<p>下方圖表為標準 VCO 繪製的正是這個 $L(f)$，直接取自引擎的自由運行輸出，
+並標註了 $-20\ \mathrm{dB/dec}$ 的參考斜率與 1 MHz 處的抽查點。</p>
+
+<div id="freePN" class="chart"></div>
+<p class="figcap"><b>圖 2.1 — 自由運行 VCO 相位雜訊。</b>$L(f)$ 取自
+<code>PLL.phaseNoise('conv',{}).free</code>，於標準工作點（$f_0=14.4$ GHz，
+$\sigma_{\mathrm{VCO,c2c}}=30$ fs）。整個頻譜在所有偏移範圍內都是一條斜率為
+$-20$ dB/dec 的單一 $1/f^2$ 直線——沒有轉角、沒有底線——因為自由運行振盪器
+不會對自己的相位施加任何高通。1 MHz 偏移處的點狀標記讀值 $-91.7$ dBc/Hz，
+正是上面手算的數值。後續每一頁都會加上一個轉角，把這條線彎折。</p>
+
+<div class="key">
+  <span class="callout-t">一個數值 ⇔ 一條線</span>
+  <p style="margin:.2em 0 0">沒有別的需要指定。給定 $f_0$ 與這一個數值
+  $\sigma_{\mathrm{VCO,c2c}}$，擴散率 $D=\tfrac12\sigma_{\mathrm{VCO,c2c}}^2 f_0$ 就確定了，
+  隨之確定的還有 $S_{x,\mathrm{VCO}}$、$S_{\phi,\mathrm{VCO}}$ 以及 dBc/Hz 曲線 $L(f)$。這就是為什麼
+  週期間抖動是整個比較的正確「貨幣」：它是自由運行 VCO 雜訊的最小描述。</p>
+</div>
+
+<p>十行 NumPy 就能重現完整流程，並對引擎做三個抽查：</p>
+
+<pre><code>import numpy as np
+f0, fref, N, sigma_c2c = 14.4e9, 3.6e9, 4, 30e-15
+D = 0.5*sigma_c2c**2*f0                  # 6.48e-18 s
+def L_free(f):                           # SSB phase noise, dBc/Hz
+    S_phi = (f0/f)**2 * D                # = (2*pi*f0)^2 * D / (2*pi*f)^2
+    return 10*np.log10(S_phi/2)
+for f, eng in [(1e6, -91.7), (1e7, -111.7), (90.71e6, -130.9)]:
+    print(f"f = {f/1e6:6.2f} MHz : L = {L_free(f):6.1f} dBc/Hz  (engine {eng})")
+print(f"slope: L(10 MHz) - L(1 MHz) = {L_free(1e7)-L_free(1e6):.1f} dB  (-20 dB/dec)")
+print(f"multiplied-reference lift 20*log10(N) = {20*np.log10(N):.2f} dB")</code></pre>
+
+<p>輸出：$-91.7$、$-111.7$、$-130.9$ dBc/Hz——與引擎吻合到所顯示的位數——另外還有
+一個值得提早認識的數字：經相位倍乘的參考出現在輸出端時，會被抬升
+$20\log_{10}N = 12.04$ dB（$N=4$）。這個不算大的抬升（在高 $N$ 時會大得多），
+就是第 16–17 頁裡十三種架構的帶外 VCO 雜訊所要與之交換的帶內底線。</p>
+
+<h2>4 · 位準隨 $\sigma_{\mathrm{VCO,c2c}}$（以及 $f_0^{\,3}$）縮放；斜率則不變</h2>
+
+<p>由於 $S_{\phi,\mathrm{VCO}}\propto\sigma_{\mathrm{VCO,c2c}}^2$，把週期間抖動加倍
+會使整條相位雜訊曲線抬升 $20\log_{10}2\approx6\ \mathrm{dB}$——在每一個偏移上都是
+均勻地抬升。圖表把 $\sigma_{\mathrm{VCO,c2c}}\in\{15,30,60\}$ fs 的自由運行曲線
+疊在一起，每一條都是用不同的 <code>sigmaC2C</code> 重新執行引擎所得。這些線彼此平行：
+每加倍一次，曲線就上移 6 dB，而 $-20\ \mathrm{dB/dec}$ 斜率則完全保持不變。</p>
+
+<div id="pnVsC2C" class="chart"></div>
+<p class="figcap"><b>圖 2.2 — 位準隨 $\sigma_{\mathrm{VCO,c2c}}$ 平移，斜率不變。</b>
+自由運行 $L(f)$ 取自 <code>PLL.phaseNoise('conv',{sigmaC2C:v}).free</code>，對應
+$\sigma_{\mathrm{VCO,c2c}}\in\{15,30,60\}$ fs，$f_0=14.4$ GHz。$\sigma_{\mathrm{VCO,c2c}}$
+每加倍一次，曲線抬升 $20\log_{10}2\approx6$ dB；三條都維持為斜率 $-20$ dB/dec 的直線。
+位準是 $\sigma_{\mathrm{VCO,c2c}}$ 唯一控制的東西。</p>
+
+<p>還有第二個更隱晦的旋鈕：振盪頻率本身。把位準寫開，
+$S_{\phi,\mathrm{VCO}}(f)=(f_0/f)^2 D=\tfrac12\sigma_{\mathrm{VCO,c2c}}^2\,f_0^{\,3}/f^2$——
+在<em>週期間抖動固定</em>的情況下，相位雜訊位準隨 $f_0^{\,3}$ 增長
+（每個頻率比 $30\log_{10}$）：一個 $f_0^2$ 來自把時間換算成相位，一個 $f_0$ 來自
+每秒取了更多帶雜訊的週期。因此只用 $L(f)$ 比較振盪器會偏袒慢的那一個；
+用 $\sigma_{\mathrm{VCO,c2c}}$（或以週期歸一化的 jitter）來比，才是公平的對決。</p>
+
+<div class="paper">
+  <span class="callout-t">論文依據</span>
+  <p style="margin:.2em 0 0">對照 Lee &amp; Wang（JSSC 2009）做尺度檢查：他們 chip-A 的
+  20-GHz VCO，若擁有與我們標準的 14.4-GHz 振盪器相同的 30-fs 週期間抖動，其曲線會在
+  每一個偏移上都比我們的<em>高</em> $10\log_{10}\big((20/14.4)^3\big)=4.3$ dB——
+  純粹來自 $f_0^{\,3}$ 縮放，而每週期的物理完全相同。同一種貨幣，不同的匯率。</p>
+</div>
+
+<div class="tablewrap">
+<table>
+<thead><tr><th>量</th><th>表示式</th><th>對 $\sigma_{\mathrm{VCO,c2c}}$ 的依賴</th><th>標準工作點下的數值</th></tr></thead>
+<tbody>
+<tr><td>單一週期抖動</td><td>$\sigma_T=\sigma_{\mathrm{VCO,c2c}}/\sqrt2$</td><td>$\propto\sigma_{\mathrm{VCO,c2c}}$</td><td>21.21 fs</td></tr>
+<tr><td>擴散率</td><td>$D=\tfrac12\sigma_{\mathrm{VCO,c2c}}^2 f_0$</td><td>$\propto\sigma_{\mathrm{VCO,c2c}}^2$</td><td>$6.48\times10^{-18}$ s</td></tr>
+<tr><td>時序抖動 PSD</td><td>$S_{x,\mathrm{VCO}}(f)=D/(2\pi f)^2$</td><td>$\propto\sigma_{\mathrm{VCO,c2c}}^2$</td><td>1 MHz 處 $0.164\ \mathrm{fs^2/Hz}$</td></tr>
+<tr><td>相位雜訊 PSD</td><td>$S_{\phi,\mathrm{VCO}}(f)=(2\pi f_0)^2 D/(2\pi f)^2$</td><td>$\propto\sigma_{\mathrm{VCO,c2c}}^2$</td><td>1 MHz 處 $1.34\times10^{-9}\ \mathrm{rad^2/Hz}$</td></tr>
+<tr><td>$L(f)$ 位準</td><td>$L(f)=10\log_{10}(S_{\phi,\mathrm{VCO}}/2)$</td><td>$+20\log_{10}$（比值）dB <span class="tag mid">斜率固定</span></td><td>1 MHz 處 $-91.7$ dBc/Hz</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>5 · 截斷漫步：推導主公式</h2>
+
+<p>自由運行曲線在低偏移處發散——其積分後的總變異數為無限大。沒有任何真實的 PLL
+輸出長這樣，因為每一個迴路都盯著一個乾淨的參考，並把緩慢的漂移拉回來。在數學上，
+任何「量測相位並回饋一個復原力」的修正機制，都會把 $S_{x,\mathrm{VCO}}$ 乘上一個
+<strong>高通（high-pass）</strong>$|H_{\mathrm{hp}}(f)|^2$：比迴路反應速率更慢的漂移
+被移除，更快的漂移則原封不動地溜過去。取最簡單的模型——轉角位於 $f_c$ 的一階高通——
+然後積分。攤在桌上的假設：只有 white FM（第 1 節）、一階響應（沒有 peaking）、
+只計 VCO 雜訊（輸入雜訊在第 16–17 頁加入）。</p>
+
+<p><strong>第一步——轉移函數。</strong>
+$H_{\mathrm{hp}}(f)=\dfrac{jf/f_c}{1+jf/f_c}\;\Rightarrow\;
+|H_{\mathrm{hp}}(f)|^2=\dfrac{f^2}{f^2+f_c^2}.$</p>
+
+<p><strong>第二步——被積函數。</strong>乘上漫步的 PSD；$f^2$ 因子相消：</p>
+
+$$ |H_{\mathrm{hp}}(f)|^2\,S_{x,\mathrm{VCO}}(f)
+   =\frac{f^2}{f^2+f_c^2}\cdot\frac{D}{4\pi^2 f^2}
+   =\frac{D}{4\pi^2}\cdot\frac{1}{f^2+f_c^2}. $$
+
+<p>注意兩端剛剛發生了什麼：當 $f\to0$ 時，高通的零點恰好消去 $1/f^2$ 發散，
+留下有限常數 $D/(4\pi^2 f_c^2)$；當 $f\to\infty$ 時，被積函數以 $1/f^2$ 下降。
+積分在兩個極限都收斂——迴路馴服了漫步。</p>
+
+<p><strong>第三步——積分。</strong>代換 $f=f_c u$、$df=f_c\,du$，並利用
+$\int_0^\infty \frac{du}{1+u^2}=\frac{\pi}{2}$：</p>
+
+$$ \sigma_{\mathrm{PLL,VCO}}^2=\int_0^\infty |H_{\mathrm{hp}}(f)|^2\,S_{x,\mathrm{VCO}}(f)\,df
+   =\frac{D}{4\pi^2}\cdot\frac{1}{f_c}\cdot\frac{\pi}{2}
+   =\frac{D}{8\pi f_c}=\frac{\sigma_{\mathrm{VCO,c2c}}^2\, f_0}{16\pi f_c}. $$
+
+<p><strong>第四步——歸一化。</strong>除以 $\sigma_{\mathrm{VCO,c2c}}^2$ 再開根號。
+結果就是後續每一頁都依賴的<strong>主公式</strong>：</p>
+
+$$ \boxed{\;\sigma_{\mathrm{PLL,VCO,arch}} = K_{\mathrm{arch}}\,\sigma_{\mathrm{VCO,c2c}},
+   \qquad K_{\mathrm{arch}} = c_{\mathrm{arch}}\sqrt{\dfrac{f_0}{f_{c,\mathrm{arch}}}}\;} $$
+
+<p>其中對一階高通類的架構，$c_{\mathrm{arch}}=\tfrac{1}{\sqrt{16\pi}}\approx0.141$。
+十三種架構唯一改變的，就是轉角 $f_{c,\mathrm{arch}}$ <em>位在何處</em>——迴路頻寬
+（loop bandwidth）、重置率、注入鎖定範圍（injection lock range），或是 FIR filter
+解鎖的無 ΔΣ 頻寬——而絕不會
+改變我們在這裡用一個數值建構出來的底層 $1/f^2$ 曲線。</p>
+
+<div class="note">
+  <span class="callout-t">實例演算 4 — 標準工作點下的傳統 PLL</span>
+  <p style="margin:.2em 0 0">傳統迴路把轉角放在它的頻寬上，
+  $f_{c}=f_{\mathrm{BW}}=2$ MHz：</p>
+  $$ K_{\mathrm{conv}}=0.141\sqrt{\frac{14.4\times10^{9}}{2\times10^{6}}}
+     =0.141\sqrt{7200}=0.141\times84.85=11.97, $$
+  $$ \sigma_{\mathrm{PLL,VCO,conv}}=11.97\times30\ \mathrm{fs}=359\ \mathrm{fs}
+     \;\;(\approx0.52\,\%\text{ of }T_{\mathrm{vco}}). $$
+  <p style="margin:.4em 0 0">為什麼是每週期抖動的十二倍？迴路的反應時間尺度為
+  $1/(2\pi f_{\mathrm{BW}})\approx80$ ns $\approx1150$ 個 VCO 週期；透過積分仔細記帳，
+  穩態的堆積量等於 $f_0/(16\pi f_{\mathrm{BW}})\approx143$ 步未受約束、每步 $\sigma_T$
+  的單週期步伐：$\sqrt{143}\times21.21\ \mathrm{fs}\approx254\ \mathrm{fs}$……再乘上
+  $\sqrt2$ 換回 c2c 單位，得到同樣的 359 fs。迴路慢、韁繩長、堆積大——而且堆積量
+  只以 $1/\sqrt{f_c}$ 的速度縮小，這就是為什麼轉角的「地皮」如此昂貴。</p>
+</div>
+
+<p>下方程式片段以數值方式對第三步積分（完全不用閉式解），然後把轉角掃過各架構
+在標準工作點的相異轉角值——重現第 6 節的表格（SSPLL、OSPLL、ADPLL 與 Bang-Bang 都與傳統 PLL 共用同一轉角、DTC-FracN 與 FIR-FracN 共用同一轉角，故掃描中每個值只列一次）：</p>
+
+<pre><code>import numpy as np
+f0, fBW, sigma_c2c = 14.4e9, 2e6, 30e-15
+D  = 0.5*sigma_c2c**2*f0                      # 6.48e-18 s
+f  = np.logspace(2, 12, 200001)               # 100 Hz .. 1 THz, log grid
+fc = fBW                                      # conventional: corner = loop BW
+Sx   = D/(2*np.pi*f)**2                       # timing-jitter PSD  [s^2/Hz]
+Hhp2 = f**2/(f**2 + fc**2)                    # first-order high-pass |H|^2
+var_num = np.trapezoid(Hhp2*Sx, f)            # np.trapz on NumPy &lt; 2.0
+sig_num = np.sqrt(var_num)
+sig_cf  = np.sqrt(D/(8*np.pi*fc))             # closed form D/(8*pi*fc)
+c = 1/np.sqrt(16*np.pi)                       # = 0.141
+print(f"numeric integral : {sig_num*1e15:6.1f} fs")
+print(f"closed form      : {sig_cf*1e15:6.1f} fs  (K = {c*np.sqrt(f0/fc):.2f})")
+corners = {'conv':2e6, 'sspll':2e6, 'afpll':8e6, 'fpec':10e6,
+           'casc':360e6, 'injpll':90.71e6, 'firfn':900e6}  # casc: f_int/20; firfn: f_REF/4
+for a, fca in corners.items():
+    K = c*np.sqrt(f0/fca)
+    print(f"{a:7s} fc = {fca/1e6:6.2f} MHz  K = {K:5.2f}  sigma = {K*sigma_c2c*1e15:6.1f} fs")
+K_mdll = 0.5*np.sqrt(4)                       # discrete reset: c = 1/2, fc = fref
+print(f"mdll    fc = 3600.00 MHz  K = {K_mdll:5.2f}  sigma = {K_mdll*sigma_c2c*1e15:6.1f} fs")</code></pre>
+
+<p>輸出：數值積分 359.0 fs、閉式解 359.0 fs——吻合到四位數——接著得到
+conv/sspll/afpll/fpec/casc/injpll/firfn 的 $K=11.97/11.97/5.98/5.35/0.89/1.78/0.56$，以及 MDLL 的
+$K=1.00$，與引擎的 <code>PLL.jitterRatioTable</code> 完全一致。</p>
+
+<div class="warnbox">
+  <span class="callout-t">乾淨公式失準之處</span>
+  <p style="margin:.2em 0 0">三個誠實的但書。(1) <em>只有 white FM：</em>真實 VCO 在
+  元件 flicker corner 以下還會加上一段 $1/f^3$ 的 flicker 區域；主積分只計入 white-FM
+  的部分，因此把轉角 $f_c$ 放到 flicker corner 以下會低估殘餘量。
+  (2) <em>一階高通：</em>真實的 type-II 迴路會在 $f_{\mathrm{BW}}$ 附近 peaking；
+  peaking 會把 $\sigma$ 乘上一個大於 1 的 O(1) 因子。(3) <em>連續 vs 離散：</em>
+  每個參考邊緣施加一次的修正——MDLL 的硬重置、注入鎖定 PLL 每 $N$ 個週期一次的脈衝——
+  需要離散分析。MDLL 把 $c$ 換成 $\tfrac12$ 並取 $f_c=f_{\mathrm{ref}}$（SPEC §3.2），
+  而注入的離散 AR 處理則比連續形式高出一個 O(1) 因子（SPEC §3.3，於第 7–8 頁推導）。
+  $\sqrt{f_0/f_c}$ 的縮放在這三種情況下都依然成立。</p>
+</div>
+
+<h2>6 · 每種架構把轉角放在哪裡</h2>
+
+<p>現在每一個架構頁面都化約成恰好一個問題：<em>這個迴路對今天這條 $1/f^2$ 曲線
+施加了什麼樣的高通轉角？</em>以下是標準工作點
+（$f_0=14.4$ GHz，$f_{\mathrm{ref}}=3.6$ GHz，$N=4$，$f_{\mathrm{BW}}=2$ MHz，
+$\sigma_{\mathrm{VCO,c2c}}=30$ fs）的答案卷，每一個數字都來自 <code>PLL.kArch</code>：</p>
+
+<div class="tablewrap">
+<table>
+<thead><tr><th>架構</th><th>施加在 $1/f^2$ 曲線上的轉角 $f_{c,\mathrm{arch}}$</th><th>數值</th><th>$K_{\mathrm{arch}}$</th><th>$\sigma_{\mathrm{PLL,VCO}}$</th><th>相對於 conv</th><th>推導頁面</th></tr></thead>
+<tbody>
+<tr><td><span class="chip c-conv"></span>傳統 PLL</td><td>$f_{\mathrm{BW}}$ —— 即迴路頻寬本身</td><td>2 MHz</td><td>11.97</td><td>359 fs</td><td><span class="tag bad">1.00</span></td><td><a href="03-conventional-pll.zh.html">第 3 頁</a></td></tr>
+<tr><td><span class="chip c-sspll"></span>SSPLL</td><td>$f_{\mathrm{BW}}$（固定頻寬下不變；降低的是輸入端折算雜訊）</td><td>2 MHz</td><td>11.97</td><td>359 fs</td><td><span class="tag bad">1.00</span></td><td><a href="04-sspll.zh.html">第 4 頁</a></td></tr>
+<tr><td><span class="chip c-afpll"></span>AFPLL</td><td>$(1+A_{\mathrm{ff}})f_{\mathrm{BW}}$ —— feedforward 延伸轉角</td><td>8 MHz</td><td>5.98</td><td>179.5 fs</td><td><span class="tag mid">0.50</span></td><td><a href="05-afpll.zh.html">第 5 頁</a></td></tr>
+<tr><td><span class="chip c-fpec"></span>快速相位誤差修正</td><td>$(1+\beta_{\mathrm{fpec}})f_{\mathrm{BW}}$ —— 快速修正拓寬有效頻寬</td><td>10 MHz</td><td>5.35</td><td>160.6 fs</td><td><span class="tag mid">0.45</span></td><td><a href="06-fpec.zh.html">第 6 頁</a></td></tr>
+<tr><td><span class="chip c-mdll"></span>MDLL</td><td>$\approx f_{\mathrm{ref}}$ —— 每 $N$ 個週期硬重置一次（$c=\tfrac12$，$K\approx\tfrac12\sqrt N$）</td><td>3.6 GHz</td><td>1.00</td><td>30.0 fs</td><td><span class="tag good">0.084</span></td><td><a href="07-mdll.zh.html">第 7 頁</a></td></tr>
+<tr><td><span class="chip c-injpll"></span>注入鎖定 PLL</td><td>$\approx f_L$ —— 鎖定範圍（lock range），由注入決定，而非由迴路決定</td><td>90.7 MHz</td><td>1.78</td><td>53.3 fs</td><td><span class="tag good">0.148</span></td><td><a href="08-injection-locked.zh.html">第 8 頁</a></td></tr>
+<tr><td><span class="chip c-ilcm"></span>校正型 ILCM</td><td>$\approx 2f_L$ —— reference doubler 於 $2f_{\mathrm{ref}}$ 注入（比一般注入的 $f_L$ 寬 $\sqrt2$ 倍），直接拉動 VCO（direct-VCO）</td><td>181 MHz</td><td>1.26</td><td>37.7 fs</td><td><span class="tag good">0.105</span></td><td><a href="15-ilcm.zh.html">第 15 頁</a></td></tr>
+<tr><td><span class="chip c-firfn"></span>FIR Fractional-N PLL</td><td>$\approx f_{\mathrm{REF}}/4$ —— FIR 濾掉 ΔΣ 雜訊，迴路本身就能跑到這麼寬</td><td>900 MHz</td><td>0.564</td><td>16.9 fs</td><td><span class="tag good">0.047</span></td><td><a href="09-fir-fractional-n.zh.html">第 9 頁</a></td></tr>
+<tr><td><span class="chip c-dtcqnc"></span>DTC Fractional-N PLL</td><td>$\approx f_{\mathrm{REF}}/4$ —— DTC 抵消 ΔΣ 雜訊，迴路同樣跑到這麼寬</td><td>900 MHz</td><td>0.564</td><td>16.9 fs</td><td><span class="tag good">0.047</span></td><td><a href="10-dtc-fractional-n.zh.html">第 10 頁</a></td></tr>
+<tr><td><span class="chip c-ospll"></span>參考過取樣 PLL</td><td>$f_{\mathrm{BW}}$（與傳統相同；過取樣降的是輸入端折算雜訊，而非 VCO 轉角）</td><td>2 MHz</td><td>11.97</td><td>359 fs</td><td><span class="tag bad">1.00</span></td><td><a href="11-reference-oversampling.zh.html">第 11 頁</a></td></tr>
+<tr><td><span class="chip c-adpll"></span>全數位 PLL</td><td>$f_{\mathrm{BW}}$（數位迴路濾波器；除量化外與傳統同轉角）</td><td>2 MHz</td><td>11.97</td><td>359 fs</td><td><span class="tag bad">1.00</span></td><td><a href="12-adpll.zh.html">第 12 頁</a></td></tr>
+<tr><td><span class="chip c-bbpll"></span>Bang-Bang PLL</td><td>$f_{\mathrm{BW}}$（二元相位偵測器；線性化後轉角落在迴路頻寬）</td><td>2 MHz</td><td>11.97</td><td>359 fs</td><td><span class="tag bad">1.00</span></td><td><a href="13-bbpll.zh.html">第 13 頁</a></td></tr>
+<tr><td><span class="chip c-casc"></span>串接式 PLL</td><td>$\approx f_{\mathrm{int}}/20$ —— 中間級的寬頻寬決定轉角</td><td>360 MHz</td><td>0.892</td><td>26.8 fs</td><td><span class="tag good">0.075</span></td><td><a href="14-cascaded.zh.html">第 14 頁</a></td></tr>
+</tbody>
+</table>
+</div>
+
+<div id="cornerPreview" class="chart"></div>
+<p class="figcap"><b>圖 2.3 — 十三種架構、七個相異轉角，落在同一條線上。</b>圖 2.1 的自由運行
+$1/f^2$ 曲線，標上每種架構的 VCO 抑制轉角 $f_{c,\mathrm{arch}}$（數值與 $K$ 標籤皆由
+<code>PLL.fcArch</code> / <code>PLL.kArch</code> 即時計算）：conv、SSPLL、OSPLL、ADPLL 與 Bang-Bang 在
+$f_{\mathrm{BW}}=2$ MHz，AFPLL 在 8 MHz，FPEC 在 10 MHz，注入鎖定 PLL 在
+$f_L=90.7$ MHz，串接式 PLL 在 $f_{\mathrm{int}}/20=360$ MHz，FIR 與 DTC fractional-N PLL 在 $f_{\mathrm{REF}}/4=900$ MHz，MDLL 的重置率
+則在 $f_{\mathrm{ref}}=3.6$ GHz（剛好超出引擎 2-GHz
+繪圖網格之外）。在各自的轉角以下，每個迴路都會把這條線壓平；$f_{c,\mathrm{arch}}$
+愈大，$K_{\mathrm{arch}}$ 就以 $\sqrt{f_{c,\mathrm{arch}}}$ 的比例縮小。</p>
+
+<p>把這張表當成排名來讀，新工作點的威力就顯現出來了。在 $N=4$ 下，兩種
+<strong>離散修正</strong>架構處於完全不同的等級：MDLL 只留下傳統 PLL VCO 殘餘量的
+$0.084\times$，注入鎖定 PLL 留下 $0.148\times$，相較之下類比式的轉角延伸者是
+$0.50$–$0.45\times$。原因是結構性的，而非漸進式的。MDLL 的重置率等於
+$f_{\mathrm{ref}}=3.6$ GHz——比 $f_{\mathrm{BW}}$ 高出整整三個十倍頻程——而在兩次重置
+之間，漫步只累積 $N\sigma_T^2$：重置前一刻的誤差為 $\sqrt N\,\sigma_T=42.4$ fs，
+對 $N$ 週期斜坡取平均後得到 $\approx\tfrac12\sqrt N\,\sigma_{\mathrm{VCO,c2c}}=30$ fs。
+（在這麼低的 $N$ 下，精確的離散平均
+$\tfrac12\sqrt{N+1}\,\sigma_{\mathrm{VCO,c2c}}=33.5$ fs 比本站採用的 $N\gg1$ 近似
+——SPEC §3.2——高出 12 %，這個偏差在 $N$ 偏小時都值得放在心上。）注入鎖定 PLL
+的轉角是 lock range $f_L=90.7$ MHz，由式 7 在 $Q=10$、
+$I_{\mathrm{inj}}/I_{\mathrm{osc}}=0.5$、$N=4$ 下得出——一個比迴路頻寬寬
+$45\times$ 的轉角，由注入物理所授予，而不是由回授迴路給的。第七列則經由另一條路徑
+壓得比它們兩個都低：FIR fractional-N PLL 的轉角 $f_{\mathrm{REF}}/4=900$ MHz
+<em>本身就是</em>一個迴路頻寬——是 FIR filter 濾掉 fractional-N 的 ΔΣ 量化雜訊後
+才變得「合法」的頻寬——只留下 $0.047\times$；不過這個數字仰賴慷慨的標準
+$f_{\mathrm{REF}}=3.6$ GHz（第 9 頁會誠實交代）。</p>
+
+<p>傳統迴路能不能乾脆把 $f_{\mathrm{BW}}$ 加寬去追那個轉角？在 $N=4$ 下，穩定度上限
+$f_{\mathrm{BW}}\le f_{\mathrm{ref}}/20=180$ MHz 名義上留有空間——但迴路會吞進
+隨 $\sqrt{f_{\mathrm{BW}}}$ 增長的輸入端折算雜訊，而
+<a href="17-optimum-bandwidth.zh.html">第 17 頁</a>會證明傳統 PLL 的最佳點落在
+11.6 MHz 附近（總 jitter 207.6 fs），離 90 MHz 還遠得很。注入在<em>不</em>打開
+輸入雜訊閘門的情況下加寬了 VCO 轉角；重置則根本不需要迴路就辦到了；而
+<a href="09-fir-fractional-n.zh.html">FIR fractional-N PLL</a> 則移除了 ΔΣ 上限，
+讓迴路本身得以跑到 $f_{\mathrm{REF}}/4$。這個不對稱——
+用回授「買」來的轉角，對上由修正物理「送」來的轉角——就是貫穿接下來十三頁的那一條主線。</p>
+
+<div class="note">
+  <span class="callout-t">前往第 3 頁</span>
+  <p style="margin:.2em 0 0">傳統 PLL 把那個轉角設在它的迴路頻寬（loop bandwidth），
+  $f_c=f_{\mathrm{BW}}$，在標準工作點得到
+  $K_{\mathrm{conv}}=\tfrac{1}{\sqrt{16\pi}}\sqrt{f_0/f_{\mathrm{BW}}}=11.97$。
+  <a href="03-conventional-pll.zh.html">第 3 頁</a>將推導那個在 $f_{\mathrm{BW}}=2$ MHz
+  處把今天這條直線彎折的高通——並說明為什麼那個轉角不能說推就推得出去。
+  <a href="16-fixed-bandwidth.zh.html">第 16 頁</a>接著把全部十三個 $K_{\mathrm{arch}}$
+  並排比較，<a href="17-optimum-bandwidth.zh.html">第 17 頁</a>則在輸入雜訊加入預算後，
+  重新最佳化每個迴路的頻寬。</p>
+</div>
+
+<!-- ===== shared script stack (identical on every page) ===== -->
+<script src="vendor/plotly/plotly.min.js" charset="utf-8"></script>
+<script defer src="vendor/katex/katex.min.js"></script>
+<script defer src="vendor/katex/contrib/auto-render.min.js"></script>
+<script src="js/pll-core.js"></script>
+<script src="js/charts.js"></script>
+<script src="js/nav.js"></script>
+<script defer src="js/katex-setup.js"></script>
+<!-- PAGE SCRIPT -->
+<script>
+/* page-specific chart drawing. Runs after nav.js has restructured the body.
+   Chart divs keep their ids. Use PLL.* (engine) + PLLCharts.* (theme).
+   All numeric labels are COMPUTED from the engine so they can never drift. */
+(function(){
+  var C = PLL.COLORS, d = PLL.defaults;
+  var f0G   = d.f0 / 1e9;                  // 14.4 (computed, not hardcoded)
+  var c2cFs = d.sigmaC2C * 1e15;           // 30
+
+  // ---- Figure 1: free-running VCO phase noise, canonical point ----
+  var pn = PLL.phaseNoise('conv', {});     // defaults: f0 = 14.4 GHz, σ_c2c = 30 fs
+  var f = pn.f, free = pn.free;
+
+  // engine line value at a given offset, interpolated in log10(f)
+  // (exact on the pure -20 dB/dec line; used for the slope anchor + 1 MHz spot check)
+  function dbcAt(fq){
+    var lx = Math.log10(fq);
+    for (var i = 1; i < f.length; i++){
+      if (f[i] >= fq){
+        var l0 = Math.log10(f[i-1]), l1 = Math.log10(f[i]);
+        return free[i-1] + (free[i]-free[i-1])*(lx-l0)/(l1-l0);
+      }
+    }
+    return free[free.length-1];
+  }
+  var fA = 1e4, fB = 1e7;                  // slope guide span (three decades)
+  var yA = dbcAt(fA);
+  var slopeGuide = {
+    x:[fA, fB], y:[yA, yA - 20*Math.log10(fB/fA)],
+    mode:'lines', name:'-20 dB/dec',
+    line:{color:PLLCharts.DIM, width:1.4, dash:'dash'}, hoverinfo:'skip'
+  };
+  var freeTrace = {
+    x:f, y:free, mode:'lines', name:'free-running VCO',
+    line:{color:C.conv, width:2.4},
+    hovertemplate:'%{x:.2s} Hz<br>%{y:.1f} dBc/Hz<extra></extra>'
+  };
+  var y1M = dbcAt(1e6);                    // engine value at the 1 MHz spot check (-91.7)
+  PLLCharts.plot('freePN', [freeTrace, slopeGuide], {
+    title:'Free-running VCO phase noise  L(f)  —  f0 = ' + f0G + ' GHz, σ_c2c = ' + c2cFs + ' fs',
+    legendH:true,
+    x:{type:'log', title:'Offset frequency  f  (Hz)'},
+    y:{title:'L(f)  (dBc/Hz)'},
+    shapes:[ PLLCharts.vline(Math.log10(1e6), C.injpll) ],   // log-x axis: shape coords in log10
+    annotations:[
+      PLLCharts.ann(Math.log10(3e4), 0.62, 'slope −20 dB/dec  (1/f²)', PLLCharts.DIM),
+      PLLCharts.ann(Math.log10(1e6), 0.10, 'L(1 MHz) = ' + y1M.toFixed(1) + ' dBc/Hz', C.injpll)
+    ]
+  });
+
+  // ---- Figure 2: overlay of free-running line vs σ_c2c (×0.5, ×1, ×2 of canonical) ----
+  var vals  = [0.5, 1, 2].map(function(m){ return m * d.sigmaC2C; });   // 15, 30, 60 fs
+  var tints = [C.mdll, C.conv, C.injpll];   // distinct architecture palette tints
+  var traces2 = vals.map(function(v, i){
+    var p = PLL.phaseNoise('conv', {sigmaC2C: v});
+    return {
+      x:p.f, y:p.free, mode:'lines',
+      name: Math.round(v*1e15) + ' fs',
+      line:{color:tints[i], width:2.2},
+      hovertemplate: Math.round(v*1e15)+' fs<br>%{x:.2s} Hz<br>%{y:.1f} dBc/Hz<extra></extra>'
+    };
+  });
+  PLLCharts.plot('pnVsC2C', traces2, {
+    title:'Free-running L(f) vs σ_VCO,c2c  —  +6 dB per doubling, slope unchanged',
+    legendH:true,
+    x:{type:'log', title:'Offset frequency  f  (Hz)'},
+    y:{title:'L(f)  (dBc/Hz)'},
+    annotations:[ PLLCharts.ann(Math.log10(2e6), 0.30, 'every ×2 in σ_c2c → +6 dB', PLLCharts.DIM) ]
+  });
+
+  // ---- Figure 3: the thirteen architecture corners marked on the free-running line ----
+  //      (eight distinct corners: SSPLL/OSPLL/ADPLL/Bang-Bang share conv's, DTC-FracN shares FIR-FracN's; ILCM adds 2f_L)
+  function fmtF(fc){
+    if (fc >= 1e9) return (fc/1e9).toFixed(1) + ' GHz';
+    var m = fc/1e6;
+    return (m === Math.round(m) ? m.toFixed(0) : m.toFixed(1)) + ' MHz';
+  }
+  var f3 = [], L3 = [];
+  for (var i = 0; i < f.length; i++){       // slice the engine curve to the visible window
+    if (f[i] >= 8e4){ f3.push(f[i]); L3.push(free[i]); }
+  }
+  var freeTrace3 = {
+    x:f3, y:L3, mode:'lines', name:'free-running VCO',
+    line:{color:C.conv, width:2.4},
+    hovertemplate:'%{x:.2s} Hz<br>%{y:.1f} dBc/Hz<extra></extra>'
+  };
+  var marks = [
+    {key:'conv',   label:'conv, sspll, ospll, adpll & bbpll', col:C.sspll,  yp:0.96},
+    {key:'afpll',  label:'afpll',        col:C.afpll,  yp:0.82},
+    {key:'fpec',   label:'fpec',         col:C.fpec,   yp:0.68},
+    {key:'injpll', label:'injpll',       col:C.injpll, yp:0.92},
+    {key:'ilcm',   label:'ilcm (2f_L)',  col:C.ilcm,   yp:0.48},
+    {key:'casc',   label:'casc',         col:C.casc,   yp:0.62},
+    {key:'firfn',  label:'firfn',        col:C.firfn,  yp:0.78},
+    {key:'mdll',   label:'mdll (reset)', col:C.mdll,   yp:0.55}
+  ];
+  var shapes3 = [], ann3 = [];
+  marks.forEach(function(m){
+    var fc = PLL.fcArch(m.key, {});
+    var K  = PLL.kArch(m.key, {});
+    shapes3.push(PLLCharts.vline(Math.log10(fc), m.col));
+    ann3.push(PLLCharts.ann(Math.log10(fc), m.yp,
+      m.label + '  fc = ' + fmtF(fc) + ',  K = ' + K.toFixed(2), m.col));
+  });
+  PLLCharts.plot('cornerPreview', [freeTrace3], {
+    title:'Where each architecture bends this line — VCO-suppression corners (engine fcArch)',
+    showlegend:false,
+    x:{type:'log', title:'Offset frequency  f  (Hz)',
+       range:[Math.log10(8e4), Math.log10(8e9)]},
+    y:{title:'L(f)  (dBc/Hz)'},
+    shapes:shapes3,
+    annotations:ann3
+  });
+})();
+</script>
+</body>
+</html>

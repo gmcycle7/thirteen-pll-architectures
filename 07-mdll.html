@@ -1,0 +1,590 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Multiplying DLL: replacing every Nth edge truncates the accumulated VCO random walk, giving K_mdll = ½√(N·r_mux) = 1.00 at N = 4 — bandwidth-independent, 0.084× the conventional PLL's VCO jitter.">
+<link rel="icon" href="favicon.svg">
+<title>MDLL Deep Dive | Thirteen PLL Architectures</title>
+<link rel="stylesheet" href="vendor/katex/katex.min.css">
+<link rel="stylesheet" href="css/site.css">
+</head>
+<body data-page="07">
+
+<!-- CONTENT -->
+<div class="crumb">Page 7 · Architecture 5 of 13 · <span class="chip c-mdll"></span>the hard-reset architecture · sets up the injection contrast on Page 8</div>
+<h1>MDLL — the multiplying delay-locked loop</h1>
+<p class="subtitle">Every $N$ cycles the oscillator's edge is thrown away and <em>replaced</em> by a
+clean, reference-derived edge. That single act resets the accumulated VCO phase error to zero once per
+reference period — it does not filter or pull the random walk, it <strong>truncates</strong> it (a hard
+reset). The result is the most direct VCO-noise suppressor in this study at low–moderate $N$, with a
+jitter that counterintuitively <em>grows</em> as $\sqrt N$ and is set by the reset rate
+$f_{\mathrm{ref}} = f_0/N$, not by the loop bandwidth.</p>
+
+<div class="paper">
+  <span class="callout-t">Grounding</span>
+  R. Farjad-Rad <em>et al.</em>, “A Low-Power Multiplying DLL for Low-Jitter Multigigahertz Clock
+  Generation in Highly Integrated Digital Chips,” <em>IEEE J. Solid-State Circuits</em>, vol. 37, no. 12,
+  pp. 1804–1812, Dec. 2002 — the canonical MDLL that introduced periodic edge replacement in a ring
+  oscillator. See also the MDLL refinements of Ye, Helal <em>et al.</em> (digital MDLLs and
+  edge-replacement spur calibration). We model the <em>ideal hard reset</em> (mux replaces the edge
+  perfectly) and then add the mux-mismatch penalty $r_{\mathrm{mux}}$.
+</div>
+
+<h2>Mechanism: a mux that replaces, not corrects</h2>
+<p>An MDLL is a ring (or delay-line) oscillator running at $f_0 = N f_{\mathrm{ref}}$ whose loop is
+broken once per reference cycle by a multiplexer. For $N-1$ cycles the ring free-runs and feeds its own
+delayed edge back to its input. On the $N$th cycle the mux <em>selects the reference edge instead</em>,
+forcing a clean, low-jitter transition into the ring. Because the reference edge carries the
+reference's phase — not the ring's accumulated wander — the ring's phase error is annihilated at that
+instant. The loop's DLL part only nudges the per-stage delay so the replaced edge lands where the
+free-running edge would have, suppressing the deterministic glitch; it does <em>not</em> set the noise
+transfer.</p>
+
+<div class="key">
+  <span class="callout-t">The one idea</span>
+  <p style="margin:.2em 0 0">A conventional PLL applies a <em>high-pass</em> to VCO phase: low-frequency
+  wander is attenuated but never zeroed. The MDLL applies a <em>periodic hard reset</em>: every
+  $T_{\mathrm{ref}} = N\,T_{\mathrm{vco}}$ the accumulated phase is set <em>exactly</em> to the reference
+  phase. The random walk restarts from zero $f_{\mathrm{ref}}$ times per second, so the effective
+  VCO-noise corner is the <strong>reset rate</strong>,</p>
+  $$ f_{c,\mathrm{mdll}} \approx f_{\mathrm{ref}} = \frac{f_0}{N}, $$
+  <p style="margin:.3em 0 0">and it is <em>independent of the loop bandwidth</em> $f_{\mathrm{BW}}$.</p>
+</div>
+
+<p>This is the canonical operating point used throughout this study: $f_0 = 14.4\;\mathrm{GHz}$,
+$f_{\mathrm{ref}} = 3.6\;\mathrm{GHz}$, $N = 4$, $f_{\mathrm{BW}} = 2\;\mathrm{MHz}$,
+$\sigma_{\mathrm{VCO,c2c}} = 30\;\mathrm{fs}$. Note the scale separation: the reset rate
+$f_{\mathrm{ref}} = 3.6\;\mathrm{GHz}$ is <em>1800&times; larger</em> than the loop bandwidth — which is
+precisely why the MDLL's VCO-noise corner sits at $\approx f_{\mathrm{ref}}$ and is utterly independent
+of $f_{\mathrm{BW}}$. A conventional loop cannot even approach that corner: stability caps it at
+$f_{\mathrm{BW}} \le f_{\mathrm{ref}}/20 = 180\;\mathrm{MHz}$, a factor of 20 below the reset rate the
+MDLL gets structurally, for free.</p>
+
+<h2>Starting point: the free-running VCO line</h2>
+<p>Every architecture on this site starts from the same spine
+(<a href="01-jitter-definitions.html">jitter definitions</a>,
+<a href="02-c2c-to-phase-noise.html">c2c &rarr; phase noise</a>). The model assumptions, stated
+explicitly: <b>white FM noise only</b> (random-walk phase — real VCOs add a $1/f^3$ region below the
+flicker corner, which the reset also truncates but with a different constant), and <b>independent
+Gaussian per-cycle timing steps</b>. Under white FM the periods $T_k$ are i.i.d. with per-period
+(absolute period) jitter $\sigma_T$, and the cycle-to-cycle jitter is the RMS of the
+<em>difference</em> of adjacent periods, so the two are locked together:</p>
+$$ \sigma_{\mathrm{VCO,c2c}}^2 = \operatorname{Var}[T_{k+1}-T_k] = 2\,\operatorname{Var}[T_k]
+   \;\Rightarrow\; \sigma_{T} = \frac{\sigma_{\mathrm{VCO,c2c}}}{\sqrt2}. $$
+<p>Accumulated timing error is then a Wiener process: after $k$ cycles the variance is $k\sigma_T^2$,
+and since $k$ cycles take $t = k/f_0$ seconds, the variance grows linearly in time at the
+<b>diffusion rate</b></p>
+$$ D = \sigma_T^2\, f_0 = \tfrac12\,\sigma_{\mathrm{VCO,c2c}}^2\, f_0 , $$
+<p>i.e. $\operatorname{Var}[x(t)] = D\,t$. A random walk with linear variance growth $D$ has the
+one-sided spectral densities (derived from the autocorrelation on
+<a href="02-c2c-to-phase-noise.html">Page 2</a>; phase and timing jitter are related by
+$\phi = 2\pi f_0\, x$):</p>
+$$ S_{x,\mathrm{VCO}}(f) = \frac{D}{(2\pi f)^2},\qquad
+   S_{\phi,\mathrm{VCO}}(f) = (2\pi f_0)^2 S_{x,\mathrm{VCO}}(f) = \frac{(2\pi f_0)^2 D}{(2\pi f)^2}, $$
+<p>the canonical $1/f^2$ slope (&minus;20 dB/dec). The entire free-running line is fixed by the single
+number $\sigma_{\mathrm{VCO,c2c}}$.</p>
+
+<div class="note">
+  <span class="callout-t">Worked example — the free-running line at the canonical point</span>
+  <p style="margin:.2em 0 0">Diffusion rate:
+  $D = \tfrac12 (30\;\mathrm{fs})^2 \times 14.4\;\mathrm{GHz}
+     = 0.5 \times 9.0\times10^{-28}\,\mathrm{s}^2 \times 1.44\times10^{10}\,\mathrm{Hz}
+     = 6.48\times10^{-18}\;\mathrm{s}$.
+  Phase-noise PSD at a 1-MHz offset, using
+  $S_{\phi,\mathrm{VCO}} = f_0^2 D/f^2$:
+  $(1.44\times10^{10})^2 \times 6.48\times10^{-18} / (10^6)^2 = 1.34\times10^{-9}\;\mathrm{rad^2/Hz}$.
+  In the site's SSB convention $L(f) = 10\log_{10}\!\big(S_\phi/2\big)$:
+  $L_{\mathrm{free}}(1\;\mathrm{MHz}) = -91.7\;\mathrm{dBc/Hz}$, and one decade higher
+  $L_{\mathrm{free}}(10\;\mathrm{MHz}) = -111.7\;\mathrm{dBc/Hz}$ — the &minus;20 dB/dec line.
+  Everything below is about what the periodic hard reset does to this line.</p>
+</div>
+
+<h2>Deriving $K_{\mathrm{mdll}}$: averaging a truncated random walk</h2>
+<p>Add two more assumptions, both relaxed later: the spliced reference edge is <b>perfectly clean</b>
+(its own jitter $\sigma_{\mathrm{ref}}$ re-enters in the optimum-BW form), and the mux is <b>ideal</b>
+($r_{\mathrm{mux}}=1$; mismatch re-enters below). The derivation is three steps, none skipped.</p>
+
+<p><b>Step 1 — variance between resets.</b> Between two resets the ring accumulates a free-running
+random walk. At $k$ cycles past the last reset, the accumulated timing error is the sum of $k$
+independent per-cycle steps, so</p>
+$$ \operatorname{Var}\big[x(k)\big] = k\,\sigma_T^2, \qquad k = 1,2,\dots,N. $$
+<p><b>Step 2 — average over the output edges.</b> The output delivers one edge per VCO cycle, and over
+one reference period those edges sit at $k = 1..N$ cycles past the reset, sampling the growing variance
+uniformly. The mean-square jitter of the MDLL output is therefore the <em>average</em> of
+$k\sigma_T^2$ over $k = 1..N$ (SPEC §3.2), using $\sum_{k=1}^{N} k = \tfrac{N(N+1)}{2}$:</p>
+$$ \sigma_{\mathrm{PLL,VCO,mdll}}^2 = \frac{1}{N}\sum_{k=1}^{N} k\,\sigma_T^2
+   = \frac{\sigma_T^2}{N}\cdot\frac{N(N+1)}{2} = \frac{N+1}{2}\,\sigma_T^2 . $$
+<p><b>Step 3 — root and substitute</b> $\sigma_T = \sigma_{\mathrm{VCO,c2c}}/\sqrt2$:</p>
+$$ \sigma_{\mathrm{PLL,VCO,mdll}} \approx \sqrt{\tfrac{N+1}{2}}\;\sigma_T
+   = \frac{\sqrt{N+1}}{2}\,\sigma_{\mathrm{VCO,c2c}}
+   \approx \frac{\sqrt N}{2}\,\sigma_{\mathrm{VCO,c2c}}
+   \;\Rightarrow\; K_{\mathrm{mdll}} \approx \tfrac12\sqrt{N\,r_{\mathrm{mux}}}. $$
+<p>The last step drops the $+1$ (the $N\gg1$ form the site and the engine use) and folds in mux
+mismatch between the regular and replaced cycles by $r_{\mathrm{mux}}\!\ge\!1$ (ideal
+$r_{\mathrm{mux}}=1$, up to $\approx 1.5$ with mismatch) — mismatch multiplies the random jitter by
+$\sqrt{r_{\mathrm{mux}}}$.</p>
+
+<div class="warnbox">
+  <span class="callout-t">Low-$N$ honesty</span>
+  <p style="margin:.2em 0 0">At the canonical $N=4$ the $N\gg1$ approximation is visibly biased: the
+  exact discrete average gives $K_{\mathrm{mdll}} = \tfrac12\sqrt{N+1} = \tfrac12\sqrt5 = 1.12$
+  ($\sigma = 33.5\;\mathrm{fs}$), while the site/engine form gives $\tfrac12\sqrt{N} = 1.00$
+  ($\sigma = 30\;\mathrm{fs}$) — a <b>12&nbsp;% low bias</b>, worth remembering whenever $N$ is small
+  (SPEC §3.2 note). Every table on this site quotes the $\tfrac12\sqrt N$ form; the simulation snippet
+  below reproduces the exact value.</p>
+</div>
+
+<div class="note">
+  <span class="callout-t">Worked example — $K_{\mathrm{mdll}}$ vs $K_{\mathrm{conv}}$ at the canonical point</span>
+  <p style="margin:.2em 0 0">Per-period jitter: $\sigma_T = 30/\sqrt2 = 21.21\;\mathrm{fs}$.
+  Mean-square over one reference period:
+  $\tfrac{N+1}{2}\sigma_T^2 = 2.5\times(21.21\;\mathrm{fs})^2 = 2.5\times450\;\mathrm{fs}^2
+  = 1125\;\mathrm{fs}^2 \Rightarrow \sigma = 33.5\;\mathrm{fs}$ exact, $30\;\mathrm{fs}$ in the
+  $\tfrac12\sqrt N$ form ($K_{\mathrm{mdll}} = \tfrac12\sqrt4 = 1.00$). The conventional loop at the
+  same point: $K_{\mathrm{conv}} = 0.141\sqrt{f_0/f_{\mathrm{BW}}}
+  = 0.141\sqrt{14.4\times10^9/2\times10^6} = 0.141\sqrt{7200} = 0.141\times84.85 = 11.97$, i.e.
+  $\sigma = 11.97\times30\;\mathrm{fs} = 359\;\mathrm{fs}$. The MDLL's output VCO jitter is
+  <strong>0.084&times;</strong> the conventional value.</p>
+</div>
+
+<div class="note">
+  <span class="callout-t">Number, from the engine</span>
+  <p style="margin:.2em 0 0"><code>PLL.kArch('mdll',{})</code> returns $K_{\mathrm{mdll}} = 1.00$, versus
+  <code>PLL.kArch('conv',{})</code> $= 11.97$ — and <code>PLL.kArch('mdll',{fBW:20e6})</code>
+  <em>still</em> returns $1.00$: a 10&times; bandwidth change does not touch the MDLL at all. With mux
+  mismatch $r_{\mathrm{mux}}=1.5$ it rises to $K_{\mathrm{mdll}} = \tfrac12\sqrt6 = 1.22$
+  ($36.7\;\mathrm{fs}$, still $0.10\times$ conv).</p>
+</div>
+
+<p>Two things are worth dwelling on. First, this is a <em>discrete-reset</em> result: the constant is
+$\tfrac12$, not the $c_{\mathrm{arch}} = 1/\sqrt{16\pi}\approx0.141$ of the first-order-high-pass
+architectures. The reset zeroes a sawtooth of variance, not a filtered tail. Second, the effective
+corner is $f_{c,\mathrm{mdll}} \approx f_{\mathrm{ref}}$ — the reset rate — and $f_{\mathrm{BW}}$ does
+not appear anywhere in the derivation. The DLL's bandwidth only has to track slow
+frequency/temperature drift; it does <em>nothing</em> for VCO phase noise.</p>
+
+<div class="key">
+  <span class="callout-t">Sanity check — what continuous corner is the reset worth?</span>
+  <p style="margin:.2em 0 0">Force the master formula
+  $K = \tfrac{1}{\sqrt{16\pi}}\sqrt{f_0/f_c}$ to equal $\tfrac12\sqrt N$ and solve for the corner:</p>
+  $$ \frac{N}{4} = \frac{f_0}{16\pi f_{c,\mathrm{equiv}}}
+     \;\Rightarrow\; f_{c,\mathrm{equiv}} = \frac{f_0}{4\pi N} = \frac{f_{\mathrm{ref}}}{4\pi}
+     = \frac{14.4\;\mathrm{GHz}}{4\pi\times4} = \frac{14.4\;\mathrm{GHz}}{50.27} \approx 286\;\mathrm{MHz}. $$
+  <p style="margin:.3em 0 0">The hard reset at $3.6\;\mathrm{GHz}$ acts like a continuous first-order
+  high-pass cornered at $\approx 286\;\mathrm{MHz}$ — <b>143&times;</b> the conventional 2-MHz corner,
+  and still 1.6&times; above the $f_{\mathrm{ref}}/20 = 180\;\mathrm{MHz}$ stability cap that no
+  conventional loop may even reach. This reconciles the SPEC §3.1 table entry
+  “corner $\approx f_{\mathrm{ref}}$”: the corner is of order $f_{\mathrm{ref}}$, with the
+  $1/4\pi$ absorbed into the $\tfrac12$ constant.</p>
+</div>
+
+<h3>Why the jitter grows as $\sqrt N$</h3>
+<p>Higher $N$ means more free-running cycles between resets, so the walk wanders further before it is
+truncated — hence the $\sqrt N$ growth. This is the opposite of a conventional PLL, whose
+$K_{\mathrm{conv}}=0.141\sqrt{f_0/f_{\mathrm{BW}}}$ is independent of $N$ at fixed $f_{\mathrm{BW}}$ and
+$f_0$. The pure random-jitter crossover $\tfrac12\sqrt N = K_{\mathrm{conv}}$ would sit only near
+$N = (2K_{\mathrm{conv}})^2 \approx 573$, but the edge-replacement spur and reset DJ erode the win long
+before that. At the canonical $N=4$ the MDLL is nowhere near the crossover — it is operating deep in
+its sweet spot. The chart below sweeps $N$ through the engine to show the law directly, for both the
+ideal mux and $r_{\mathrm{mux}} = 1.5$.</p>
+
+<div id="mdllK" class="chart"></div>
+<p class="figcap"><b>Fig. 7.1 — $K_{\mathrm{mdll}}$ grows as $\sqrt N$.</b> From
+<code>PLL.kArch('mdll',{N:v})</code> swept over $N = 2..64$, with the mismatched case
+($r_{\mathrm{mux}}=1.5$, dotted) and $K_{\mathrm{conv}} = 11.97$ (flat, $N$-independent) for reference.
+The MDLL wins by 12&times; at the canonical $N=4$ (open marker), but the gap closes as $\sqrt N$ as more
+cycles accumulate between resets — at $N=64$, $K_{\mathrm{mdll}}$ has already quadrupled to 4.</p>
+
+<h2>Watching the reset truncate the walk</h2>
+<p>The clearest way to see the mechanism is to run the timing trajectories from the
+<em>same noise draw</em> and overlay them. The engine's <code>PLL.rwInjectionSim()</code> integrates the
+per-cycle recursion for the free-running ring (<code>none</code>: pure random walk), the full
+injection-locked PLL (<code>pllInj</code>: finite sine pull every $N$ cycles plus the slow frequency
+loop — Page 8's architecture), and the ideal MDLL hard reset (<code>mdll</code>: set to zero every
+$N = 4$ cycles).</p>
+
+<div id="mdllRW" class="chart"></div>
+<p class="figcap"><b>Fig. 7.2 — hard reset vs. soft pulling, same noise.</b> Timing error (ps) vs VCO
+cycle from <code>PLL.rwInjectionSim()</code>. <span style="color:#9fb0c0">Free-running</span> diffuses
+without bound (a Wiener process). The <span style="color:#ff7eb6">injection-locked PLL</span> is pulled
+back a finite fraction $\alpha_{\mathrm{inj}}$ at each injection event — the error shrinks
+exponentially but never snaps to zero. <span style="color:#7ee0c0">MDLL</span> is forced exactly to zero
+every $N=4$ cycles, so the accumulated error never exceeds one reference-period's worth of walk: a
+periodic sawtooth in variance. RMS readouts are taken from the simulation's <code>.rms</code> object.</p>
+
+<div class="readout" id="mdllReadout">computing RMS values…</div>
+
+<div class="note">
+  <span class="callout-t">Why the readout is not 30 fs</span>
+  <p style="margin:.2em 0 0">The closed form predicts $30$–$33.5\;\mathrm{fs}$, yet the readout shows
+  $\approx 0.020\;\mathrm{ps} = 20\;\mathrm{fs}$. No contradiction: the display decimates to every
+  <em>second</em> cycle and counts the replaced edge as exactly clean, so at $N=4$ it records only the
+  variance set $\{0,\,2\sigma_T^2\}$ instead of the full $\{1,2,3,4\}\sigma_T^2$ average — RMS
+  $\approx \sigma_T = 21.2\;\mathrm{fs}$, with finite-sample wiggle landing at $20\;\mathrm{fs}$. A
+  sampling artifact of the plot decimation, not the physics; the snippet below records every edge and
+  recovers the exact closed form.</p>
+</div>
+
+<p>Run the mechanism yourself. The block below hardcodes the canonical point, restarts the walk every
+$N=4$ cycles exactly as in the derivation (column $k$ = edge $k$ past the reset), and compares the
+Monte-Carlo RMS against both closed forms:</p>
+
+<pre><code># MDLL hard reset: Monte-Carlo vs closed form (canonical point)
+import numpy as np
+rng     = np.random.default_rng(7)
+N       = 4                          # f0/fref = 14.4 GHz / 3.6 GHz
+sig_c2c = 30e-15                     # free-running c2c jitter [s]
+sigT    = sig_c2c / np.sqrt(2)       # per-period jitter = 21.21 fs
+R       = 1_000_000                  # reference periods simulated
+
+eta = rng.normal(0.0, sigT, (R, N))  # independent per-cycle steps
+x   = np.cumsum(eta, axis=1)         # walk restarts from 0 every N cycles;
+                                     # column k = edge k past the reset
+var_k = (x**2).mean(axis=0) / sigT**2
+print("Var[x_k]/sigT^2 :", np.round(var_k, 3))   # ~ [1 2 3 4]
+
+rms = np.sqrt((x**2).mean())
+print(f"simulated MDLL rms        : {rms*1e15:6.2f} fs")
+print(f"exact  0.5*sqrt(N+1)*c2c  : {0.5*np.sqrt(N+1)*sig_c2c*1e15:6.2f} fs")
+print(f"engine 0.5*sqrt(N)  *c2c  : {0.5*np.sqrt(N)*sig_c2c*1e15:6.2f} fs")
+# -&gt; simulated ~33.5 fs = exact; the site's N&gt;&gt;1 form reads 30 fs (12% low at N=4)
+# import matplotlib.pyplot as plt; plt.plot(x[:50].ravel()); plt.show()
+</code></pre>
+
+<p>The truncation is total and instantaneous, not gradual. That is the defining difference from
+everything else in this study: the conventional loop, AFPLL, FPEC, injection locking, and the FIR
+fractional-N PLL (which removes the ΔΣ cap so the loop itself can run at $f_{\mathrm{REF}}/4$ —
+<a href="09-fir-fractional-n.html">Page 9</a>) all <em>attenuate</em> accumulated phase; only the
+MDLL <em>erases</em> it.</p>
+
+<h2>The penalties: mux mismatch, spurs, and reset DJ</h2>
+<p>The hard reset is not free. Three penalties define the MDLL's practical envelope.</p>
+<ul>
+  <li><b>Edge-replacement spur.</b> The replaced cycle is never electrically identical to a regular
+  cycle — its rise time, threshold, and delay through the mux differ. That periodic mismatch, repeating
+  at $f_{\mathrm{ref}}$, produces a <em>deterministic reference spur</em> at the reference offset. This
+  is a structural, not random, tone: it survives averaging and sets a spur-limited floor independent of
+  the random-jitter win. The engine models it at $-50\;\mathrm{dBc} + 10\log_{10} r_{\mathrm{mux}}$
+  ($-48.2\;\mathrm{dBc}$ at $r_{\mathrm{mux}} = 1.5$).</li>
+  <li><b>Mux mismatch $\to r_{\mathrm{mux}}$.</b> The same regular-vs-replaced mismatch also scales the
+  random jitter by $\sqrt{r_{\mathrm{mux}}}$ (ideal $1$, up to $\approx1.5$), the factor inside
+  $K_{\mathrm{mdll}}=\tfrac12\sqrt{N\,r_{\mathrm{mux}}}$ — at the canonical point,
+  $1.00 \to 1.22$, i.e. $30 \to 36.7\;\mathrm{fs}$.</li>
+  <li><b>Reset-timing error / DJ.</b> If the replaced edge does not arrive exactly where the
+  free-running edge would have, the reset injects a deterministic timing step each period — the
+  reset-timing error becomes bounded <em>deterministic jitter</em> that calibration must null. This is
+  why MDLLs are delicate: the per-stage delay must be tuned so the replacement is seamless.</li>
+</ul>
+
+<div id="mdllPN" class="chart"></div>
+<p class="figcap"><b>Fig. 7.3 — MDLL output phase noise: corner at the reset rate, spur at
+$f_{\mathrm{ref}}$.</b> From <code>PLL.phaseNoise('mdll',{})</code>. The engine renders the periodic
+reset as its equivalent high-pass on the free-running $1/f^2$ line with corner at
+$f_{c,\mathrm{mdll}}\approx f_{\mathrm{ref}} = 3.6\,\mathrm{GHz}$ (dotted vertical, just beyond the
+2-GHz edge of the engine's plotted band) — 1800&times; above a conventional loop's
+$f_{\mathrm{BW}} = 2\,\mathrm{MHz}$ corner (left vertical). In-band the output rides the
+reference-derived floor lifted by $20\log_{10}N = 12.0$ dB, far below the free-running line
+($-91.7\;\mathrm{dBc/Hz}$ at 1 MHz). The diamond marks the deterministic edge-replacement spur at the
+$f_{\mathrm{ref}}$ offset (level in dBc, from the engine's <code>spurs</code> model; it rises with
+$r_{\mathrm{mux}}$). The spur is structural: it does not average away with the random-jitter win.</p>
+
+<div class="warnbox">
+  <span class="callout-t">Practical constraints</span>
+  <p style="margin:.2em 0 0">MDLLs are almost always <strong>ring-/delay-line-based</strong> — the loop
+  must be openable to splice in a foreign edge, which an LC tank resists. They demand a clean periodic
+  reference edge and careful delay calibration. The payoff is a strong, bandwidth-independent direct VCO
+  reduction at low–moderate $N$; the cost is the spur, the DJ, and the $\sqrt N$ ceiling as $N$ grows.</p>
+</div>
+
+<h2>With input noise: the optimum-bandwidth form</h2>
+<p>Re-opening input noise, the total output jitter is the uncorrelated sum (SPEC §10):</p>
+$$ \sigma_{\mathrm{total}}^2 = \sigma_{\mathrm{PLL,VCO}}^2(f_{\mathrm{BW}})
+   + \sigma_{\mathrm{in}}^2(f_{\mathrm{BW}}) + \sigma_{\mathrm{floor}}^2 . $$
+<p>For the loop-based architectures this is a genuine trade: the VCO term falls as
+$f_{\mathrm{BW}}^{-1/2}$ while the input term grows as
+$\sigma_{\mathrm{in}}\propto\sqrt{f_{\mathrm{BW}}}$ (a wider low-pass admits more white PFD/CP/ref
+noise), producing an interior optimum. The MDLL is the special case in which the VCO term does
+<em>not</em> trade against bandwidth: it is fixed at $\tfrac{\sqrt N}{2}\,\sigma_{\mathrm{VCO,c2c}} =
+30\;\mathrm{fs}$ by the reset rate, so there is no $A/f_{\mathrm{BW}}$ term to minimize against. The
+optimum strategy is then simply: <b>run the loop as slow as drift tracking allows</b>, because every
+hertz of bandwidth only buys more input noise.</p>
+
+<div class="note">
+  <span class="callout-t">Worked example — the engine's bandwidth sweep</span>
+  <p style="margin:.2em 0 0"><code>PLL.optimumBW('mdll',{})</code> returns
+  $f_{\mathrm{BW,opt}} = 1.8\;\mathrm{MHz}$ — which is the sweep's lower edge
+  $f_{\mathrm{ref}}/2000$, <em>not an interior optimum</em>: with the VCO term pinned at
+  $30\;\mathrm{fs}$, smaller bandwidth always admits less input noise. There the input term is
+  $\sigma_{\mathrm{in}} = 60\;\mathrm{fs}\times\sqrt{1.8/2} = 56.9\;\mathrm{fs}$ and
+  $\sigma_{\mathrm{total}} = \sqrt{30^2 + 56.9^2} = \sqrt{4140} = 64.3\;\mathrm{fs}$. Compare the
+  conventional loop's best effort, $207.6\;\mathrm{fs}$ at its interior optimum
+  $f_{\mathrm{BW,opt}} = 11.6\;\mathrm{MHz}$: the MDLL lands at <b>0.31&times;</b> the conventional
+  minimum. With $r_{\mathrm{mux}}=1.5$ the VCO term rises to $36.7\;\mathrm{fs}$ and a mux-DJ floor of
+  $7.5\;\mathrm{fs}$ appears, giving $68.2\;\mathrm{fs}$ — the penalty is mild on RMS, brutal on the
+  spur.</p>
+</div>
+
+<div class="key">
+  <span class="callout-t">Optimum-BW form — MDLL</span>
+  $$ \boxed{\;F_{\mathrm{mdll}} = \sqrt{\Big(\tfrac{\sqrt N}{2}\,\sigma_{c2c}\Big)^2
+     + \sigma_{\mathrm{ref}}^2 + \sigma_{\mathrm{mux}}^2}\;} $$
+  <p style="margin:.3em 0 0">The two penalty terms are the price of the hard reset: the clean edge's own
+  jitter $\sigma_{\mathrm{ref}}$ (the reference becomes the floor — the reset can only be as clean as
+  the edge it splices in) and the mux/edge-replacement DJ $\sigma_{\mathrm{mux}}$. The bandwidth sweep
+  lives on <a href="17-optimum-bandwidth.html">Page 17</a>.</p>
+</div>
+
+<h2>Critical contrast: hard reset vs. soft injection pulling</h2>
+<p>The MDLL and the injection-locked PLL of <a href="08-injection-locked.html">Page 8</a> both bound
+the accumulated VCO random walk every reference period — but the mathematics is fundamentally
+different, and conflating them is the single most common error in this area. The MDLL is an
+ideal(ish) <em>reset</em>: edge replacement, truncation. Injection locking is <em>finite pulling</em>:
+an AR(1) pole, never an ideal reset. At the canonical $N=4$ the lock range from Eq. 7 is wide,
+$f_L = \tfrac{f_0}{2Q}\cdot\tfrac{0.125}{\sqrt{1-0.125^2}} = 90.7\;\mathrm{MHz}$ ($Q=10$,
+$I_{\mathrm{inj}}/I_{\mathrm{osc}}=0.5$, so $I_{\mathrm{inj}}/(N I_{\mathrm{osc}}) = 0.125$) —
+$45\times$ the loop bandwidth — which puts the injection-locked PLL <em>much closer</em> to the MDLL
+than the loop-based trio of Pages 4–6 gets: $K_{\mathrm{inj}} = 1.78$ vs $K_{\mathrm{mdll}} = 1.00$, only a
+1.8&times; gap.</p>
+
+<div class="tablewrap">
+<table>
+<thead>
+<tr><th></th>
+  <th><span class="chip c-mdll"></span>MDLL — hard reset</th>
+  <th><span class="chip c-injpll"></span>Injection-Locked PLL — soft pulling</th></tr>
+</thead>
+<tbody>
+<tr><td><b>Action on the edge</b></td>
+  <td>Mux <em>replaces</em> the $N$th edge with a clean reference edge</td>
+  <td>Injection pulse <em>perturbs</em> the oscillator phase toward the reference</td></tr>
+<tr><td><b>Effect on accumulated phase</b></td>
+  <td><strong>Ideal reset</strong>: error set <em>exactly</em> to zero every $N$ cycles — truncates the random walk</td>
+  <td><strong>Finite per-pulse correction</strong>: error multiplied by $(1-\alpha_{\mathrm{inj}})$ — an AR(1) pole, never zeroed</td></tr>
+<tr><td><b>Governing math</b></td>
+  <td>Averaged truncated walk: $\sigma^2 = \tfrac{N+1}{2}\sigma_T^2$</td>
+  <td>AR(1) steady state: $\sigma^2 \approx \dfrac{N\sigma_T^2}{\alpha_{\mathrm{inj}}(2-\alpha_{\mathrm{inj}})}$</td></tr>
+<tr><td><b>Effective corner</b></td>
+  <td>$f_{c}\approx f_{\mathrm{ref}} = 3.6\;\mathrm{GHz}$ (reset rate)</td>
+  <td>$f_{c}\approx f_{L} = 90.7\;\mathrm{MHz}$ (lock range), $f_L = \tfrac{\alpha_{\mathrm{inj}}}{2\pi}\,f_{\mathrm{ref}}$ (the §3.3 AR-pole mapping)</td></tr>
+<tr><td><b>$K$ form</b></td>
+  <td>$K_{\mathrm{mdll}}=\tfrac12\sqrt{N\,r_{\mathrm{mux}}} = 1.00$</td>
+  <td>$K_{\mathrm{inj}}=0.141\sqrt{f_0/f_L}\approx 1.78$ &nbsp;<span class="tag mid">floored by source noise</span></td></tr>
+<tr><td><b>Limit case</b></td>
+  <td>— (always an ideal reset)</td>
+  <td>As $\alpha_{\mathrm{inj}}\to1$: $\sigma\to\sigma_T\sqrt N = 42.4\;\mathrm{fs}$, <em>approaches</em> MDLL but <strong>never reaches</strong> an ideal reset</td></tr>
+</tbody>
+</table>
+</div>
+
+<p>The AR(1) row deserves its own arithmetic, because it quantifies “never an ideal reset.” The
+per-event pull tied to the physical lock range is
+$\alpha_{\mathrm{inj}} = 2\pi f_L/f_{\mathrm{ref}} = 2\pi\times90.7\times10^6/3.6\times10^9 = 0.158$
+(SPEC §3.3). Between injection events the walk accrues variance $N\sigma_T^2 = 4\times450 =
+1800\;\mathrm{fs}^2$; the AR(1) steady state divides by
+$\alpha_{\mathrm{inj}}(2-\alpha_{\mathrm{inj}}) = 0.158\times1.842 = 0.292$, giving
+$\sigma^2 = 6170\;\mathrm{fs}^2 \Rightarrow \sigma = 78.6\;\mathrm{fs}$ ($K = 2.62$). The continuous
+master formula with $f_c = f_L$ instead gives $K_{\mathrm{inj}} = 0.141\sqrt{14.4\times10^9 /
+90.7\times10^6} = 0.141\times12.6 = 1.78 \Rightarrow 53.3\;\mathrm{fs}$ — the discrete AR model sits a
+documented $2/\sqrt{2-\alpha_{\mathrm{inj}}} = 1.47\times$ above it, the usual O(1)
+continuous-vs-discrete gap (SPEC §3.3). (Equivalent-corner bookkeeping: forcing the continuous master
+formula to reproduce the <em>exact</em> AR(1) variance defines
+$f_{c,\mathrm{AR}} = \tfrac{\alpha_{\mathrm{inj}}(2-\alpha_{\mathrm{inj}})}{8\pi}\,f_{\mathrm{ref}}
+= f_L\cdot\tfrac{2-\alpha_{\mathrm{inj}}}{4} = 41.8\;\mathrm{MHz}$, slightly below $f_L$ — the same
+O(1) gap restated as a corner.) Either way the MDLL's $30$–$33.5\;\mathrm{fs}$ wins: even a
+full-strength pull ($\alpha_{\mathrm{inj}}=1$) leaves $\sigma_T\sqrt N = 42.4\;\mathrm{fs}$ at the
+event samples, because pulling corrects the error <em>after</em> letting it accumulate, while the
+reset's intermediate edges have barely wandered.</p>
+
+<pre><code># Soft AR(1) pull vs hard reset, same noise (canonical point)
+import numpy as np
+rng     = np.random.default_rng(7)
+N, fref = 4, 3.6e9
+sig_c2c = 30e-15
+sigT    = sig_c2c / np.sqrt(2)
+fL      = 90.71e6                    # Eq.7: Q=10, Iinj/Iosc=0.5, N=4
+a       = 2*np.pi*fL/fref            # per-event pull = 0.1583
+R       = 1_000_000                  # injection events
+
+eta  = rng.normal(0.0, np.sqrt(N)*sigT, R)   # walk accrued between events
+x_ar = np.empty(R); xa = 0.0
+for k in range(R):
+    xa = (1.0 - a)*xa + eta[k]       # injection: pulled, never zeroed
+    x_ar[k] = xa
+x_rs = eta                           # ideal reset: only the fresh walk survives
+
+print(f"a_inj = {a:.4f}")
+print(f"AR(1) pull sim : {x_ar.std()*1e15:6.1f} fs | closed form "
+      f"{np.sqrt(N/(a*(2-a)))*sigT*1e15:6.1f} fs")          # 78.6 fs
+print(f"reset (events) : {x_rs.std()*1e15:6.1f} fs | closed form "
+      f"{np.sqrt(N)*sigT*1e15:6.1f} fs")                    # 42.4 fs = a-&gt;1 limit
+# MDLL averaged over ALL edges (previous snippet): 33.5 fs exact, 30 fs site form.
+</code></pre>
+
+<div class="warnbox">
+  <span class="callout-t">Do not equate them</span>
+  <p style="margin:.2em 0 0">Injection pulling is a <em>finite per-pulse correction</em> that suppresses
+  phase noise <em>inside the lock range</em> — a first-order AR(1) process with pole
+  $1-\alpha_{\mathrm{inj}}$. It is <strong>not</strong> an ideal reset. The MDLL's hard mux replacement
+  is the $\alpha_{\mathrm{inj}}\to1$ limit that injection locking only asymptotically chases. Both
+  bound the accumulated VCO random walk once per reference period; one does it by erasure (reset
+  truncation), the other by exponential pull (the AR(1) pole).</p>
+</div>
+
+<h3>The MDLL final-answer card (SPEC §11)</h3>
+<div class="tablewrap">
+<table>
+<thead><tr><th>Question (SPEC §11)</th><th>MDLL answer</th></tr></thead>
+<tbody>
+<tr><td><b>(1) $K_{\mathrm{arch}}$ at fixed BW</b></td>
+  <td>$K_{\mathrm{mdll}}=\tfrac12\sqrt{N} = 1.00$ at $N=4$ (ideal mux; exact $\tfrac12\sqrt{N+1}=1.12$); $0.084\times$ conventional</td></tr>
+<tr><td><b>(2) $F_{\mathrm{arch}}$ at optimum BW</b></td>
+  <td>$F = \sqrt{\big(\tfrac{\sqrt N}{2}\sigma_{c2c}\big)^2 + \sigma_{\mathrm{ref}}^2 + \sigma_{\mathrm{mux}}^2}$ — the VCO term is fixed at $30\;\mathrm{fs}$, BW only tracks frequency</td></tr>
+<tr><td><b>(3) Direct VCO reduction?</b></td>
+  <td><span class="tag good">Yes — direct</span> the reset truncates the VCO random walk itself, not just input-referred noise</td></tr>
+<tr><td><b>(4) Main penalty</b></td>
+  <td>Mux mismatch ($r_{\mathrm{mux}}$), edge-replacement reference spur, reset-timing DJ; $\sqrt N$ floor at high $N$</td></tr>
+<tr><td><b>(5) Best scenario</b></td>
+  <td>Ring-VCO clock multiplication at <b>low–moderate $N$</b> with a clean periodic reference edge available</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="key">
+  <span class="callout-t">Where MDLL sits in the ranking</span>
+  <p style="margin:.2em 0 0">At fixed bandwidth (SPEC §9, <a href="16-fixed-bandwidth.html">Page 16</a>),
+  best&rarr;worst VCO suppression is
+  <b>FIR-FracN ≈ DTC-FracN &lt; Cascaded &lt; MDLL &lt; ILCM &lt; InjPLL ≪ FPEC ≲ AFPLL ≪ SSPLL ≈ OSPLL ≈ ADPLL ≈ BangBang ≈ Conventional</b>. The MDLL is
+  the strongest <em>reset-based</em> suppressor at the canonical $N=4$ ($0.084\times$ conv, $30\;\mathrm{fs}$),
+  and the <strong>fourth-lowest fixed-BW $K$ of the thirteen — the two fractional-N PLLs (0.564) and the cascaded PLL (0.892) are lower</strong>. The FIR
+  loop of <a href="09-fir-fractional-n.html">Page 9</a> and the DTC loop of
+  <a href="10-dtc-fractional-n.html">Page 10</a> (both $K = 0.564$, $16.9\;\mathrm{fs}$) win not
+  by resetting anything, but by removing the ΔΣ cap so the loop itself can run at $f_{\mathrm{REF}}/4$; the
+  <a href="14-cascaded.html">cascaded PLL</a> ($K = 0.892$) sits just below the MDLL by a related
+  structural trick — splitting $N$ across two loops to raise the effective corner rather than resetting it. (At
+  each architecture's own optimum bandwidth the order shifts: the MDLL's $64.3\;\mathrm{fs}$ is second only
+  to injection locking's $59.4\;\mathrm{fs}$, edging just ahead of the FIR/DTC loops' $\approx67.5\;\mathrm{fs}$ —
+  <a href="17-optimum-bandwidth.html">Page 17</a>.) The low $N$ that keeps the MDLL's $\sqrt N$ term small
+  is the <em>same</em> low $N$ that widens the injection-locked PLL's lock range, which is why the two
+  discrete-correction architectures sit close together ($0.084$ vs $0.148$) and far ahead of every
+  loop-based design that keeps the 2-MHz bandwidth.</p>
+</div>
+
+<div class="note"><span class="callout-t">Where next</span> The soft-pulling counterpart — injection
+locking with a PLL underneath, Adler dynamics, lock range, pseudo-locking — is
+<a href="08-injection-locked.html">Page 8</a>; the two fractional-N PLLs that beat the MDLL at fixed BW are
+the FIR loop on <a href="09-fir-fractional-n.html">Page 9</a> and the DTC loop on
+<a href="10-dtc-fractional-n.html">Page 10</a>, and the reference-oversampling PLL is on
+<a href="11-reference-oversampling.html">Page 11</a>. The thirteen architectures meet head-to-head on
+<a href="16-fixed-bandwidth.html">Page 16</a> (fixed BW) and
+<a href="17-optimum-bandwidth.html">Page 17</a> (optimum BW); try the MDLL knobs ($N$,
+$r_{\mathrm{mux}}$) live in the <a href="19-simulator.html">simulator</a>. Every equation is collected
+in the <a href="20-appendix.html">appendix</a>.</div>
+
+<!-- ===== shared script stack (identical on every page) ===== -->
+<script src="vendor/plotly/plotly.min.js" charset="utf-8"></script>
+<script defer src="vendor/katex/katex.min.js"></script>
+<script defer src="vendor/katex/contrib/auto-render.min.js"></script>
+<script src="js/pll-core.js"></script>
+<script src="js/charts.js"></script>
+<script src="js/nav.js"></script>
+<script defer src="js/katex-setup.js"></script>
+<!-- PAGE SCRIPT -->
+<script>
+/* page-specific chart drawing. Runs after nav.js has restructured the body.
+   Chart divs keep their ids. Use PLL.* (engine) + PLLCharts.* (theme).
+   All labels are COMPUTED from the engine so they can never drift.
+   Roster: thirteen architectures — conv, sspll, afpll, fpec, mdll, injpll, firfn,
+   dtcqnc (Page 10), ospll (Page 11), adpll (Page 12), bbpll (Page 13), casc (Page 14).
+   MDLL is 4th-lowest fixed-BW K of the thirteen (firfn≈dtcqnc 0.564 < casc 0.892 < mdll 1.00). */
+(function(){
+  var C = PLL.COLORS;
+  var P = PLL.defaults;
+  var Ncanon = P.N;                              // 4 at the canonical point
+  var kCanon = PLL.kArch("mdll", {});            // 1.00
+  var kConv0 = PLL.kArch("conv", {});            // 11.97
+
+  // ---- Figure 1: K_mdll vs N (sqrt N growth), ideal + mismatched, conv reference ----
+  var Nvals = [], kMdll = [], kMdllMis = [], kConv = [];
+  for (var n = 2; n <= 64; n++) {
+    Nvals.push(n);
+    kMdll.push(PLL.kArch("mdll", { N: n }));
+    kMdllMis.push(PLL.kArch("mdll", { N: n, rMux: 1.5 }));
+    kConv.push(PLL.kArch("conv", { N: n }));   // N-independent
+  }
+  var tracesK = [
+    { x: Nvals, y: kConv, mode: "lines", name: "K_conv = " + kConv0.toFixed(2) + "  (N-independent)",
+      line: { color: C.conv, width: 1.6, dash: "dash" } },
+    { x: Nvals, y: kMdllMis, mode: "lines", name: "K_mdll, r_mux = 1.5 (mismatch)",
+      line: { color: C.mdll, width: 1.3, dash: "dot" } },
+    { x: Nvals, y: kMdll, mode: "lines", name: "K_mdll = ½√N  (ideal mux)",
+      line: { color: C.mdll, width: 2.2 } },
+    { x: [Ncanon], y: [kCanon], mode: "markers+text", name: "canonical N = " + Ncanon,
+      marker: { color: C.mdll, size: 9, symbol: "circle-open", line: { width: 2 } },
+      text: ["  N=" + Ncanon + ", K=" + kCanon.toFixed(2)], textposition: "top right",
+      textfont: { color: C.mdll, size: 11 } }
+  ];
+  PLLCharts.plot("mdllK", tracesK, {
+    legendH: true,
+    x: { title: "multiplication ratio  N" },
+    y: { title: "K = σ_PLL,VCO / σ_VCO,c2c" }
+  });
+
+  // ---- Figure 2: random walk (none) vs injection-locked PLL (pllInj) vs MDLL reset ----
+  var rw = PLL.rwInjectionSim({});
+  var tracesRW = [
+    { x: rw.t, y: rw.series.none, mode: "lines", name: "Free-running (random walk)",
+      line: { color: C.conv, width: 1.3, dash: "dot" } },
+    { x: rw.t, y: rw.series.pllInj, mode: "lines", name: "Injection-locked PLL (soft pulling)",
+      line: { color: C.injpll, width: 1.5 } },
+    { x: rw.t, y: rw.series.mdll, mode: "lines", name: "MDLL (hard reset every N)",
+      line: { color: C.mdll, width: 1.9 } }
+  ];
+  PLLCharts.plot("mdllRW", tracesRW, {
+    legendH: true,
+    x: { title: "VCO cycle  (injection / reset every N = " + Ncanon + ")" },
+    y: { title: "timing error  x(k)  [ps]" }
+  });
+
+  // RMS readout from the .rms object (identical script on EN/ZH twins)
+  var ro = document.getElementById("mdllReadout");
+  if (ro) {
+    ro.innerHTML =
+      "<div class='r'><b>" + rw.rms.none.toFixed(3) + " ps</b><span>free-running RMS (PLL.rwInjectionSim().rms.none)</span></div>" +
+      "<div class='r'><b>" + rw.rms.pllInj.toFixed(3) + " ps</b><span>injection-locked PLL RMS (.rms.pllInj)</span></div>" +
+      "<div class='r'><b>" + rw.rms.mdll.toFixed(3) + " ps</b><span>MDLL RMS (.rms.mdll)</span></div>" +
+      "<div class='r'><b>" + (100 * rw.rms.mdll / rw.rms.none).toFixed(0) + "% / " +
+      (100 * rw.rms.mdll / rw.rms.pllInj).toFixed(0) + "%</b><span>MDLL vs free-running / vs injection-locked PLL</span></div>";
+  }
+
+  // ---- Figure 3: MDLL output phase noise + edge-replacement spur at f_ref ----
+  var pn = PLL.phaseNoise("mdll", {});
+  var tracesPN = [
+    { x: pn.f, y: pn.free, mode: "lines", name: "free-running VCO",
+      line: { color: C.conv, width: 1.5, dash: "dash" } },
+    { x: pn.f, y: pn.L, mode: "lines", name: "MDLL output",
+      line: { color: C.mdll, width: 2.4 } }
+  ];
+  if (pn.spurs && pn.spurs.length) {
+    tracesPN.push({
+      x: pn.spurs.map(function (s) { return s.f; }),
+      y: pn.spurs.map(function (s) { return s.dBc; }),
+      mode: "markers+text", name: "edge-replacement spur (dBc)",
+      marker: { color: C.sspll, size: 10, symbol: "diamond" },
+      text: pn.spurs.map(function (s) { return s.dBc.toFixed(0) + " dBc "; }),
+      textposition: "middle left", textfont: { color: C.sspll, size: 11 }
+    });
+  }
+  PLLCharts.plot("mdllPN", tracesPN, {
+    legendH: true,
+    x: { type: "log", title: "offset frequency  f  [Hz]" },
+    y: { title: "L(f)  [dBc/Hz]" },
+    shapes: [PLLCharts.vline(Math.log10(P.fref), C.mdll, "dot"),
+             PLLCharts.vline(Math.log10(P.fBW), C.conv, "dot")],
+    annotations: [PLLCharts.ann(Math.log10(P.fref), 0.06, " f_ref = reset rate", C.mdll),
+                  PLLCharts.ann(Math.log10(P.fBW), 0.14, " f_BW = " + (P.fBW / 1e6) + " MHz (conv corner)", C.conv)]
+  });
+})();
+</script>
+</body>
+</html>

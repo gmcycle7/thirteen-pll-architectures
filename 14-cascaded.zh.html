@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Cascaded／two-stage（split-N）PLL 深入剖析，在標準的 14.4-GHz、N=4 工作點：把 N=N1·N2 拆開，讓輸出迴路改以 intermediate frequency f_int=N1·f_ref 為參考，使其 VCO 抑制轉角抬升到 f_int/20=360 MHz。K=0.892（26.8 fs，十三種中第三低）、隨 N 成長的 N²/(N1²+N2²) reference noise 削減，以及在 N=4 下誠實而適度的 179 fs 最佳值。">
+<link rel="icon" href="favicon.svg">
+<title>Cascaded／Two-Stage PLL 深入剖析 — split-N | 十三種 PLL 架構</title>
+<link rel="stylesheet" href="vendor/katex/katex.min.css">
+<link rel="stylesheet" href="css/site.css">
+</head>
+<body data-page="14" data-lang="zh">
+
+<!-- CONTENT -->
+<div class="crumb">第 14 頁 · 十三種架構之第 12 種 · split-N 系統技術</div>
+<h1>Cascaded／Two-Stage PLL<br><span style="font-size:.62em;color:var(--ink-dim)">把乘法拆到兩個迴路裡，打破單級的 $f_0/f_c$ 取捨</span></h1>
+<p class="subtitle">前十一種架構每一種都在<em>一個</em>迴路裡做完整個乘法
+$N=f_0/f_{\mathrm{ref}}$，而它們每一種都被同一個事實所限：輸出 VCO 只能被抑制到那個迴路的頻寬，
+而頻寬又被<em>低</em>參考訊號封在 $f_{\mathrm{BW}}\le f_{\mathrm{ref}}/20$。這個架構改的是系統，而不是
+迴路。它把 <b>$N=N_1N_2$ 拆到兩個串接迴路裡</b>：stage 1 做出一個 intermediate frequency
+$f_{\mathrm{int}}=N_1 f_{\mathrm{ref}}$，stage 2 再把<em>那個</em>頻率乘上去到 $f_0$——於是
+輸出迴路是以 $f_{\mathrm{int}}$ 為參考（在 $N_1{=}2$ 時是高達 7.2&nbsp;GHz，而不是 3.6-GHz 的晶體），
+其頻寬上限便抬升 $\times N_1$ 到 $f_{\mathrm{int}}/20=360$&nbsp;MHz。輸出 VCO 被抑制到那個更寬的轉角：
+$K_{\mathrm{casc}}=0.141\sqrt{40}=\mathbf{0.892}$，是十三種裡<b>第三低</b>的固定頻寬 $K$，介於
+fractional-N 雙生對（0.564）與 MDLL（1.00）之間。在這幾個近期新增的架構裡，它是唯一一個真正全新的
+主公式<em>機制</em>——而且作為一種高-$N$ 技術，它的第二份回報（reference noise 只乘 $N_2$ 而非 $N$）
+正是隨著這個低-$N$ 標準工作點所低估的 $N$ 一起成長。</p>
+
+<div class="note">
+  <span class="callout-t">一種系統技術，而非單一篇論文</span>
+  <p style="margin:.2em 0 0">Cascading 是<b>合成器的經典實務</b>，而非某一篇出版品的貢獻——
+  multi-loop 與 two-step frequency synthesis 出現在 RF／mm-wave 收發機與儀器設計各處，凡是單一個
+  $\times N$ 會把 reference noise 乘得太遠之處皆然。本頁把它呈現為它本來的樣子，一種標準的系統技術，
+  並用全站通用的同一條主公式為它評分。工作點即本站標準工作點：$f_0=14.4$ GHz、
+  $f_{\mathrm{ref}}=3.6$ GHz、$N=f_0/f_{\mathrm{ref}}=4$、$f_{\mathrm{BW}}=2$ MHz、
+  $\sigma_{\mathrm{VCO,c2c}}=30$ fs——並附上 §5 與 §7 明說的誠實但書：$N=4$
+  是最小的有趣案例（只能拆成 $2\times2$），所以這裡的 reference-noise 收益並不大，真正的動機在於高 $N$。</p>
+</div>
+
+<h2>1. 這個架構打破的那個單級取捨</h2>
+<p>回到傳統的主公式（<a href="03-conventional-pll.zh.html">第 3 頁</a>）。輸出 VCO 看到的是一個轉角為
+$f_c$ 的一階高通，殘餘 jitter 為</p>
+$$ \sigma_{\mathrm{PLL,VCO,arch}}=K_{\mathrm{arch}}\,\sigma_{\mathrm{VCO,c2c}},\qquad
+   K_{\mathrm{arch}}=\frac{1}{\sqrt{16\pi}}\sqrt{\frac{f_0}{f_{c,\mathrm{arch}}}}\;. $$
+<p>對傳統迴路而言 $f_{c,\mathrm{conv}}=f_{\mathrm{BW}}$，而 $f_{\mathrm{BW}}$ 被 sampled-loop
+穩定度規則 $f_{\mathrm{BW}}\le f_{\mathrm{ref}}/20$ 圍住。那條規則是整個本站背後的約束力：PFD 每個參考
+週期 $T_{\mathrm{ref}}$ 更新一次，這個 sampled 更新表現得像半週期的延遲，要維持 phase margin 就把
+crossover 逼到 $f_{\mathrm{ref}}$ 之下約 $\approx20$ 倍。所以單一迴路能買到的最大轉角是</p>
+$$ f_{c,\mathrm{max}} = \frac{f_{\mathrm{ref}}}{20}
+   = \frac{3.6\,\mathrm{GHz}}{20} = 180\ \mathrm{MHz}
+   \;\Longrightarrow\; K \ge 0.141\sqrt{\frac{14.4\times10^9}{180\times10^6}}
+   = 0.141\sqrt{80} = 1.26. $$
+<p>取捨就在這一行裡。轉角綁在<em>參考</em>上，VCO 雜訊由<em>輸出</em>頻率 $f_0$ 設定，而單一迴路無法
+把兩者解耦：在固定 $f_{\mathrm{ref}}$ 下拉高 $f_0$ 就拉高 $N$、拉高輸入雜訊的乘法 $N^2$，卻把轉角
+原封不動地留在原地。目前為止每一種架構都從一個迴路的<em>內部</em>攻擊這個轉角——feedforward 把它乘大
+（AFPLL）、reset 用 $f_{\mathrm{ref}}$ 取代它（MDLL）、injection 用 lock range 取代它
+（injection-locked PLL）、一個 FIR 移除 ΔΣ 上限使它能到 $f_{\mathrm{ref}}/4$（fractional-N）。
+Cascading 則從<em>外部</em>攻擊它：它給輸出迴路一個<b>不同的、更高的參考</b>去對拍。</p>
+
+<div class="key">
+  <span class="callout-t">那唯一一個構想——給輸出迴路一個更高的參考</span>
+  <p style="margin:.2em 0 0">穩定度上限是 $f_{\mathrm{ref}}/20$，是<em>迴路所參考的那個東西</em>的
+  一個比例。所以別把晶體當參考用兩次。用第一個迴路造一個 intermediate frequency
+  $f_{\mathrm{int}}=N_1 f_{\mathrm{ref}}$，再讓<em>輸出</em>迴路改以 $f_{\mathrm{int}}$ 為參考。它的
+  穩定度上限此時是 $f_{\mathrm{int}}/20 = N_1 f_{\mathrm{ref}}/20$——寬了 $N_1$ 倍——而輸出 VCO
+  便被抑制到那個更寬的轉角。一個迴路、一個參考、一個上限；兩個迴路、兩個參考，第二個上限高了
+  $\times N_1$。這就是全部的機制。</p>
+</div>
+
+<h2>2. 兩級結構</h2>
+<p>訊號路徑是兩個串聯的 integer-N 迴路，共用同一個乾淨的晶體級參考：</p>
+$$ f_{\mathrm{ref}}\ \xrightarrow{\ \text{stage 1: }\times N_1\ }\ f_{\mathrm{int}}=N_1 f_{\mathrm{ref}}\
+   \xrightarrow{\ \text{stage 2: }\times N_2\ }\ f_0 = N_2 f_{\mathrm{int}} = N_1 N_2\, f_{\mathrm{ref}}. $$
+<p>總乘法因子：$N = N_1 N_2$。在標準工作點 $N=4$，所以唯一非平凡的拆法就是平衡的 $N_1=N_2=2$，
+給出</p>
+$$ f_{\mathrm{int}} = N_1 f_{\mathrm{ref}} = 2\times 3.6\ \mathrm{GHz} = 7.2\ \mathrm{GHz},
+   \qquad f_0 = N_2 f_{\mathrm{int}} = 2\times 7.2\ \mathrm{GHz} = 14.4\ \mathrm{GHz}. $$
+<p>Stage 1 是一個以 3.6-GHz 晶體為參考的普通 PLL，乘以 $N_1=2$ 到一個 7.2-GHz 的 intermediate
+VCO。Stage 2 也是一個普通 PLL——但它的<em>參考輸入是 stage 1 的 7.2-GHz 輸出</em>，並乘以 $N_2=2$
+到 14.4-GHz 的輸出。兩個迴路是各自獨立的控制系統；耦合它們的，是從 intermediate stage 向前流動的
+雜訊（§6 的主題），以及在物理上，同一晶粒上兩個 VCO 之間的 supply／substrate coupling（§7 的主題）。
+關鍵的計帳事實在於：每個迴路的穩定度上限是<em>哪一個</em>參考的比例：</p>
+
+<div class="tablewrap"><table>
+<thead><tr><th>Stage</th><th>以…為參考</th><th>乘以</th><th>輸出</th><th>穩定度上限 $f_{\mathrm{BW}}\le f_{\mathrm{ref,stage}}/20$</th></tr></thead>
+<tbody>
+<tr><td>Stage 1（intermediate）</td><td>晶體 $f_{\mathrm{ref}}=3.6$ GHz</td><td>$N_1=2$</td><td>$f_{\mathrm{int}}=7.2$ GHz</td><td>$3.6\,\mathrm{GHz}/20 = 180$ MHz</td></tr>
+<tr><td><b>Stage 2（輸出）</b></td><td><b>$f_{\mathrm{int}}=7.2$ GHz</b></td><td>$N_2=2$</td><td>$f_0=14.4$ GHz</td><td><b>$7.2\,\mathrm{GHz}/20 = 360$ MHz</b></td></tr>
+<tr><td>單級基準</td><td>晶體 $f_{\mathrm{ref}}=3.6$ GHz</td><td>$N=4$</td><td>$f_0=14.4$ GHz</td><td>$3.6\,\mathrm{GHz}/20 = 180$ MHz</td></tr>
+</tbody></table></div>
+<p>讀最後一欄。cascade 的輸出級以 7.2&nbsp;GHz 為參考，所以它的頻寬上限是 $360$&nbsp;MHz——恰好比
+單級的 180&nbsp;MHz 高 $\times N_1$，因為 $f_{\mathrm{int}}=N_1 f_{\mathrm{ref}}$。輸出 VCO 坐在
+stage 2 裡，被抑制到那個更寬的轉角。<em>那</em>就是那個低固定頻寬 $K$ 的來源。</p>
+
+<h2>3. 轉角論證——$K=0.892$ 從何而來</h2>
+<p>輸出 VCO 住在 stage 2，而 stage 2 的迴路以 $f_{\mathrm{int}}=N_1 f_{\mathrm{ref}}$ 為參考。它的
+VCO 抑制轉角就是 stage-2 頻寬，同一條 $f_{\mathrm{ref,stage}}/20$ 穩定度規則允許它最高到</p>
+$$ \boxed{\;f_{c,\mathrm{casc}} \;=\; \frac{f_{\mathrm{int}}}{20} \;=\; \frac{N_1 f_{\mathrm{ref}}}{20}
+   \;=\; \frac{2\times 3.6\,\mathrm{GHz}}{20} \;=\; 360\ \mathrm{MHz}\;} $$
+<p>——是單級 180-MHz 上限的兩倍，而迴路裡沒有任何新物理：輸出級是一個再標準不過的一階高通 PLL，
+只是改以一個更高的頻率為參考。把這個轉角代進主公式。常數還是與每一種連續迴路架構相同的
+$1/\sqrt{16\pi}\approx0.141$，因為 VCO 看到的仍是同一個 $s/(s+\omega_c)$ 高通
+（<a href="03-conventional-pll.zh.html">第 3 頁</a>，§3）；只有 $f_c$ 動了：</p>
+$$ K_{\mathrm{casc}} = \frac{1}{\sqrt{16\pi}}\sqrt{\frac{f_0}{N_1 f_{\mathrm{ref}}/20}}
+   = 0.141\sqrt{\frac{14.4\times10^9}{360\times10^6}}
+   = 0.141\sqrt{40} = 0.141\times 6.325 = \mathbf{0.892}, $$
+$$ \sigma_{\mathrm{PLL,VCO,casc}} = K_{\mathrm{casc}}\,\sigma_{\mathrm{VCO,c2c}}
+   = 0.892\times 30\ \mathrm{fs} = \mathbf{26.8}\ \mathrm{fs}. $$
+<p>注意根號下的引數：$f_0/(N_1 f_{\mathrm{ref}}/20)=20 f_0/(N_1 f_{\mathrm{ref}})
+=20 N_2$（用 $f_0=N_1N_2 f_{\mathrm{ref}}$），所以 $K_{\mathrm{casc}}=0.141\sqrt{20 N_2}$——它只由
+<em>第二級</em>的比值 $N_2$ 設定，也就是那個寬輸出迴路必須清理掉的乘法量。第一級在舒適的 180-MHz
+上限下處理它的 $N_1$；輸出級只處理 $N_2=2$，在抬升後的 360-MHz 上限下。把工作拆開，正是讓每一級都
+能維持在 $K\sim1$ 附近的原因。</p>
+
+<div class="note">
+  <span class="callout-t">算例 — $K_{\mathrm{casc}}$ 三種算法，以及它擊敗的那個單級</span>
+  <ul style="margin:.2em 0 0">
+    <li><b>轉角比：</b>$f_0/f_{c,\mathrm{casc}} = 14.4\,\mathrm{GHz}/360\,\mathrm{MHz}=40$，所以
+        $K=0.141\sqrt{40}=\mathbf{0.892}$、$\sigma=\mathbf{26.8}$ fs。</li>
+    <li><b>經由 $N_2$：</b>$K=0.141\sqrt{20 N_2}=0.141\sqrt{20\times2}=0.141\sqrt{40}=0.892$——同一個
+        數字，讀作「輸出迴路只需清理 $N_2=2$」。</li>
+    <li><b>對照單級迴路在它自己的上限：</b>一個以 3.6&nbsp;GHz 為參考的單迴路設計頂多到
+        $f_c=180$&nbsp;MHz，那裡 $K=0.141\sqrt{14.4\times10^9/180\times10^6}=0.141\sqrt{80}=1.26$。
+        cascade 的 $0.892$ 是它的 $\sqrt{180/360}=1/\sqrt2=0.707\times$——一個 $\sqrt{N_1}$ 的改善，
+        恰是轉角比的平方根。對照<em>標準</em>的 2-MHz 傳統迴路（$K_{\mathrm{conv}}=11.97$），
+        $K_{\mathrm{casc}}/K_{\mathrm{conv}}=0.075$：把 VCO 貢獻減少了 $13.4\times$。</li>
+  </ul>
+</div>
+
+<div id="cascCorner" class="chart"></div>
+<p class="figcap"><b>圖 14.1 — 抬升後的轉角，取自引擎。</b>輸出相位雜訊，取自
+<code>PLL.phaseNoise('casc',&nbsp;{})</code>，對照 <code>PLL.phaseNoise('conv',&nbsp;{})</code> 與
+自由運行的 VCO。傳統迴路（灰）在 $f_{\mathrm{BW}}=2$-MHz 轉角把頻譜交還給自由運行線（虛線）；
+cascade（橘）把輸出 VCO 一路壓住，直到它的 $f_{\mathrm{int}}/20=360$-MHz 轉角——遠 $180\times$——
+因為輸出級以 7.2-GHz 的 intermediate 為參考，而非 3.6-GHz 的晶體。兩條點線垂直分別是單級上限
+（$f_{\mathrm{ref}}/20=180$ MHz，橘色虛線標記的是 cascade 兩倍遠的 $f_{\mathrm{int}}/20=360$ MHz）。
+對數–對數。</p>
+
+<h2>4. Reference-noise 論證——經典的高-N 動機</h2>
+<p>轉角論證是標準工作點上的頭條，但它不是 cascading 之所以存在的歷史理由。那個理由是
+<b>reference（與 PFD/CP）noise multiplication</b>，而那才是隨 $N$ 成長而長出獠牙的論證。回想
+<a href="03-conventional-pll.zh.html">第 3 頁</a>：凡是從一個迴路的輸入進來的——reference phase
+noise、PFD、charge-pump、divider——在相位上都被迴路的除頻比乘到輸出，亦即它的<em>功率</em>被乘以
+比值的平方。在單一級裡那個比值是整個 $N$：</p>
+$$ S_{\phi,\mathrm{out}}^{\mathrm{(ref)}}\Big|_{\text{single stage}} = N^2\, S_{\phi,\mathrm{ref}}
+   = (N_1 N_2)^2\, S_{\phi,\mathrm{ref}}. $$
+<p>把同一個乘法串接起來，reference noise 就不再看到整個 $N$。晶體<em>只</em>餵 stage 1，stage 1
+把它乘以 $N_1$；stage 2 以 intermediate 為參考，把<em>它的</em>參考（intermediate 的雜訊）乘以
+$N_2$。把兩級各自加入的輸入雜訊視為不相關，並把一切折算到輸出，reference/PFD 功率落在</p>
+$$ S_{\phi,\mathrm{out}}^{\mathrm{(ref)}}\Big|_{\text{cascaded}}
+   \;\approx\; (N_1^2 + N_2^2)\, S_{\phi,\mathrm{ref}}
+   \quad\text{instead of}\quad (N_1 N_2)^2\, S_{\phi,\mathrm{ref}}. $$
+<p>所以 reference-noise 項按兩個前因子之比縮小——這就是本節的核心結果：</p>
+$$ \boxed{\;\text{reduction} \;=\; \frac{N^2}{N_1^2+N_2^2} \;=\; \frac{(N_1 N_2)^2}{N_1^2+N_2^2}\;} $$
+<p>它在拆分<em>平衡</em>時最大。固定 $N=N_1 N_2$，$N_1^2+N_2^2$ 在 $N_1=N_2=\sqrt N$ 時最小，
+此時削減達到它的天花板 $N^2/(2N)=\boxed{N/2}$。這一個事實——<b>一個平衡的 cascade 把 reference-noise
+功率除以 $N/2$</b>——正是 cascade 是一種高-$N$ 技術的原因。代入計算：</p>
+
+<div class="note">
+  <span class="callout-t">算例 — $N=4$ 時的削減，以及為何它需要高 $N$</span>
+  <ul style="margin:.2em 0 0">
+    <li><b>$N=4$（標準工作點），平衡的 $2\times2$：</b>
+        $\dfrac{N^2}{N_1^2+N_2^2}=\dfrac{16}{4+4}=\dfrac{16}{8}=\mathbf{2}\times$。適度——一個 3-dB
+        的 reference-noise 收益。這就是引擎的 <code>cascGin = 2</code>：它在 §6 的最佳-BW 模型裡把
+        輸入雜訊係數 $B\to B/2$。</li>
+    <li><b>$N=16$，平衡的 $4\times4$：</b>$\dfrac{256}{16+16}=\mathbf{8}\times$（9 dB）。</li>
+    <li><b>$N=64$，平衡的 $8\times8$：</b>$\dfrac{4096}{64+64}=\mathbf{32}\times$（15 dB）——此時
+        cascade 移除了一個單一 $\times 64$ 迴路會帶著的 32 倍 reference-noise 功率。平衡拆分的天花板
+        $N/2$ 給出 $64/2=32$，相符。</li>
+    <li><b>$N=256$，平衡的 $16\times16$：</b>$256/2=\mathbf{128}\times$（21 dB）。</li>
+  </ul>
+  <p style="margin:.4em 0 0">這個規律就是整個故事：$N/2$ 無上界地成長，所以 reference-noise 的回報在
+  低的標準 $N=4$ 時可忽略，而在 cascading 為之而生的高-$N$ RF/mm-wave 區間裡是決定性的。§3 的轉角
+  收益正相反——它在 $N=4$ 時就已經強。兩個論證涵蓋了預算的兩半。</p>
+</div>
+
+<div id="cascNsweep" class="chart"></div>
+<p class="figcap"><b>圖 14.2 — 為何 cascade 是一種高-N 技術。</b>Reference-noise 削減
+$N^2/(N_1^2+N_2^2)$ 對總乘法 $N$，在頁面腳本中由標示出來的公式針對<em>平衡</em>拆分
+$N_1=N_2=\sqrt N$（參數最佳）計算，並標出標準的 $N=4$ 點及其 $2\times2$ 拆分。虛線是整數因子對所
+依循的平衡拆分天花板 $N/2$。在 $N=4$ 削減僅為 $2\times$（3 dB）；到了 $N=64$ 是 $32\times$（15 dB）。
+§3 的轉角收益不在此出現——它在 $N=4$ 時就已到手——所以這條曲線單獨呈現了<em>第二</em>份、高-$N$ 的
+回報。對數–對數。</p>
+
+<h2>5. 跑兩個論證——三十行內看完 split-N 取捨</h2>
+<p>一段程式碼為標準的 $2\times2$ 拆分計算轉角驅動的 $K$，接著掃描 $N$ 過各個平衡拆分，並印出
+reference-noise 削減從 $2\times$ 一路爬高到很大。每一個印出的數字都與引擎及上面的算例相符。</p>
+<pre><code>import numpy as np
+
+# Canonical point and the split-N machinery
+f0, fref, sig_c2c = 14.4e9, 3.6e9, 30e-15
+N        = round(f0/fref)                       # total multiplication, 4
+N1       = 2                                     # first-stage ratio (canonical split 2x2)
+N2       = N // N1                               # second-stage ratio, 2
+f_int    = N1*fref                               # intermediate frequency, 7.2 GHz
+fc_casc  = f_int/20                              # output-stage VCO-suppression corner = f_int/20
+K_casc   = np.sqrt(f0/fc_casc) / np.sqrt(16*np.pi)
+print(f"f_int        : {f_int/1e9:.1f} GHz   (= N1 * f_ref)")
+print(f"fc_casc      : {fc_casc/1e6:.0f} MHz  (= f_int/20 = N1 * f_ref/20, vs 180 MHz single-stage)")
+print(f"K_casc       : 0.141*sqrt(f0/fc) = 0.141*sqrt({f0/fc_casc:.0f}) = {K_casc:.3f}"
+      f"  -&gt; sigma = {K_casc*sig_c2c*1e15:.1f} fs")
+print(f"single-stage : K at f_ref/20 cap = {np.sqrt(f0/(fref/20))/np.sqrt(16*np.pi):.3f}"
+      f"  (cascade is sqrt(N1) = {np.sqrt(N1):.3f}x lower)")
+
+def balanced_split(M):                           # integer factor pair closest to sqrt(M)
+    n1 = max(d for d in range(1, int(M**0.5)+1) if M % d == 0)
+    return n1, M//n1
+
+print("\n N   split   N^2/(N1^2+N2^2)   ceiling N/2   ref-noise win")
+for M in [4, 9, 16, 25, 36, 64, 100, 256]:
+    n1, n2 = balanced_split(M)
+    red = M*M/(n1*n1 + n2*n2)                     # the labelled reduction formula
+    print(f"{M:4d}  {n1:2d}x{n2:&lt;2d}   {red:8.2f}        {M/2:7.1f}    {10*np.log10(red):5.1f} dB")
+# prints: f_int 7.2 GHz ; fc 360 MHz ; K_casc 0.892 -&gt; 26.8 fs ; single-stage 1.262 (sqrt2 = 1.414x lower)
+#   N=4  2x2  reduction 2.00 (3.0 dB)  ;  N=16 4x4  8.00 (9.0 dB)  ;  N=64 8x8 32.00 (15.1 dB)
+#   N=256 16x16 128.00 (21.1 dB) -- the reference-noise win grows as N/2: a HIGH-N technique
+</code></pre>
+<p>轉角區塊把 $K=0.892$ 與相對單級上限的 $\sqrt{N_1}$ 優勢重現到三位數；掃描區塊印出 $N/2$ 天花板
+攀過 100$\times$。兩個論證、一種架構：轉角在 $N=4$ 時就已開始回本，reference-noise 削減則等待著
+高 $N$。</p>
+
+<div class="warnbox">
+  <span class="callout-t">誠實地讀 $K=0.892$——轉角是真的，其餘等待高 $N$</span>
+  <p style="margin:.2em 0 0">那個 $360$-MHz 轉角在 $N=4$ 時就存在、而且是真貨：輸出級確實以
+  7.2&nbsp;GHz 為參考，所以它的 $K$ 確實是 $0.892$。但 $N=4$ 是最小、能拆分的案例——只能 $2\times2$
+  ——而歷史上替 cascading 辯護的那個 <em>reference-noise</em> 回報，在這裡只有 $2\times$，距離單級迴路
+  不過一次無趣的拆分而已。更糟的是，cascade 要付一筆單迴路不必付的代價：整整第二個 VCO 與迴路，而
+  <b>intermediate stage 自己的 jitter</b> 成了一個新的輸出底層（§6）。所以在標準工作點，cascade 是個
+  <em>很好的固定-BW $K$</em> 故事，卻只是個<em>適度的最佳-BW</em> 故事（179&nbsp;fs，§6）。這份收益的
+  兩半——轉角與 reference-noise 削減——都隨 $N$ 放大；耐久的主張是「<b>把一個高 $N$ 拆開，讓每一級的
+  參考維持高、乘法維持小</b>」，而標準的 $N=4$ 正是這個主張最弱、而非最強之處。</p>
+</div>
+
+<h2>6. 最佳頻寬的故事——以及那個 intermediate-stage 底層</h2>
+<p>固定頻寬的 $K$ 回答「在一個釘死的 2-MHz 迴路上，VCO 被抑制得多好」；一個真實的設計問的是「把輸入
+雜訊放回預算後，在這個架構自己最好的頻寬上，最佳總 jitter 是多少？」依 SPEC §10，寫輸出級的 VCO 項
+$\sigma_{\mathrm{VCO}}^2=A/f_{\mathrm{BW}}$ 與輸入項 $\sigma_{\mathrm{in}}^2=B\,f_{\mathrm{BW}}$
+（$\sigma_{\mathrm{in}}=60$ fs 定義在標準的 2-MHz 頻寬，所以 $B=\sigma_{\mathrm{in}}^2/2\,\mathrm{MHz}$）。
+cascade 相對於傳統改了兩件事。第一，§4 的 reference-noise 削減降低了輸入係數，
+$B\to B/G_{\mathrm{casc}}$，引擎在 $N=4$ 時 $G_{\mathrm{casc}}=2$。第二——這是那筆誠實的代價——
+<b>intermediate stage 的輸出 jitter</b> $\sigma_{\mathrm{int}}$ 是一個真實的源，被那個寬的 stage-2
+迴路放進來，並坐成一個與頻寬無關的底層：</p>
+$$ \sigma_{\mathrm{total}}^2(f_{\mathrm{BW}}) = \frac{A}{f_{\mathrm{BW}}}
+   + \frac{B}{G_{\mathrm{casc}}}\,f_{\mathrm{BW}} + \sigma_{\mathrm{int}}^2,
+   \qquad A=\frac{f_0\,\sigma_{\mathrm{VCO,c2c}}^2}{16\pi},\quad \sigma_{\mathrm{int}}=40\ \mathrm{fs}. $$
+<p>那個底層 $\sigma_{\mathrm{int}}=40$ fs 是引擎的 <code>cascInterJit</code>——stage-1（7.2-GHz）迴路
+自己的殘餘 jitter，透過 stage 2 的寬迴路向前餵到輸出。把前兩項最小化（底層是常數）給出熟悉的幾何
+平均最佳值，現在再以平方和把底層加進來：</p>
+$$ f_{\mathrm{BW,opt}}=\sqrt{\frac{G_{\mathrm{casc}}\,A}{B}},\qquad
+   \sigma_{\mathrm{total,min}}=F_{\mathrm{casc}}
+   =\sqrt{\,2\sqrt{\frac{AB}{G_{\mathrm{casc}}}}+\sigma_{\mathrm{int}}^2\,}. $$
+
+<div class="note">
+  <span class="callout-t">算例 — 手算 cascade 最佳點</span>
+  <p style="margin:.2em 0 0">$A=\tfrac{1}{16\pi}\times14.4\times10^9\times(30\,\mathrm{fs})^2
+  =2.58\times10^{-19}\ \mathrm{s^2\,Hz}$ 且
+  $B=(60\,\mathrm{fs})^2/2\,\mathrm{MHz}=1.8\times10^{-33}\ \mathrm{s^2/Hz}$，配上
+  $G_{\mathrm{casc}}=2$ 所以 $B/G_{\mathrm{casc}}=9.0\times10^{-34}$。於是</p>
+  <ul style="margin:.2em 0 0">
+    <li>$f_{\mathrm{BW,opt}}=\sqrt{G_{\mathrm{casc}}A/B}=\sqrt{2\times2.58\times10^{-19}/1.8\times10^{-33}}
+        =\mathbf{16.9}$ <b>MHz</b>——遠低於 360-MHz 的 stage-2 上限，所以最佳點是內部解；引擎的 80 點
+        格點落在 16.5&nbsp;MHz，到格點解析度是同一點。</li>
+    <li>幾何平均部分：$2\sqrt{AB/G_{\mathrm{casc}}}=3.05\times10^{-26}\ \mathrm{s^2}$
+        $\Rightarrow$ 單獨為 $174.5$ fs；加上底層 $(40\,\mathrm{fs})^2=1.6\times10^{-27}$，得
+        $\sigma_{\mathrm{total,min}}=\sqrt{3.21\times10^{-26}}=\mathbf{179.1}$ <b>fs</b>（引擎：179.1
+        fs）。那個 40-fs 的 intermediate 底層只把結果從 174.5 抬到 179.1 fs——在 $N=4$ 時是少數
+        貢獻者，但是一個任何額外頻寬都無法移除的<em>底層</em>。</li>
+  </ul>
+</div>
+
+<p>現在到了 §5 警告框所要求的那份誠實，並予以量化。把 cascade 並排在傳統基準與它所處的那些架構旁，
+全部在它們各自的引擎最佳點（<code>PLL.optimumBW</code>，標準預設）：</p>
+<div class="tablewrap"><table>
+<thead><tr><th>架構</th><th>$f_{\mathrm{BW,opt}}$（引擎）</th><th>$\sigma_{\mathrm{total,min}}$</th><th>最佳 BW 下的裁決</th></tr></thead>
+<tbody>
+<tr><td><span class="chip c-ilcm"></span><b>校正型 ILCM</b></td><td><b>1.8 MHz（地板）</b></td><td><b>45.9 fs</b></td><td><span class="tag good">冠軍</span></td></tr>
+<tr><td><span class="chip c-firfn"></span>FIR Fractional-N PLL</td><td>116.4 MHz</td><td>67.5 fs</td><td><span class="tag good">同級最佳</span></td></tr>
+<tr><td><span class="chip c-dtcqnc"></span>DTC Fractional-N PLL</td><td>116.4 MHz</td><td>67.7 fs</td><td><span class="tag good">同級最佳</span></td></tr>
+<tr><td><span class="chip c-ospll"></span>Reference-Oversampling PLL</td><td>41.8 MHz</td><td>111.5 fs</td><td><span class="tag good">輸入側</span></td></tr>
+<tr><td><span class="chip c-adpll"></span>All-Digital PLL</td><td>33.2 MHz</td><td>123.4 fs</td><td><span class="tag mid">數位輸入側</span></td></tr>
+<tr><td><span class="chip c-bbpll"></span>Bang-Bang PLL</td><td>20.8 MHz</td><td>158.2 fs</td><td><span class="tag mid">非線性輸入側</span></td></tr>
+<tr><td><span class="chip c-casc"></span><b>Cascaded PLL</b></td><td><b>16.5 MHz</b></td><td><b>179.1 fs</b></td><td><span class="tag mid">N=4 下適度</span></td></tr>
+<tr><td><span class="chip c-conv"></span>Conventional</td><td>11.6 MHz</td><td>207.6 fs</td><td><span class="tag bad">基準</span></td></tr>
+</tbody></table></div>
+<p style="font-size:13px;color:var(--ink-dim);margin-top:-.6em">完整的十三架構最佳排名在
+<a href="17-optimum-bandwidth.zh.html">第 17 頁</a>；cascade 的 179&nbsp;fs 把它放在這個梯隊的近底部——
+優於傳統，劣於每一種輸入側架構與兩個 fractional-N 迴路。</p>
+
+<div class="key">
+  <span class="callout-t">要教的對比：同級最佳的固定-BW $K$ ≠ 最佳-BW 的冠軍</span>
+  <p style="margin:.2em 0 0">在<b>固定 2-MHz 頻寬</b>下，cascade 有十三種裡第三低的 VCO-noise 比值
+  （$K=0.892$，26.8 fs）——那個抬升的轉角是真實、且在 $N{=}4$ 已強的收益。在<b>每種架構自己的最佳點</b>，
+  它落到<em>近後段</em>（179&nbsp;fs），只領先傳統。原因有兩個，都是結構性的。第一，在 $N=4$ 時
+  reference-noise 削減只有 $2\times$，所以輸入側係數幾乎沒降——而那些<em>專精</em>於壓低 $B$ 的輸入側
+  架構（oversampling、ADPLL、bang-bang）便贏過它。第二，cascade 帶著一個真實的 40-fs intermediate-stage
+  底層，任何頻寬都無法移除。固定-BW 表賣的是轉角；最佳-BW 表收的是第二個 VCO 的帳。兩個數字都誠實，
+  而且兩者都隨 $N$ 改善：在高 $N$ 時轉角更深（經由 $N_2$），而 reference-noise 削減爬向 $N/2$，把最佳值
+  一起往下拉。標準的 $N=4$ 不過就是 cascade 在最佳軸上看起來最不出色的那個區間。</p>
+</div>
+
+<div id="cascU" class="chart"></div>
+<p class="figcap"><b>圖 14.3 — 最佳頻寬的 U 形曲線，cascade vs 傳統。</b>總輸出 jitter 對迴路頻寬，
+取自 <code>PLL.totalJitterCurve('casc',&nbsp;{})</code> 與
+<code>PLL.totalJitterCurve('conv',&nbsp;{})</code>。下降的 VCO 項（灰，$\propto f_{\mathrm{BW}}^{-1/2}$）
+與上升的輸入項（橘色點線，$\propto\sqrt{f_{\mathrm{BW}}}$，被 $G_{\mathrm{casc}}=2$ 抑制）在 cascade
+最佳點相交——最小 179.1&nbsp;fs 在 16.5&nbsp;MHz（空心標記）。水平點線是那個 cascade 總量無法降至其下的
+40-fs intermediate-stage 底層；橘色虛線垂直標記 stage-2 上限 $f_{\mathrm{int}}/20=360$ MHz，遠在
+內部最佳點的右側。傳統總量（灰虛線）見底較高（207.6&nbsp;fs 在 11.6&nbsp;MHz）。兩軸皆為對數。</p>
+
+<h2>7. 在十三種之中的地位——固定頻寬</h2>
+<p>在標準的固定對比下（對迴路型架構 $f_{\mathrm{BW}}=2$ MHz，每種各自保有自己的抑制轉角），主公式僅以
+$f_{c,\mathrm{arch}}$ 為十三種排序——而 cascade 的 $360$-MHz 轉角讓它落在<b>第三低</b>，介於
+fractional-N 雙生對與 MDLL 之間：</p>
+<div class="tablewrap"><table>
+<thead><tr><th>架構</th><th>轉角 $f_{c,\mathrm{arch}}$</th><th>$K=\sigma_{\mathrm{PLL,VCO}}/\sigma_{\mathrm{VCO,c2c}}$</th><th>相對於 conv</th></tr></thead>
+<tbody>
+<tr><td><span class="chip c-firfn"></span>FIR／DTC Fractional-N</td><td>$f_{\mathrm{REF}}/4=900$ MHz</td><td><b>0.564</b></td><td>0.047</td></tr>
+<tr><td><span class="chip c-casc"></span><b>Cascaded PLL</b></td><td>$f_{\mathrm{int}}/20=360$ MHz</td><td><b>0.892</b></td><td><b>0.075</b></td></tr>
+<tr><td><span class="chip c-mdll"></span>MDLL</td><td>reset $\approx f_{\mathrm{ref}}=3.6$ GHz</td><td>1.00</td><td>0.084</td></tr>
+<tr><td><span class="chip c-ilcm"></span>校正型 ILCM</td><td>$2f_L=181$ MHz</td><td>1.26</td><td>0.105</td></tr>
+<tr><td><span class="chip c-injpll"></span>Injection-Locked PLL</td><td>$f_L=90.7$ MHz</td><td>1.78</td><td>0.148</td></tr>
+<tr><td><span class="chip c-conv"></span>Conventional &amp; 輸入側族</td><td>$f_{\mathrm{BW}}=2$ MHz</td><td>11.97</td><td>1.00</td></tr>
+</tbody></table></div>
+<p>排序（SPEC §9）：<b>FIR-FracN ≈ DTC-FracN &lt; Cascaded &lt; MDLL &lt; ILCM &lt; InjPLL ≪ FPEC ≲ AFPLL ≪
+SSPLL ≈ OSPLL ≈ ADPLL ≈ BangBang ≈ Conventional</b>。從這張表上有兩件事值得仔細讀。cascade 在 $K$
+上贏過 MDLL，<em>儘管</em> MDLL 的轉角遠更寬（$f_{\mathrm{ref}}=3.6$ GHz vs $360$ MHz）——因為 MDLL
+的離散 reset 帶著一個不同的常數（$\tfrac12$ 而非 $0.141$），所以在 $N=4$ 時
+$K_{\mathrm{mdll}}=\tfrac12\sqrt N=1.00$，而非 $0.141\sqrt{f_0/f_{\mathrm{ref}}}=0.282$。而 cascade
+輸給 fractional-N 雙生對，只因為它們的 FIR/DTC 招式抵達一個 $900$-MHz 轉角（$f_{\mathrm{ref}}/4$，比
+cascade 的 $360$ MHz 寬 $2.5\times$）。cascade 與那些同屬「拉高轉角」一族——但它靠的是一次系統拆分，
+而非一個迴路內的 noise-cancellation 招式。</p>
+
+<div id="cascK" class="chart"></div>
+<p class="figcap"><b>圖 14.4 — 固定頻寬的 VCO-jitter 比值 $K$，全部十三種架構。</b>取自
+<code>PLL.jitterRatioTable({})</code>，在標準工作點。cascade 的 0.892 是第三小，只落後 FIR 與 DTC
+fractional-N PLL（0.564，並列）——它的 $f_{\mathrm{int}}/20=360$-MHz 轉角是傳統迴路 2-MHz 轉角的
+$180\times$，是單級 180-MHz 上限的兩倍。MDLL 的 1.00 就在它上方：一個更寬的轉角，但一個更大的常數。</p>
+<div class="readout" id="cascReadout">computing engine values…</div>
+
+<h2>8. 代價——第二個迴路要花什麼</h2>
+<ul>
+<li><b>兩個 VCO 與兩個迴路。</b>cascade 把最昂貴的區塊複製了一份：第二個 VCO（那個 intermediate
+7.2-GHz 振盪器）、第二個 loop filter（每個迴路裡最大的被動元件）、第二個 charge pump 與 PFD。相對於
+轉角收益所對照的那個單迴路，面積與功耗大致加倍——cascade 是用矽片、而非巧思買到它的 $K$。</li>
+<li><b>Intermediate-stage 的 jitter 底層。</b>Stage 1 是一個真實的 PLL，有它自己的 VCO 雜訊與它自己
+的輸入雜訊；它的殘餘 jitter $\sigma_{\mathrm{int}}\approx40$ fs 透過 stage 2 的<em>寬</em>迴路（依
+設計，它放過 360&nbsp;MHz 以下的一切）一路餵到輸出。這就是 §6 的 $F_{\mathrm{casc}}$ 裡那個與頻寬
+無關的底層——把一個吵雜的 intermediate node 插進訊號路徑的代價，也是最佳點落在 179&nbsp;fs 而非幾何
+平均單獨會給的 174.5&nbsp;fs 的原因。</li>
+<li><b>Inter-loop coupling 與 spurs。</b>同一晶粒上的兩個振盪器透過 supply 與 substrate 互相拉動；
+stage-1 在 $f_{\mathrm{ref}}$ 的 reference spurs 與 stage-2 在 $f_{\mathrm{int}}$ 的 spurs 會混頻
+與折疊，而 intermediate frequency 本身就是一個強的晶片上音調，可能洩漏到輸出。仔細的 frequency
+planning（避免 $f_{\mathrm{int}}$ 落在 $f_0$ 的某個有害諧波上）與隔離，都是設計成本的一部分。</li>
+<li><b>設計複雜度，與低-$N$ 下適度的收益。</b>兩個迴路都必須被穩定、鎖定與排序；stage 2 的擷取在
+stage 1 產生出一個乾淨的 $f_{\mathrm{int}}$ 之前無法開始。而——這個一再出現的誠實注記——在低的標準
+$N=4$，回報的 reference-noise 那一半只有 $2\times$，所以一個身處該處的設計者必須單憑轉角收益替加倍的
+硬體辯護。這個架構在<em>高</em> $N$ 賺到它的複雜度。</li>
+</ul>
+
+<div class="note">
+  <span class="callout-t">它的舞台——高-N RF／mm-wave synthesis</span>
+  <p style="margin:.2em 0 0">從一個 100-MHz 晶體取一個 30-GHz 的 mm-wave LO：$N=300$。一個單迴路把
+  reference noise 乘以 $N^2=9\times10^4$（一個壓垮性的 $+49.5$ dB），且被封在
+  $f_{\mathrm{ref}}/20=5$ MHz。把它拆成 $N_1\approx N_2\approx17$（一個 $17\times18$ 的 cascade，
+  $N=306$）：reference-noise 功率掉了 $N/2\approx150\times$（$-21.8$ dB），而輸出級現在以
+  $f_{\mathrm{int}}\approx1.7$ GHz 為參考，把它的頻寬上限從 5 MHz 抬到 $\approx85$ MHz——一個
+  $17\times$ 更寬的 VCO 抑制轉角。<b>在 $N=300$ 時，cascade 回報的兩半都是一個數量級或更多。</b>那個
+  區間——從一個低晶體做高乘法，在那裡單步的 $\times N^2$ reference multiplication 與低轉角兩者都狠咬
+  ——正是 two-step synthesis 數十年來成為標準實務之處。本站的標準 $N=4$ 是一個按比例縮小的教學案例；
+  這個架構的主場在高 $N$。</p>
+</div>
+
+<h2>9. 最終答案</h2>
+<div class="key">
+  <span class="callout-t">最終答案卡——Cascaded／Two-Stage PLL（SPEC §11）</span>
+  <ul style="margin:.3em 0 0">
+  <li><b>固定 BW 的 VCO 比值：</b>$K_{\mathrm{casc}}=0.141\sqrt{f_0/(N_1 f_{\mathrm{ref}}/20)}
+      =0.141\sqrt{40}\approx\mathbf{0.892}$，在標準工作點（$N_1{=}2$，26.8 fs）——十三種中
+      <b>第三低</b>，介於 fractional-N 雙生對（0.564）與 MDLL（1.00）之間，是傳統的 0.075×。輸出級
+      以 $f_{\mathrm{int}}=N_1 f_{\mathrm{ref}}=7.2$ GHz 為參考，所以它的轉角比單級的
+      $f_{\mathrm{ref}}/20$ 寬 $\times N_1$。</li>
+  <li><b>最佳 BW 的總量：</b>$F_{\mathrm{casc}}=\sqrt{A/f_{\mathrm{BW}}
+      +(B/G_{\mathrm{casc}})f_{\mathrm{BW}}+\sigma_{\mathrm{int}}^2}$，在 16.5 MHz 附近最小化為
+      <b>179 fs</b>（引擎）——適度，位於梯隊的近後段：reference-noise 削減
+      $N^2/(N_1^2{+}N_2^2)$ 在 $N{=}4$ 時只有 $2\times$，而 40-fs 的 intermediate 底層是一個真實、與
+      頻寬無關的項。兩者都隨 $N$ 改善。</li>
+  <li><b>機制：</b><span class="tag good">直接 VCO 降低</span>——它經由更高的 intermediate 參考抬升
+      VCO 抑制轉角，是這幾個近期新增架構裡唯一一個真正全新的主公式機制（一次系統拆分，而非一個迴路內
+      的招式）。</li>
+  <li><b>主要代價：</b>兩個 VCO 與兩個迴路（面積、功耗）、intermediate-stage 的 jitter 底層、
+      inter-loop coupling/spurs、設計複雜度，以及低 $N$ 下適度的 reference-noise 收益。</li>
+  <li><b>最適合：</b><b>高-$N$ RF／mm-wave synthesis</b>，在那裡單步的 $\times N^2$ reference-noise
+      multiplication 主宰一切，而低的 $f_{\mathrm{ref}}/20$ 轉角掐死 VCO——把 $N=N_1 N_2$ 拆開，讓每
+      一級維持一個高參考與一個小乘法。reference-noise 削減 $N/2$（平衡拆分）與 $\times N_1$ 的轉角
+      拉寬，兩者都隨 $N$ 成長；標準的 $N=4$ 把兩者都低估了。</li>
+  </ul>
+</div>
+
+<p style="margin-top:1.6em">cascade 是單級迴路的結構性改良：看它所拆開的
+<a href="03-conventional-pll.zh.html">傳統 PLL</a>，以及其他低-$K$ 的「拉高轉角」架構——
+<a href="09-fir-fractional-n.zh.html">FIR</a> 與
+<a href="10-dtc-fractional-n.zh.html">DTC fractional-N</a> PLL——它們以一個迴路內的 ΔΣ 招式擊敗它。
+在<a href="16-fixed-bandwidth.zh.html">固定頻寬</a>（第三低 $K$）與
+<a href="17-optimum-bandwidth.zh.html">最佳頻寬</a>（$N=4$ 下適度）看它對上其他十二種落在哪裡，
+在<a href="19-simulator.zh.html">互動模擬器</a>裡拆你自己的 $N$，並在
+<a href="20-appendix.zh.html">附錄</a>找到每一條方程式與完整引擎。第十二種架構引出第十三種：
+<a href="15-ilcm.zh.html">校正型 ILCM</a>（第 15 頁）拿注入鎖定 PLL 的 direct-VCO 機制，把它的兩個實務極限
+—— reference spur 與 PVT 漂移 —— 工程化地除掉，以奪下全部十三種中最低的最佳頻寬抖動。隨它深入解析收尾；
+<a href="18-modern-digital-landscape.zh.html">現代 PLL 全景</a>綜述把剩下的 full-rate-sampling 變體映射到這十三種上，並追問主公式還遺漏了什麼。</p>
+
+<!-- ===== shared script stack (identical on every page) ===== -->
+<script src="vendor/plotly/plotly.min.js" charset="utf-8"></script>
+<script defer src="vendor/katex/katex.min.js"></script>
+<script defer src="vendor/katex/contrib/auto-render.min.js"></script>
+<script src="js/pll-core.js"></script>
+<script src="js/charts.js"></script>
+<script src="js/nav.js"></script>
+<script defer src="js/katex-setup.js"></script>
+<!-- PAGE SCRIPT -->
+<script>
+/* page-specific chart drawing. Runs after nav.js has restructured the body.
+   Chart divs keep their ids. Use PLL.* (engine) + PLLCharts.* (theme).
+   All numeric labels are COMPUTED from the engine so they can never drift. */
+(function () {
+  var C = PLL.COLORS, P = PLL.defaults, LBL = PLL.LABELS;
+  var fcC = PLL.fcArch('casc', {});             // 360 MHz = f_int/20 = N1*f_ref/20
+  var fInt = P.cascN1 * P.fref;                 // 7.2 GHz intermediate frequency
+  var capSingle = P.fref / 20;                  // 180 MHz single-stage stability cap
+  var fBW = P.fBW;                              // 2 MHz canonical loop
+  function lg(v) { return Math.log10(v); }      // log-axis shapes/annotations take log10 coords
+
+  // Fig 14.1 — the raised VCO-suppression corner: casc vs conv vs free-running
+  (function () {
+    var ca = PLL.phaseNoise('casc', {});
+    var cv = PLL.phaseNoise('conv', {});
+    PLLCharts.plot('cascCorner', [
+      { x: ca.f, y: ca.free, name: 'free-running VCO (1/f²)', mode: 'lines',
+        line: { color: C.conv, width: 1.5, dash: 'dash' } },
+      { x: cv.f, y: cv.L, name: 'Conventional PLL (f_c = 2 MHz)', mode: 'lines',
+        line: { color: C.conv, width: 2 } },
+      { x: ca.f, y: ca.L, name: 'Cascaded PLL (f_c = f_int/20 = 360 MHz)', mode: 'lines',
+        line: { color: C.casc, width: 2.6 } }
+    ], {
+      x: { type: 'log', title: 'Offset frequency (Hz)' },
+      y: { title: 'L(f)  (dBc/Hz)' }, legendH: true,
+      shapes: [PLLCharts.vline(lg(fBW), C.conv), PLLCharts.vline(lg(capSingle), PLLCharts.DIM),
+               PLLCharts.vline(lg(fcC), C.casc, 'dash')],
+      annotations: [PLLCharts.ann(lg(fBW), 0.06, ' f_BW = 2 MHz', C.conv),
+                    PLLCharts.ann(lg(capSingle), 0.20, ' single-stage cap f_ref/20 = 180 MHz', PLLCharts.DIM),
+                    PLLCharts.ann(lg(fcC), 0.06, ' f_int/20 = ' + (fcC / 1e6).toFixed(0) + ' MHz', C.casc)]
+    });
+  })();
+
+  // Fig 14.2 — reference-noise reduction N^2/(N1^2+N2^2) vs N (balanced split), parametric
+  (function () {
+    // balanced integer split: factor pair closest to sqrt(N)
+    function balancedSplit(M) {
+      var n1 = 1;
+      for (var d = 1; d * d <= M; d++) if (M % d === 0) n1 = d;
+      return [n1, M / n1];
+    }
+    var Ns = [4, 6, 8, 9, 12, 16, 20, 25, 30, 36, 49, 64, 81, 100, 144, 196, 256];
+    var x = [], y = [], txt = [];
+    Ns.forEach(function (M) {
+      var s = balancedSplit(M), red = (M * M) / (s[0] * s[0] + s[1] * s[1]);
+      x.push(M); y.push(red); txt.push(s[0] + '×' + s[1] + ' → ' + red.toFixed(1) + '×');
+    });
+    var ceilX = [], ceilY = [];
+    for (var M = 4; M <= 256; M *= 1.15) { ceilX.push(M); ceilY.push(M / 2); }
+    var redCanon = 16 / (4 + 4);                 // 2x at N=4
+    PLLCharts.plot('cascNsweep', [
+      { x: ceilX, y: ceilY, name: 'balanced-split ceiling  N/2', mode: 'lines',
+        line: { color: PLLCharts.DIM, width: 1.4, dash: 'dash' } },
+      { x: x, y: y, name: 'N²/(N1²+N2²), balanced split', mode: 'lines+markers',
+        line: { color: C.casc, width: 2.6 }, marker: { color: C.casc, size: 6 }, text: txt,
+        hovertemplate: '%{text}<extra></extra>' },
+      { x: [4], y: [redCanon], mode: 'markers+text', name: 'canonical N = 4 (2×2)',
+        marker: { color: C.casc, size: 11, symbol: 'circle-open', line: { width: 2 } },
+        text: ['  N = 4: 2×2 → 2×'], textposition: 'top left', textfont: { color: C.casc, size: 11 } }
+    ], {
+      x: { type: 'log', title: 'total multiplication  N = N1·N2' },
+      y: { type: 'log', title: 'reference-noise reduction  N²/(N1²+N2²)  (×)' }, legendH: true
+    });
+  })();
+
+  // Fig 14.3 — optimum-bandwidth U-curves: casc vs conv, with the intermediate floor
+  (function () {
+    var cc = PLL.totalJitterCurve('casc', {});
+    var cv = PLL.totalJitterCurve('conv', {});
+    var opt = PLL.optimumBW('casc', {});
+    var optC = PLL.optimumBW('conv', {});
+    var fl = Math.sqrt(cc.floor2) * 1e15;        // 40 fs intermediate-stage floor
+    var mhzC = cc.fBW.map(function (v) { return v / 1e6; });
+    var mhzV = cv.fBW.map(function (v) { return v / 1e6; });
+    PLLCharts.plot('cascU', [
+      { x: mhzC, y: cc.vco.map(function (v) { return v * 1e15; }), name: 'VCO term (falls)',
+        mode: 'lines', line: { color: C.conv, width: 2 } },
+      { x: mhzC, y: cc.inp.map(function (v) { return v * 1e15; }), name: 'input term /G_casc (rises)',
+        mode: 'lines', line: { color: C.casc, width: 1.8, dash: 'dot' } },
+      { x: mhzC, y: mhzC.map(function () { return fl; }),
+        name: 'intermediate floor (' + fl.toFixed(0) + ' fs)',
+        mode: 'lines', line: { color: PLLCharts.DIM, width: 1.4, dash: 'dot' } },
+      { x: mhzV, y: cv.total.map(function (v) { return v * 1e15; }), name: 'conventional total',
+        mode: 'lines', line: { color: C.conv, width: 1.8, dash: 'dash' } },
+      { x: mhzC, y: cc.total.map(function (v) { return v * 1e15; }), name: 'cascaded total',
+        mode: 'lines', line: { color: C.casc, width: 2.6 } },
+      { x: [opt.fBWopt / 1e6], y: [opt.sigmaTotalMin * 1e15], mode: 'markers+text', name: 'cascade optimum',
+        marker: { color: C.casc, size: 9, symbol: 'circle-open', line: { width: 2 } },
+        text: ['  ' + (opt.fBWopt / 1e6).toFixed(1) + ' MHz → ' + (opt.sigmaTotalMin * 1e15).toFixed(0) + ' fs'],
+        textposition: 'top right', textfont: { color: C.casc, size: 11 } },
+      { x: [optC.fBWopt / 1e6], y: [optC.sigmaTotalMin * 1e15], mode: 'markers', name: 'conv optimum',
+        marker: { color: C.conv, size: 8, symbol: 'circle-open', line: { width: 2 } } }
+    ], {
+      x: { type: 'log', title: 'Loop bandwidth f_BW (MHz)' },
+      y: { type: 'log', title: 'jitter contribution (fs)' }, legendH: true,
+      shapes: [PLLCharts.vline(lg(fcC / 1e6), C.casc, 'dash')],
+      annotations: [PLLCharts.ann(lg(fcC / 1e6), 0.92, ' stage-2 cap 360 MHz', C.casc)]
+    });
+  })();
+
+  // Fig 14.4 — fixed-BW K bar chart, all thirteen, plus engine readouts
+  (function () {
+    var rows = PLL.jitterRatioTable({});
+    PLLCharts.plot('cascK', [{
+      type: 'bar', orientation: 'h',
+      x: rows.map(function (r) { return r.K; }).reverse(),
+      y: rows.map(function (r) { return LBL[r.arch]; }).reverse(),
+      marker: { color: rows.map(function (r) { return C[r.arch]; }).reverse() },
+      text: rows.map(function (r) { return r.K.toFixed(r.K < 1 ? 3 : 2); }).reverse(),
+      textposition: 'outside', cliponaxis: false
+    }], { x: { title: 'K = σ_PLL,VCO / σ_VCO,c2c   (fixed f_BW = 2 MHz)' }, y: {},
+          showlegend: false, margin: { l: 170, r: 46, t: 12, b: 46 } });
+    var ro = document.getElementById('cascReadout');
+    if (ro) {
+      var k = PLL.kArch('casc', {}), kc = PLL.kArch('conv', {});
+      var opt = PLL.optimumBW('casc', {});
+      ro.innerHTML =
+        "<div class='r'><b>" + k.toFixed(3) + "</b><span>K_casc (PLL.kArch), corner f_int/20 = " + (fcC / 1e6).toFixed(0) + " MHz</span></div>" +
+        "<div class='r'><b>" + (PLL.sigmaVco('casc', {}) * 1e15).toFixed(1) + " fs</b><span>σ_PLL,VCO,casc = K·σ_c2c at σ_c2c = 30 fs</span></div>" +
+        "<div class='r'><b>" + (k / kc).toFixed(3) + "</b><span>relative to conventional — a " + (kc / k).toFixed(1) + "× reduction</span></div>" +
+        "<div class='r'><b>" + (fInt / 1e9).toFixed(1) + " GHz</b><span>intermediate f_int = N1·f_ref, N1 = " + P.cascN1 + "</span></div>" +
+        "<div class='r'><b>" + (opt.fBWopt / 1e6).toFixed(1) + " MHz / " + (opt.sigmaTotalMin * 1e15).toFixed(0) + " fs</b><span>optimum-BW point, PLL.optimumBW('casc') — see §6</span></div>";
+    }
+  })();
+})();
+</script>
+</body>
+</html>

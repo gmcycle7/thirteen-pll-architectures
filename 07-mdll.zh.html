@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="倍頻 DLL：每隔 N 個週期替換一次邊緣，截斷累積的 VCO 隨機漫步，K_mdll = ½√(N·r_mux) = 1.00（N = 4）——與迴路頻寬無關，VCO jitter 僅為傳統 PLL 的 0.084×。">
+<link rel="icon" href="favicon.svg">
+<title>MDLL 深入剖析 | 十三種 PLL 架構</title>
+<link rel="stylesheet" href="vendor/katex/katex.min.css">
+<link rel="stylesheet" href="css/site.css">
+</head>
+<body data-page="07" data-lang="zh">
+
+<!-- CONTENT -->
+<div class="crumb">第 7 頁 · 十三種架構之第 5 種 · <span class="chip c-mdll"></span>硬重置架構 · 為第 8 頁的 injection 對比鋪陳</div>
+<h1>MDLL — 倍頻延遲鎖定迴路</h1>
+<p class="subtitle">每隔 $N$ 個週期，振盪器的邊緣就被丟棄，並以一個乾淨的、由參考訊號衍生的邊緣
+<em>取代</em>。這個單一動作會把累積的 VCO 相位誤差重置為零，每個參考週期一次——它不是濾除、也不是
+拉引這段隨機漫步，而是<strong>截斷</strong>它（硬重置）。其結果是在低至中等 $N$ 之下，本研究中最直接的
+VCO 雜訊抑制器，而其 jitter 卻違反直覺地隨 $\sqrt N$ <em>增長</em>，且由重置速率
+$f_{\mathrm{ref}} = f_0/N$ 決定，而非由迴路頻寬決定。</p>
+
+<div class="paper">
+  <span class="callout-t">立論依據</span>
+  R. Farjad-Rad <em>et al.</em>, “A Low-Power Multiplying DLL for Low-Jitter Multigigahertz Clock
+  Generation in Highly Integrated Digital Chips,” <em>IEEE J. Solid-State Circuits</em>, vol. 37, no. 12,
+  pp. 1804–1812, Dec. 2002 —— 這是在環形振盪器中引入週期性邊緣替換的經典 MDLL。另見 Ye、Helal
+  <em>et al.</em> 的 MDLL 改良研究（數位 MDLL 與邊緣替換突波校正）。我們先建模<em>理想硬重置</em>
+  （多工器完美地替換邊緣），然後再加入多工器失配懲罰 $r_{\mathrm{mux}}$。
+</div>
+
+<h2>機制：一個負責替換、而非校正的多工器</h2>
+<p>MDLL 是一個運行於 $f_0 = N f_{\mathrm{ref}}$ 的環形（或延遲線）振盪器，其迴路每個參考週期會被
+多工器切斷一次。在 $N-1$ 個週期內，環形電路自由運行，將其自身延遲的邊緣回授至輸入端。到了第 $N$
+個週期，多工器<em>改為選取參考邊緣</em>，將一個乾淨、低 jitter 的轉態強制送入環形電路。由於參考邊緣
+攜帶的是參考訊號的相位——而非環形電路累積的漂移——環形電路的相位誤差會在那一瞬間被消滅。迴路中的
+DLL 部分只是微調每級的延遲，使被替換的邊緣落在自由運行邊緣原本應出現的位置，藉此抑制確定性的毛刺；
+它<em>並不</em>決定雜訊轉移特性。</p>
+
+<div class="key">
+  <span class="callout-t">核心觀念</span>
+  <p style="margin:.2em 0 0">傳統 PLL 對 VCO 相位施加<em>高通</em>：低頻漂移會被衰減但永遠不會歸零。
+  MDLL 則施加<em>週期性硬重置</em>：每隔 $T_{\mathrm{ref}} = N\,T_{\mathrm{vco}}$，累積的相位就會被
+  <em>精確地</em>設定為參考相位。隨機漫步每秒從零重新開始 $f_{\mathrm{ref}}$ 次，因此有效的 VCO 雜訊
+  轉折點就是<strong>重置速率</strong>，</p>
+  $$ f_{c,\mathrm{mdll}} \approx f_{\mathrm{ref}} = \frac{f_0}{N}, $$
+  <p style="margin:.3em 0 0">而且它<em>與迴路頻寬 $f_{\mathrm{BW}}$ 無關</em>。</p>
+</div>
+
+<p>這是本研究全程採用的經典工作點：$f_0 = 14.4\;\mathrm{GHz}$、$f_{\mathrm{ref}} = 3.6\;\mathrm{GHz}$、
+$N = 4$、$f_{\mathrm{BW}} = 2\;\mathrm{MHz}$、$\sigma_{\mathrm{VCO,c2c}} = 30\;\mathrm{fs}$。
+請注意這裡的尺度分離：重置速率 $f_{\mathrm{ref}} = 3.6\;\mathrm{GHz}$ 比迴路頻寬<em>大 1800&times;</em>
+——這正是為什麼 MDLL 的 VCO 雜訊轉折點落在 $\approx f_{\mathrm{ref}}$，而且完全與 $f_{\mathrm{BW}}$
+無關。傳統迴路連接近這個轉折點都辦不到：穩定性把它限制在
+$f_{\mathrm{BW}} \le f_{\mathrm{ref}}/20 = 180\;\mathrm{MHz}$，比 MDLL 在結構上免費獲得的重置速率
+低了 20 倍。</p>
+
+<h2>起點：自由運行 VCO 的雜訊線</h2>
+<p>本站每個架構都從同一條主軸出發（<a href="01-jitter-definitions.zh.html">jitter 定義</a>、
+<a href="02-c2c-to-phase-noise.zh.html">c2c &rarr; 相位雜訊</a>）。模型假設明確列出：
+<b>只有 white FM 雜訊</b>（隨機漫步相位——真實的 VCO 在 flicker 轉角以下還會多出一段 $1/f^3$ 區域，
+重置同樣會截斷它，只是常數不同），以及<b>彼此獨立的高斯逐週期時序步階</b>。在 white FM 之下，
+各週期 $T_k$ 為 i.i.d.，其每週期（絕對週期）jitter 為 $\sigma_T$，而 cycle-to-cycle jitter 是相鄰週期
+之<em>差</em>的 RMS，因此兩者被鎖在一起：</p>
+$$ \sigma_{\mathrm{VCO,c2c}}^2 = \operatorname{Var}[T_{k+1}-T_k] = 2\,\operatorname{Var}[T_k]
+   \;\Rightarrow\; \sigma_{T} = \frac{\sigma_{\mathrm{VCO,c2c}}}{\sqrt2}. $$
+<p>累積的時序誤差因此是一個 Wiener 過程：經過 $k$ 個週期後變異數為 $k\sigma_T^2$，而 $k$ 個週期
+歷時 $t = k/f_0$ 秒，所以變異數隨時間線性增長，其<b>擴散速率</b>為</p>
+$$ D = \sigma_T^2\, f_0 = \tfrac12\,\sigma_{\mathrm{VCO,c2c}}^2\, f_0 , $$
+<p>亦即 $\operatorname{Var}[x(t)] = D\,t$。一個變異數以 $D$ 線性增長的隨機漫步，具有以下單邊頻譜密度
+（由<a href="02-c2c-to-phase-noise.zh.html">第 2 頁</a>的自相關推導而得；相位與時序 jitter 之間的
+關係為 $\phi = 2\pi f_0\, x$）：</p>
+$$ S_{x,\mathrm{VCO}}(f) = \frac{D}{(2\pi f)^2},\qquad
+   S_{\phi,\mathrm{VCO}}(f) = (2\pi f_0)^2 S_{x,\mathrm{VCO}}(f) = \frac{(2\pi f_0)^2 D}{(2\pi f)^2}, $$
+<p>也就是經典的 $1/f^2$ 斜率（&minus;20 dB/dec）。整條自由運行雜訊線由單一數值
+$\sigma_{\mathrm{VCO,c2c}}$ 完全決定。</p>
+
+<div class="note">
+  <span class="callout-t">實算範例 — 經典工作點上的自由運行雜訊線</span>
+  <p style="margin:.2em 0 0">擴散速率：
+  $D = \tfrac12 (30\;\mathrm{fs})^2 \times 14.4\;\mathrm{GHz}
+     = 0.5 \times 9.0\times10^{-28}\,\mathrm{s}^2 \times 1.44\times10^{10}\,\mathrm{Hz}
+     = 6.48\times10^{-18}\;\mathrm{s}$。
+  在 1-MHz 偏移處的相位雜訊 PSD，利用
+  $S_{\phi,\mathrm{VCO}} = f_0^2 D/f^2$：
+  $(1.44\times10^{10})^2 \times 6.48\times10^{-18} / (10^6)^2 = 1.34\times10^{-9}\;\mathrm{rad^2/Hz}$。
+  依本站的 SSB 慣例 $L(f) = 10\log_{10}\!\big(S_\phi/2\big)$：
+  $L_{\mathrm{free}}(1\;\mathrm{MHz}) = -91.7\;\mathrm{dBc/Hz}$，再高一個十倍頻則為
+  $L_{\mathrm{free}}(10\;\mathrm{MHz}) = -111.7\;\mathrm{dBc/Hz}$——正是那條 &minus;20 dB/dec 的直線。
+  以下的一切，都是在講週期性硬重置對這條線做了什麼。</p>
+</div>
+
+<h2>推導 $K_{\mathrm{mdll}}$：對截斷的隨機漫步取平均</h2>
+<p>再加入兩個假設，稍後都會放寬：接入的參考邊緣<b>完全乾淨</b>（它自身的 jitter
+$\sigma_{\mathrm{ref}}$ 會在最佳 BW 形式中重新登場），且多工器為<b>理想</b>
+（$r_{\mathrm{mux}}=1$；失配在下文重新納入）。推導共三步，一步都不跳過。</p>
+
+<p><b>第 1 步——兩次重置之間的變異數。</b>在兩次重置之間，環形電路累積一段自由運行的隨機漫步。
+在上次重置後第 $k$ 個週期，累積的時序誤差是 $k$ 個獨立逐週期步階之和，因此</p>
+$$ \operatorname{Var}\big[x(k)\big] = k\,\sigma_T^2, \qquad k = 1,2,\dots,N. $$
+<p><b>第 2 步——對輸出邊緣取平均。</b>輸出每個 VCO 週期送出一個邊緣，在一個參考週期內，這些邊緣
+分別位於重置後第 $k = 1..N$ 個週期，均勻地取樣這個逐漸增長的變異數。因此 MDLL 輸出的均方 jitter
+就是 $k\sigma_T^2$ 在 $k = 1..N$ 上的<em>平均值</em>（SPEC §3.2），利用
+$\sum_{k=1}^{N} k = \tfrac{N(N+1)}{2}$：</p>
+$$ \sigma_{\mathrm{PLL,VCO,mdll}}^2 = \frac{1}{N}\sum_{k=1}^{N} k\,\sigma_T^2
+   = \frac{\sigma_T^2}{N}\cdot\frac{N(N+1)}{2} = \frac{N+1}{2}\,\sigma_T^2 . $$
+<p><b>第 3 步——開根號並代入</b> $\sigma_T = \sigma_{\mathrm{VCO,c2c}}/\sqrt2$：</p>
+$$ \sigma_{\mathrm{PLL,VCO,mdll}} \approx \sqrt{\tfrac{N+1}{2}}\;\sigma_T
+   = \frac{\sqrt{N+1}}{2}\,\sigma_{\mathrm{VCO,c2c}}
+   \approx \frac{\sqrt N}{2}\,\sigma_{\mathrm{VCO,c2c}}
+   \;\Rightarrow\; K_{\mathrm{mdll}} \approx \tfrac12\sqrt{N\,r_{\mathrm{mux}}}. $$
+<p>最後一步捨去了 $+1$（本站與引擎採用的 $N\gg1$ 形式），並以 $r_{\mathrm{mux}}\!\ge\!1$ 把
+一般週期與被替換週期之間的多工器失配收進來（理想情況 $r_{\mathrm{mux}}=1$，有失配時最高可達
+$\approx 1.5$）——失配會使隨機 jitter 放大 $\sqrt{r_{\mathrm{mux}}}$ 倍。</p>
+
+<div class="warnbox">
+  <span class="callout-t">低 $N$ 的誠實聲明</span>
+  <p style="margin:.2em 0 0">在經典 $N=4$ 之下，$N\gg1$ 近似的偏差是看得見的：精確的離散平均給出
+  $K_{\mathrm{mdll}} = \tfrac12\sqrt{N+1} = \tfrac12\sqrt5 = 1.12$
+  （$\sigma = 33.5\;\mathrm{fs}$），而本站/引擎形式給出 $\tfrac12\sqrt{N} = 1.00$
+  （$\sigma = 30\;\mathrm{fs}$）——一個<b>偏低 12&nbsp;%</b>的偏差，凡是 $N$ 很小時都值得記在心上
+  （SPEC §3.2 註記）。本站所有表格引用的都是 $\tfrac12\sqrt N$ 形式；下方的模擬程式片段會重現
+  精確值。</p>
+</div>
+
+<div class="note">
+  <span class="callout-t">實算範例 — 經典工作點上的 $K_{\mathrm{mdll}}$ 對 $K_{\mathrm{conv}}$</span>
+  <p style="margin:.2em 0 0">每週期 jitter：$\sigma_T = 30/\sqrt2 = 21.21\;\mathrm{fs}$。
+  一個參考週期內的均方值：
+  $\tfrac{N+1}{2}\sigma_T^2 = 2.5\times(21.21\;\mathrm{fs})^2 = 2.5\times450\;\mathrm{fs}^2
+  = 1125\;\mathrm{fs}^2 \Rightarrow \sigma = 33.5\;\mathrm{fs}$（精確值），在 $\tfrac12\sqrt N$
+  形式下為 $30\;\mathrm{fs}$（$K_{\mathrm{mdll}} = \tfrac12\sqrt4 = 1.00$）。同一工作點上的傳統迴路：
+  $K_{\mathrm{conv}} = 0.141\sqrt{f_0/f_{\mathrm{BW}}}
+  = 0.141\sqrt{14.4\times10^9/2\times10^6} = 0.141\sqrt{7200} = 0.141\times84.85 = 11.97$，即
+  $\sigma = 11.97\times30\;\mathrm{fs} = 359\;\mathrm{fs}$。MDLL 的輸出 VCO jitter 是傳統值的
+  <strong>0.084&times;</strong>。</p>
+</div>
+
+<div class="note">
+  <span class="callout-t">來自引擎的數值</span>
+  <p style="margin:.2em 0 0"><code>PLL.kArch('mdll',{})</code> 回傳 $K_{\mathrm{mdll}} = 1.00$，相較於
+  <code>PLL.kArch('conv',{})</code> $= 11.97$——而 <code>PLL.kArch('mdll',{fBW:20e6})</code>
+  <em>仍然</em>回傳 $1.00$：頻寬改變 10&times; 對 MDLL 完全沒有影響。當多工器失配
+  $r_{\mathrm{mux}}=1.5$ 時，它上升至 $K_{\mathrm{mdll}} = \tfrac12\sqrt6 = 1.22$
+  （$36.7\;\mathrm{fs}$，仍為傳統值的 $0.10\times$）。</p>
+</div>
+
+<p>有兩點值得細究。首先，這是一個<em>離散重置</em>的結果：常數是 $\tfrac12$，而不是一階高通架構的
+$c_{\mathrm{arch}} = 1/\sqrt{16\pi}\approx0.141$。重置歸零的是一個變異數的鋸齒波，而非經過濾波的尾部。
+其次，有效轉折點為 $f_{c,\mathrm{mdll}} \approx f_{\mathrm{ref}}$——也就是重置速率——而
+$f_{\mathrm{BW}}$ 在整個推導中完全沒有出現。DLL 的頻寬只需追蹤緩慢的頻率/溫度漂移；對於 VCO
+相位雜訊，它<em>毫無作用</em>。</p>
+
+<div class="key">
+  <span class="callout-t">合理性檢查——這個重置等效於多大的連續轉折點？</span>
+  <p style="margin:.2em 0 0">把主公式
+  $K = \tfrac{1}{\sqrt{16\pi}}\sqrt{f_0/f_c}$ 強制等於 $\tfrac12\sqrt N$，解出轉折點：</p>
+  $$ \frac{N}{4} = \frac{f_0}{16\pi f_{c,\mathrm{equiv}}}
+     \;\Rightarrow\; f_{c,\mathrm{equiv}} = \frac{f_0}{4\pi N} = \frac{f_{\mathrm{ref}}}{4\pi}
+     = \frac{14.4\;\mathrm{GHz}}{4\pi\times4} = \frac{14.4\;\mathrm{GHz}}{50.27} \approx 286\;\mathrm{MHz}. $$
+  <p style="margin:.3em 0 0">在 $3.6\;\mathrm{GHz}$ 進行的硬重置，作用上等同於一個轉折點在
+  $\approx 286\;\mathrm{MHz}$ 的連續一階高通——是傳統 2-MHz 轉折點的 <b>143&times;</b>，而且仍比
+  任何傳統迴路連碰都碰不到的 $f_{\mathrm{ref}}/20 = 180\;\mathrm{MHz}$ 穩定性上限高出 1.6&times;。
+  這也呼應了 SPEC §3.1 表格中「轉折點 $\approx f_{\mathrm{ref}}$」的條目：轉折點的量級就是
+  $f_{\mathrm{ref}}$，其中的 $1/4\pi$ 被吸收進 $\tfrac12$ 這個常數裡。</p>
+</div>
+
+<h3>為什麼 jitter 隨 $\sqrt N$ 增長</h3>
+<p>較高的 $N$ 意味著兩次重置之間有更多自由運行的週期，因此在被截斷之前，漫步會漂移得更遠——
+這便是 $\sqrt N$ 增長的由來。這與傳統 PLL 恰好相反，其 $K_{\mathrm{conv}}=0.141\sqrt{f_0/f_{\mathrm{BW}}}$
+在固定 $f_{\mathrm{BW}}$ 與 $f_0$ 之下與 $N$ 無關。純隨機 jitter 的交叉點
+$\tfrac12\sqrt N = K_{\mathrm{conv}}$ 要到 $N = (2K_{\mathrm{conv}})^2 \approx 573$ 附近才會出現，
+但邊緣替換突波與重置 DJ 早在那之前就會侵蝕掉這項優勢。在經典 $N=4$ 之下，MDLL 離交叉點還遠得很——
+它正運行在自己甜蜜點的深處。下方的圖表透過引擎掃描 $N$，同時展示理想多工器與
+$r_{\mathrm{mux}} = 1.5$ 兩種情況，直接呈現這條定律。</p>
+
+<div id="mdllK" class="chart"></div>
+<p class="figcap"><b>圖 7.1 — $K_{\mathrm{mdll}}$ 隨 $\sqrt N$ 增長。</b>由
+<code>PLL.kArch('mdll',{N:v})</code> 對 $N = 2..64$ 掃描而得，並附上失配情況
+（$r_{\mathrm{mux}}=1.5$，點線）以及 $K_{\mathrm{conv}} = 11.97$（水平、與 $N$ 無關）作為參照。
+在經典 $N=4$（空心標記），MDLL 以 12&times; 勝出，但隨著兩次重置之間累積的週期變多，差距以
+$\sqrt N$ 收窄——到了 $N=64$，$K_{\mathrm{mdll}}$ 已經翻了四倍、來到 4。</p>
+
+<h2>觀察重置如何截斷漫步</h2>
+<p>看清此機制最清楚的方式，是用<em>同一筆雜訊抽樣</em>運行各條時序軌跡並疊加比較。引擎的
+<code>PLL.rwInjectionSim()</code> 會分別積分逐週期遞迴式：自由運行環形電路（<code>none</code>：
+純隨機漫步）、完整的注入鎖定 PLL（<code>pllInj</code>：每 $N$ 個週期一次有限的正弦拉引，再加上
+緩慢的頻率迴路——即第 8 頁的架構），以及理想 MDLL 硬重置（<code>mdll</code>：每 $N = 4$
+個週期設為零）。</p>
+
+<div id="mdllRW" class="chart"></div>
+<p class="figcap"><b>圖 7.2 — 硬重置 vs. 軟性拉引，同一筆雜訊。</b>時序誤差（ps）對 VCO 週期，
+取自 <code>PLL.rwInjectionSim()</code>。<span style="color:#9fb0c0">自由運行</span>會無界擴散
+（一個 Wiener 過程）。<span style="color:#ff7eb6">注入鎖定 PLL</span> 在每次 injection 事件中只被
+拉回一個有限比例 $\alpha_{\mathrm{inj}}$——誤差呈指數收斂，但永遠不會瞬間歸零。
+<span style="color:#7ee0c0">MDLL</span> 每 $N=4$ 個週期被精確強制歸零，因此累積誤差永遠不會超過
+一個參考週期份量的漫步：變異數呈週期性鋸齒波。RMS 讀數取自模擬的 <code>.rms</code> 物件。</p>
+
+<div class="readout" id="mdllReadout">computing RMS values…</div>
+
+<div class="note">
+  <span class="callout-t">為什麼讀數不是 30 fs</span>
+  <p style="margin:.2em 0 0">封閉解預測 $30$–$33.5\;\mathrm{fs}$，但讀數卻顯示
+  $\approx 0.020\;\mathrm{ps} = 20\;\mathrm{fs}$。這並不矛盾：顯示時每<em>兩</em>個週期才抽取一點，
+  且把被替換的邊緣記為完全乾淨，因此在 $N=4$ 之下它只記錄到變異數集合 $\{0,\,2\sigma_T^2\}$，
+  而不是完整的 $\{1,2,3,4\}\sigma_T^2$ 平均——RMS $\approx \sigma_T = 21.2\;\mathrm{fs}$，
+  再加上有限樣本的起伏，便落在 $20\;\mathrm{fs}$。這是繪圖抽點造成的取樣假象，不是物理；
+  下方的程式片段記錄每一個邊緣，並還原出精確的封閉解。</p>
+</div>
+
+<p>親自把這個機制跑一遍。下方程式區塊把經典工作點寫死，完全按照推導的方式每 $N=4$ 個週期
+重啟漫步（第 $k$ 欄 = 重置後第 $k$ 個邊緣），並把 Monte-Carlo RMS 與兩種封閉解都做比較：</p>
+
+<pre><code># MDLL hard reset: Monte-Carlo vs closed form (canonical point)
+import numpy as np
+rng     = np.random.default_rng(7)
+N       = 4                          # f0/fref = 14.4 GHz / 3.6 GHz
+sig_c2c = 30e-15                     # free-running c2c jitter [s]
+sigT    = sig_c2c / np.sqrt(2)       # per-period jitter = 21.21 fs
+R       = 1_000_000                  # reference periods simulated
+
+eta = rng.normal(0.0, sigT, (R, N))  # independent per-cycle steps
+x   = np.cumsum(eta, axis=1)         # walk restarts from 0 every N cycles;
+                                     # column k = edge k past the reset
+var_k = (x**2).mean(axis=0) / sigT**2
+print("Var[x_k]/sigT^2 :", np.round(var_k, 3))   # ~ [1 2 3 4]
+
+rms = np.sqrt((x**2).mean())
+print(f"simulated MDLL rms        : {rms*1e15:6.2f} fs")
+print(f"exact  0.5*sqrt(N+1)*c2c  : {0.5*np.sqrt(N+1)*sig_c2c*1e15:6.2f} fs")
+print(f"engine 0.5*sqrt(N)  *c2c  : {0.5*np.sqrt(N)*sig_c2c*1e15:6.2f} fs")
+# -&gt; simulated ~33.5 fs = exact; the site's N&gt;&gt;1 form reads 30 fs (12% low at N=4)
+# import matplotlib.pyplot as plt; plt.plot(x[:50].ravel()); plt.show()
+</code></pre>
+
+<p>這種截斷是全面且瞬時的，而非漸進的。這正是它與本研究中其他所有架構的根本差異：傳統迴路、AFPLL、
+FPEC、injection locking，以及 FIR fractional-N PLL（它移除 ΔΣ 上限，讓迴路本身得以跑在
+$f_{\mathrm{REF}}/4$——<a href="09-fir-fractional-n.zh.html">第 9 頁</a>）都是<em>衰減</em>累積相位；
+唯有 MDLL 是<em>抹除</em>它。</p>
+
+<h2>各項代價：多工器失配、突波與重置 DJ</h2>
+<p>硬重置並非免費。三項代價界定了 MDLL 的實際適用範圍。</p>
+<ul>
+  <li><b>邊緣替換突波。</b>被替換的週期在電氣上永遠無法與一般週期完全相同——其上升時間、閾值，以及
+  通過多工器的延遲都不一樣。這種以 $f_{\mathrm{ref}}$ 重複的週期性失配，會在參考偏移處產生一個
+  <em>確定性參考突波</em>。這是一個結構性、而非隨機的諧音：它在取平均後依然存在，並設下一個受突波
+  限制的底線，與隨機 jitter 的優勢無關。引擎將它建模為
+  $-50\;\mathrm{dBc} + 10\log_{10} r_{\mathrm{mux}}$
+  （在 $r_{\mathrm{mux}} = 1.5$ 時為 $-48.2\;\mathrm{dBc}$）。</li>
+  <li><b>多工器失配 $\to r_{\mathrm{mux}}$。</b>同樣的一般對被替換的失配，也會使隨機 jitter 放大
+  $\sqrt{r_{\mathrm{mux}}}$ 倍（理想為 $1$，最高可達 $\approx1.5$），也就是
+  $K_{\mathrm{mdll}}=\tfrac12\sqrt{N\,r_{\mathrm{mux}}}$ 中的那個因子——在經典工作點，
+  $1.00 \to 1.22$，即 $30 \to 36.7\;\mathrm{fs}$。</li>
+  <li><b>重置時序誤差 / DJ。</b>若被替換的邊緣未能精確落在自由運行邊緣原本應出現的位置，重置就會在
+  每個週期注入一個確定性的時序階躍——重置時序誤差變成有界的<em>確定性 jitter</em>，必須以校正來歸零。
+  這正是 MDLL 棘手之處：每級延遲必須調校到讓替換無縫接合。</li>
+</ul>
+
+<div id="mdllPN" class="chart"></div>
+<p class="figcap"><b>圖 7.3 — MDLL 輸出相位雜訊：轉折點在重置速率，突波在 $f_{\mathrm{ref}}$。</b>取自
+<code>PLL.phaseNoise('mdll',{})</code>。引擎把週期性重置渲染為等效的高通，作用在自由運行的 $1/f^2$
+雜訊線上，轉折點位於 $f_{c,\mathrm{mdll}}\approx f_{\mathrm{ref}} = 3.6\,\mathrm{GHz}$（垂直點線，
+恰好在引擎繪圖頻帶 2-GHz 邊緣之外）——比傳統迴路的 $f_{\mathrm{BW}} = 2\,\mathrm{MHz}$ 轉折點
+（左側垂直線）高出 1800&times;。在頻帶內，輸出騎在被抬高 $20\log_{10}N = 12.0$ dB 的參考衍生底線上，
+遠低於自由運行雜訊線（1 MHz 處為 $-91.7\;\mathrm{dBc/Hz}$）。菱形標記是位於 $f_{\mathrm{ref}}$
+偏移處的確定性邊緣替換突波（單位 dBc，取自引擎的 <code>spurs</code> 模型；它隨 $r_{\mathrm{mux}}$
+上升）。這個突波是結構性的：它不會因隨機 jitter 的優勢而被平均掉。</p>
+
+<div class="warnbox">
+  <span class="callout-t">實務限制</span>
+  <p style="margin:.2em 0 0">MDLL 幾乎總是<strong>以環形/延遲線為基礎</strong>——迴路必須能被打開以
+  接入一個外來邊緣，而 LC 諧振槽會抗拒這一點。它們需要一個乾淨的週期性參考邊緣與細緻的延遲校正。
+  其回報是在低至中等 $N$ 之下，可獲得強勁且與頻寬無關的直接 VCO 抑制；其代價則是突波、DJ，
+  以及隨 $N$ 增長的 $\sqrt N$ 天花板。</p>
+</div>
+
+<h2>加入輸入雜訊：最佳頻寬形式</h2>
+<p>重新納入輸入雜訊後，總輸出 jitter 是不相關項的平方和（SPEC §10）：</p>
+$$ \sigma_{\mathrm{total}}^2 = \sigma_{\mathrm{PLL,VCO}}^2(f_{\mathrm{BW}})
+   + \sigma_{\mathrm{in}}^2(f_{\mathrm{BW}}) + \sigma_{\mathrm{floor}}^2 . $$
+<p>對迴路型架構而言，這是一個真實的取捨：VCO 項隨 $f_{\mathrm{BW}}^{-1/2}$ 下降，而輸入項隨
+$\sigma_{\mathrm{in}}\propto\sqrt{f_{\mathrm{BW}}}$ 上升（較寬的低通會放進更多白色的
+PFD/charge pump/參考雜訊），於是產生一個內部最佳點。MDLL 則是其中的特例：其 VCO 項<em>不</em>與
+頻寬做取捨——它被重置速率固定在 $\tfrac{\sqrt N}{2}\,\sigma_{\mathrm{VCO,c2c}} =
+30\;\mathrm{fs}$，因此不存在一個 $A/f_{\mathrm{BW}}$ 項要與之相互最小化。最佳策略因此非常簡單：
+<b>在漂移追蹤允許的範圍內，把迴路跑得越慢越好</b>，因為每多一赫茲的頻寬都只是買進更多輸入雜訊。</p>
+
+<div class="note">
+  <span class="callout-t">實算範例 — 引擎的頻寬掃描</span>
+  <p style="margin:.2em 0 0"><code>PLL.optimumBW('mdll',{})</code> 回傳
+  $f_{\mathrm{BW,opt}} = 1.8\;\mathrm{MHz}$——這是掃描範圍的下緣
+  $f_{\mathrm{ref}}/2000$，<em>不是一個內部最佳點</em>：當 VCO 項被釘在
+  $30\;\mathrm{fs}$ 時，頻寬越小，放進來的輸入雜訊就一定越少。在那裡，輸入項為
+  $\sigma_{\mathrm{in}} = 60\;\mathrm{fs}\times\sqrt{1.8/2} = 56.9\;\mathrm{fs}$，且
+  $\sigma_{\mathrm{total}} = \sqrt{30^2 + 56.9^2} = \sqrt{4140} = 64.3\;\mathrm{fs}$。對照傳統迴路的
+  最佳成績——在其內部最佳點 $f_{\mathrm{BW,opt}} = 11.6\;\mathrm{MHz}$ 上的 $207.6\;\mathrm{fs}$：
+  MDLL 落在傳統最小值的 <b>0.31&times;</b>。當 $r_{\mathrm{mux}}=1.5$ 時，VCO 項上升至
+  $36.7\;\mathrm{fs}$，並出現一個 $7.5\;\mathrm{fs}$ 的多工器 DJ 底線，總計 $68.2\;\mathrm{fs}$——
+  這項懲罰對 RMS 而言溫和，對突波而言則十分殘酷。</p>
+</div>
+
+<div class="key">
+  <span class="callout-t">最佳 BW 形式 — MDLL</span>
+  $$ \boxed{\;F_{\mathrm{mdll}} = \sqrt{\Big(\tfrac{\sqrt N}{2}\,\sigma_{c2c}\Big)^2
+     + \sigma_{\mathrm{ref}}^2 + \sigma_{\mathrm{mux}}^2}\;} $$
+  <p style="margin:.3em 0 0">兩個懲罰項就是硬重置的代價：乾淨邊緣自身的 jitter
+  $\sigma_{\mathrm{ref}}$（參考訊號成為底線——重置最多只能和它接入的邊緣一樣乾淨），以及多工器/
+  邊緣替換 DJ $\sigma_{\mathrm{mux}}$。頻寬掃描收錄於<a href="17-optimum-bandwidth.zh.html">第 17 頁</a>。</p>
+</div>
+
+<h2>關鍵對比：硬重置 vs. 軟性 injection pulling</h2>
+<p>MDLL 與<a href="08-injection-locked.zh.html">第 8 頁</a>的注入鎖定 PLL 都會在每個參考週期約束
+累積的 VCO 隨機漫步——但兩者的數學本質截然不同，而將兩者混為一談，正是這個領域中最常見的單一錯誤。
+MDLL 是（近乎）理想的<em>重置</em>：邊緣替換、截斷。Injection locking 則是<em>有限拉引</em>：
+一個 AR(1) 極點，永遠不是理想重置。在經典 $N=4$ 之下，由 Eq. 7 算出的 lock range 很寬，
+$f_L = \tfrac{f_0}{2Q}\cdot\tfrac{0.125}{\sqrt{1-0.125^2}} = 90.7\;\mathrm{MHz}$（$Q=10$、
+$I_{\mathrm{inj}}/I_{\mathrm{osc}}=0.5$，故 $I_{\mathrm{inj}}/(N I_{\mathrm{osc}}) = 0.125$）——
+是迴路頻寬的 $45\times$——這使得注入鎖定 PLL 比第 4–6 頁的迴路型三人組<em>貼近 MDLL 得多</em>：
+$K_{\mathrm{inj}} = 1.78$ 對 $K_{\mathrm{mdll}} = 1.00$，差距只有 1.8&times;。</p>
+
+<div class="tablewrap">
+<table>
+<thead>
+<tr><th></th>
+  <th><span class="chip c-mdll"></span>MDLL — 硬重置</th>
+  <th><span class="chip c-injpll"></span>注入鎖定 PLL — 軟性拉引</th></tr>
+</thead>
+<tbody>
+<tr><td><b>對邊緣的動作</b></td>
+  <td>多工器以一個乾淨的參考邊緣<em>替換</em>第 $N$ 個邊緣</td>
+  <td>injection 脈衝<em>擾動</em>振盪器相位，使其朝參考靠攏</td></tr>
+<tr><td><b>對累積相位的效果</b></td>
+  <td><strong>理想重置</strong>：誤差每 $N$ 個週期被<em>精確地</em>設為零——截斷隨機漫步</td>
+  <td><strong>有限的每脈衝校正</strong>：誤差乘上 $(1-\alpha_{\mathrm{inj}})$——一個 AR(1) 極點，從不歸零</td></tr>
+<tr><td><b>支配數學</b></td>
+  <td>取平均的截斷漫步：$\sigma^2 = \tfrac{N+1}{2}\sigma_T^2$</td>
+  <td>AR(1) 穩態：$\sigma^2 \approx \dfrac{N\sigma_T^2}{\alpha_{\mathrm{inj}}(2-\alpha_{\mathrm{inj}})}$</td></tr>
+<tr><td><b>有效轉折點</b></td>
+  <td>$f_{c}\approx f_{\mathrm{ref}} = 3.6\;\mathrm{GHz}$（重置速率）</td>
+  <td>$f_{c}\approx f_{L} = 90.7\;\mathrm{MHz}$（lock range），$f_L = \tfrac{\alpha_{\mathrm{inj}}}{2\pi}\,f_{\mathrm{ref}}$（§3.3 的 AR 極點對應）</td></tr>
+<tr><td><b>$K$ 形式</b></td>
+  <td>$K_{\mathrm{mdll}}=\tfrac12\sqrt{N\,r_{\mathrm{mux}}} = 1.00$</td>
+  <td>$K_{\mathrm{inj}}=0.141\sqrt{f_0/f_L}\approx 1.78$ &nbsp;<span class="tag mid">受源雜訊設下底線</span></td></tr>
+<tr><td><b>極限情況</b></td>
+  <td>—（永遠是理想重置）</td>
+  <td>當 $\alpha_{\mathrm{inj}}\to1$：$\sigma\to\sigma_T\sqrt N = 42.4\;\mathrm{fs}$，<em>趨近</em> MDLL 但<strong>永遠無法達到</strong>理想重置</td></tr>
+</tbody>
+</table>
+</div>
+
+<p>AR(1) 那一列值得單獨算一遍，因為它把「永遠不是理想重置」量化了。與物理 lock range 綁定的
+每事件拉引量為
+$\alpha_{\mathrm{inj}} = 2\pi f_L/f_{\mathrm{ref}} = 2\pi\times90.7\times10^6/3.6\times10^9 = 0.158$
+（SPEC §3.3）。兩次 injection 事件之間，漫步累積變異數 $N\sigma_T^2 = 4\times450 =
+1800\;\mathrm{fs}^2$；AR(1) 穩態再除以
+$\alpha_{\mathrm{inj}}(2-\alpha_{\mathrm{inj}}) = 0.158\times1.842 = 0.292$，得
+$\sigma^2 = 6170\;\mathrm{fs}^2 \Rightarrow \sigma = 78.6\;\mathrm{fs}$（$K = 2.62$）。改用連續
+主公式、令 $f_c = f_L$，則得 $K_{\mathrm{inj}} = 0.141\sqrt{14.4\times10^9 /
+90.7\times10^6} = 0.141\times12.6 = 1.78 \Rightarrow 53.3\;\mathrm{fs}$——離散 AR 模型比它高出
+有文件記載的 $2/\sqrt{2-\alpha_{\mathrm{inj}}} = 1.47\times$，正是常見的 O(1) 連續對離散落差
+（SPEC §3.3）。（等效轉折點的記帳法：強制連續主公式重現<em>精確的</em> AR(1) 變異數，定義出
+$f_{c,\mathrm{AR}} = \tfrac{\alpha_{\mathrm{inj}}(2-\alpha_{\mathrm{inj}})}{8\pi}\,f_{\mathrm{ref}}
+= f_L\cdot\tfrac{2-\alpha_{\mathrm{inj}}}{4} = 41.8\;\mathrm{MHz}$，略低於 $f_L$——這正是同一個
+O(1) 落差換成轉折點的說法。）無論採哪一種，MDLL 的 $30$–$33.5\;\mathrm{fs}$ 都勝出：即使是全力的拉引
+（$\alpha_{\mathrm{inj}}=1$），在事件取樣點上仍留下 $\sigma_T\sqrt N = 42.4\;\mathrm{fs}$，
+因為拉引是<em>先讓誤差累積、再來校正</em>，而重置的各個中間邊緣根本還來不及漂遠。</p>
+
+<pre><code># Soft AR(1) pull vs hard reset, same noise (canonical point)
+import numpy as np
+rng     = np.random.default_rng(7)
+N, fref = 4, 3.6e9
+sig_c2c = 30e-15
+sigT    = sig_c2c / np.sqrt(2)
+fL      = 90.71e6                    # Eq.7: Q=10, Iinj/Iosc=0.5, N=4
+a       = 2*np.pi*fL/fref            # per-event pull = 0.1583
+R       = 1_000_000                  # injection events
+
+eta  = rng.normal(0.0, np.sqrt(N)*sigT, R)   # walk accrued between events
+x_ar = np.empty(R); xa = 0.0
+for k in range(R):
+    xa = (1.0 - a)*xa + eta[k]       # injection: pulled, never zeroed
+    x_ar[k] = xa
+x_rs = eta                           # ideal reset: only the fresh walk survives
+
+print(f"a_inj = {a:.4f}")
+print(f"AR(1) pull sim : {x_ar.std()*1e15:6.1f} fs | closed form "
+      f"{np.sqrt(N/(a*(2-a)))*sigT*1e15:6.1f} fs")          # 78.6 fs
+print(f"reset (events) : {x_rs.std()*1e15:6.1f} fs | closed form "
+      f"{np.sqrt(N)*sigT*1e15:6.1f} fs")                    # 42.4 fs = a-&gt;1 limit
+# MDLL averaged over ALL edges (previous snippet): 33.5 fs exact, 30 fs site form.
+</code></pre>
+
+<div class="warnbox">
+  <span class="callout-t">不要把兩者畫上等號</span>
+  <p style="margin:.2em 0 0">Injection pulling 是一種<em>有限的每脈衝校正</em>，它在
+  <em>lock range 之內</em>抑制相位雜訊——一個極點為 $1-\alpha_{\mathrm{inj}}$ 的一階 AR(1) 過程。
+  它<strong>並非</strong>理想重置。MDLL 的硬性多工器替換是 $\alpha_{\mathrm{inj}}\to1$ 的極限，
+  而 injection locking 只能漸進地追逐它。兩者都會在每個參考週期約束累積的 VCO 隨機漫步；
+  一個靠抹除（重置截斷），另一個靠指數式拉引（AR(1) 極點）。</p>
+</div>
+
+<h3>MDLL 最終答案卡（SPEC §11）</h3>
+<div class="tablewrap">
+<table>
+<thead><tr><th>問題（SPEC §11）</th><th>MDLL 答案</th></tr></thead>
+<tbody>
+<tr><td><b>(1) 固定 BW 下的 $K_{\mathrm{arch}}$</b></td>
+  <td>$K_{\mathrm{mdll}}=\tfrac12\sqrt{N} = 1.00$，在 $N=4$（理想多工器；精確值 $\tfrac12\sqrt{N+1}=1.12$）；為傳統值的 $0.084\times$</td></tr>
+<tr><td><b>(2) 最佳 BW 下的 $F_{\mathrm{arch}}$</b></td>
+  <td>$F = \sqrt{\big(\tfrac{\sqrt N}{2}\sigma_{c2c}\big)^2 + \sigma_{\mathrm{ref}}^2 + \sigma_{\mathrm{mux}}^2}$ —— VCO 項固定在 $30\;\mathrm{fs}$，BW 只追蹤頻率</td></tr>
+<tr><td><b>(3) 直接降低 VCO？</b></td>
+  <td><span class="tag good">是 —— 直接</span>重置截斷的是 VCO 隨機漫步本身，而不僅是輸入端參考的雜訊</td></tr>
+<tr><td><b>(4) 主要代價</b></td>
+  <td>多工器失配（$r_{\mathrm{mux}}$）、邊緣替換參考突波、重置時序 DJ；高 $N$ 時的 $\sqrt N$ 底線</td></tr>
+<tr><td><b>(5) 最佳情境</b></td>
+  <td>在有乾淨週期性參考邊緣可用的情況下，於<b>低至中等 $N$</b> 進行環形 VCO 時脈倍頻</td></tr>
+</tbody>
+</table>
+</div>
+
+<div class="key">
+  <span class="callout-t">MDLL 在排名中的位置</span>
+  <p style="margin:.2em 0 0">在固定頻寬下（SPEC §9，<a href="16-fixed-bandwidth.zh.html">第 16 頁</a>），
+  由最佳到最差的 VCO 抑制為
+  <b>FIR-FracN ≈ DTC-FracN &lt; Cascaded &lt; MDLL &lt; ILCM &lt; InjPLL ≪ FPEC ≲ AFPLL ≪ SSPLL ≈ OSPLL ≈ ADPLL ≈ BangBang ≈ Conventional</b>。在經典 $N=4$ 之下，MDLL 是最強的
+  <em>重置型</em>抑制器（傳統值的 $0.084\times$、$30\;\mathrm{fs}$），也是<strong>十三種架構中固定 BW 下第四低的 $K$——兩個 fractional-N PLL（0.564）與級聯 PLL（0.892）比它更低</strong>。
+  <a href="09-fir-fractional-n.zh.html">第 9 頁</a>的 FIR 迴路與
+  <a href="10-dtc-fractional-n.zh.html">第 10 頁</a>的 DTC 迴路（兩者皆 $K = 0.564$、$16.9\;\mathrm{fs}$）勝出
+  並非靠任何重置，而是移除 ΔΣ 上限，讓迴路本身得以跑在 $f_{\mathrm{REF}}/4$；而<a href="14-cascaded.zh.html">級聯 PLL</a>（$K = 0.892$）以一個相關的結構性技巧緊貼在 MDLL 之下——把 $N$ 拆分到兩個迴路以抬高有效轉折點，而不是重置它。（在各架構自身的最佳頻寬下，順序會改變：MDLL 的
+  $64.3\;\mathrm{fs}$ 僅次於注入鎖定的 $59.4\;\mathrm{fs}$，並些微領先 FIR/DTC 迴路的 $\approx67.5\;\mathrm{fs}$——
+  <a href="17-optimum-bandwidth.zh.html">第 17 頁</a>。）讓 MDLL 的 $\sqrt N$ 項保持很小的那個
+  低 $N$，也正是<em>同一個</em>拓寬注入鎖定 PLL lock range 的低 $N$，這就是為什麼這兩個離散校正
+  架構彼此貼得很近（$0.084$ 對 $0.148$），並遠遠領先所有維持 2-MHz 頻寬的迴路型設計。</p>
+</div>
+
+<div class="note"><span class="callout-t">接下來</span>軟性拉引的對應架構——injection locking 疊加
+PLL、Adler 動力學、lock range、pseudo-locking——在<a href="08-injection-locked.zh.html">第 8 頁</a>；
+在固定 BW 下勝過 MDLL 的兩個 fractional-N PLL，是<a href="09-fir-fractional-n.zh.html">第 9 頁</a>的 FIR 迴路與
+<a href="10-dtc-fractional-n.zh.html">第 10 頁</a>的 DTC 迴路，而參考過取樣 PLL 則在
+<a href="11-reference-oversampling.zh.html">第 11 頁</a>。
+十三種架構在<a href="16-fixed-bandwidth.zh.html">第 16 頁</a>（固定 BW）與
+<a href="17-optimum-bandwidth.zh.html">第 17 頁</a>（最佳 BW）正面對決；你可以在
+<a href="19-simulator.zh.html">模擬器</a>中即時調整 MDLL 的參數（$N$、$r_{\mathrm{mux}}$）。
+所有方程式收錄於<a href="20-appendix.zh.html">附錄</a>。</div>
+
+<!-- ===== shared script stack (identical on every page) ===== -->
+<script src="vendor/plotly/plotly.min.js" charset="utf-8"></script>
+<script defer src="vendor/katex/katex.min.js"></script>
+<script defer src="vendor/katex/contrib/auto-render.min.js"></script>
+<script src="js/pll-core.js"></script>
+<script src="js/charts.js"></script>
+<script src="js/nav.js"></script>
+<script defer src="js/katex-setup.js"></script>
+<!-- PAGE SCRIPT -->
+<script>
+/* page-specific chart drawing. Runs after nav.js has restructured the body.
+   Chart divs keep their ids. Use PLL.* (engine) + PLLCharts.* (theme).
+   All labels are COMPUTED from the engine so they can never drift.
+   Roster: thirteen architectures — conv, sspll, afpll, fpec, mdll, injpll, firfn,
+   dtcqnc (Page 10), ospll (Page 11), adpll (Page 12), bbpll (Page 13), casc (Page 14).
+   MDLL is 4th-lowest fixed-BW K of the thirteen (firfn≈dtcqnc 0.564 < casc 0.892 < mdll 1.00). */
+(function(){
+  var C = PLL.COLORS;
+  var P = PLL.defaults;
+  var Ncanon = P.N;                              // 4 at the canonical point
+  var kCanon = PLL.kArch("mdll", {});            // 1.00
+  var kConv0 = PLL.kArch("conv", {});            // 11.97
+
+  // ---- Figure 1: K_mdll vs N (sqrt N growth), ideal + mismatched, conv reference ----
+  var Nvals = [], kMdll = [], kMdllMis = [], kConv = [];
+  for (var n = 2; n <= 64; n++) {
+    Nvals.push(n);
+    kMdll.push(PLL.kArch("mdll", { N: n }));
+    kMdllMis.push(PLL.kArch("mdll", { N: n, rMux: 1.5 }));
+    kConv.push(PLL.kArch("conv", { N: n }));   // N-independent
+  }
+  var tracesK = [
+    { x: Nvals, y: kConv, mode: "lines", name: "K_conv = " + kConv0.toFixed(2) + "  (N-independent)",
+      line: { color: C.conv, width: 1.6, dash: "dash" } },
+    { x: Nvals, y: kMdllMis, mode: "lines", name: "K_mdll, r_mux = 1.5 (mismatch)",
+      line: { color: C.mdll, width: 1.3, dash: "dot" } },
+    { x: Nvals, y: kMdll, mode: "lines", name: "K_mdll = ½√N  (ideal mux)",
+      line: { color: C.mdll, width: 2.2 } },
+    { x: [Ncanon], y: [kCanon], mode: "markers+text", name: "canonical N = " + Ncanon,
+      marker: { color: C.mdll, size: 9, symbol: "circle-open", line: { width: 2 } },
+      text: ["  N=" + Ncanon + ", K=" + kCanon.toFixed(2)], textposition: "top right",
+      textfont: { color: C.mdll, size: 11 } }
+  ];
+  PLLCharts.plot("mdllK", tracesK, {
+    legendH: true,
+    x: { title: "multiplication ratio  N" },
+    y: { title: "K = σ_PLL,VCO / σ_VCO,c2c" }
+  });
+
+  // ---- Figure 2: random walk (none) vs injection-locked PLL (pllInj) vs MDLL reset ----
+  var rw = PLL.rwInjectionSim({});
+  var tracesRW = [
+    { x: rw.t, y: rw.series.none, mode: "lines", name: "Free-running (random walk)",
+      line: { color: C.conv, width: 1.3, dash: "dot" } },
+    { x: rw.t, y: rw.series.pllInj, mode: "lines", name: "Injection-locked PLL (soft pulling)",
+      line: { color: C.injpll, width: 1.5 } },
+    { x: rw.t, y: rw.series.mdll, mode: "lines", name: "MDLL (hard reset every N)",
+      line: { color: C.mdll, width: 1.9 } }
+  ];
+  PLLCharts.plot("mdllRW", tracesRW, {
+    legendH: true,
+    x: { title: "VCO cycle  (injection / reset every N = " + Ncanon + ")" },
+    y: { title: "timing error  x(k)  [ps]" }
+  });
+
+  // RMS readout from the .rms object (identical script on EN/ZH twins)
+  var ro = document.getElementById("mdllReadout");
+  if (ro) {
+    ro.innerHTML =
+      "<div class='r'><b>" + rw.rms.none.toFixed(3) + " ps</b><span>free-running RMS (PLL.rwInjectionSim().rms.none)</span></div>" +
+      "<div class='r'><b>" + rw.rms.pllInj.toFixed(3) + " ps</b><span>injection-locked PLL RMS (.rms.pllInj)</span></div>" +
+      "<div class='r'><b>" + rw.rms.mdll.toFixed(3) + " ps</b><span>MDLL RMS (.rms.mdll)</span></div>" +
+      "<div class='r'><b>" + (100 * rw.rms.mdll / rw.rms.none).toFixed(0) + "% / " +
+      (100 * rw.rms.mdll / rw.rms.pllInj).toFixed(0) + "%</b><span>MDLL vs free-running / vs injection-locked PLL</span></div>";
+  }
+
+  // ---- Figure 3: MDLL output phase noise + edge-replacement spur at f_ref ----
+  var pn = PLL.phaseNoise("mdll", {});
+  var tracesPN = [
+    { x: pn.f, y: pn.free, mode: "lines", name: "free-running VCO",
+      line: { color: C.conv, width: 1.5, dash: "dash" } },
+    { x: pn.f, y: pn.L, mode: "lines", name: "MDLL output",
+      line: { color: C.mdll, width: 2.4 } }
+  ];
+  if (pn.spurs && pn.spurs.length) {
+    tracesPN.push({
+      x: pn.spurs.map(function (s) { return s.f; }),
+      y: pn.spurs.map(function (s) { return s.dBc; }),
+      mode: "markers+text", name: "edge-replacement spur (dBc)",
+      marker: { color: C.sspll, size: 10, symbol: "diamond" },
+      text: pn.spurs.map(function (s) { return s.dBc.toFixed(0) + " dBc "; }),
+      textposition: "middle left", textfont: { color: C.sspll, size: 11 }
+    });
+  }
+  PLLCharts.plot("mdllPN", tracesPN, {
+    legendH: true,
+    x: { type: "log", title: "offset frequency  f  [Hz]" },
+    y: { title: "L(f)  [dBc/Hz]" },
+    shapes: [PLLCharts.vline(Math.log10(P.fref), C.mdll, "dot"),
+             PLLCharts.vline(Math.log10(P.fBW), C.conv, "dot")],
+    annotations: [PLLCharts.ann(Math.log10(P.fref), 0.06, " f_ref = reset rate", C.mdll),
+                  PLLCharts.ann(Math.log10(P.fBW), 0.14, " f_BW = " + (P.fBW / 1e6) + " MHz (conv corner)", C.conv)]
+  });
+})();
+</script>
+</body>
+</html>

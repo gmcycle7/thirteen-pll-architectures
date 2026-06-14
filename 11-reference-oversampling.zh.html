@@ -1,0 +1,715 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="參考過取樣 PLL 深入剖析（Seol & Jang 2021）：一個由輸出時脈驅動的 sampling PD 在每個參考週期內取得多個相位樣本，將輸入雜訊平均下降 G_os，並把 f_ref/20 的 bandwidth ceiling 抬升至 f_ref/8。在固定 2-MHz BW 下 K = 11.97——與 conv／sspll 相同——但在最佳 BW 下可達 111 fs，是輸入端家族中最強者，卻仍輸給直接作用於 VCO 的架構。">
+<link rel="icon" href="favicon.svg">
+<title>參考過取樣 PLL 深入剖析 — Seol &amp; Jang 2021 JSSC | 十三種 PLL 架構</title>
+<link rel="stylesheet" href="vendor/katex/katex.min.css">
+<link rel="stylesheet" href="css/site.css">
+</head>
+<body data-page="11" data-lang="zh">
+
+<!-- CONTENT -->
+<div class="crumb">第 11 頁 · 十三種架構之第 9 種 · <span class="chip c-ospll"></span>參考過取樣 PLL</div>
+
+<h1>參考過取樣 PLL——藉由從輸出端對相位檢測器取樣<br>突破 $f_{\mathrm{ref}}/20$ 的 bandwidth ceiling</h1>
+
+<p class="subtitle">傳統或次取樣迴路在每個參考週期只量測<em>一次</em>相位，因此迴路是一個
+以 $f_{\mathrm{ref}}$ 更新的取樣系統——而穩定度把它的頻寬上限壓在
+$f_{\mathrm{ref}}/10$–$f_{\mathrm{ref}}/20$ 附近。參考過取樣 PLL 改而從<strong>輸出</strong>端
+驅動一個 sampling phase detector，在每個參考週期內沿著緩慢的參考斜率取得 $G_{\mathrm{os}}$ 個
+相位誤差樣本。把這些樣本平均，使 input-referred noise 基底下降 $G_{\mathrm{os}}$，並讓
+bandwidth ceiling 得以朝 $f_{\mathrm{ref}}/8$ 抬升。誠實的後果——也是本頁所圍繞的核心——是：在
+<em>固定</em>的 $f_{\mathrm{BW}}=2$ MHz 下，過取樣迴路<strong>完全不會</strong>改變 VCO 的
+高通轉移函數：$K_{\mathrm{ospll}}=K_{\mathrm{conv}}=K_{\mathrm{sspll}}=11.97$。它的勝出純粹在
+輸入端，而且只有當最佳頻寬被允許移到現在上限所容許之處時才會兌現。</p>
+
+<div class="paper">
+  <span class="callout-t">理論依據</span>
+  J.-H. Seol, K. Choo, D. Blaauw, D. Sylvester, and T. Jang, “Reference Oversampling PLL Achieving
+  −256-dB FoM and −78-dBc Reference Spur,” <em>IEEE Journal of Solid-State Circuits</em>, vol. 56,
+  no. 10, pp. 2993–3007, Oct. 2021——本頁的錨點，一個 4-GHz 28-nm 設計，量得 67.1-fs 的積分
+  抖動、創紀錄的 −256-dB FoM，以及在 5.2 mW 下 −78-dBc 的 reference spur。它的 VLSI 2019 前身
+  （J.-H. Seol, D. Sylvester, D. Blaauw, T. Jang, “A Reference Oversampling Digital Phase-Locked Loop
+  with −240-dB FOM and −80-dBc Reference Spur,” <em>Symp. VLSI Circuits</em>, Jun. 2019）達到
+  −240-dB FoM。注入風味的表親——Y. Hu, X. Chen, T. Siriburanon, J. Du, V. Govindaraj,
+  A. Zhu, R. B. Staszewski, “A Charge-Sharing Locking Technique with a General Phase Noise Theory of
+  Injection Locking,” <em>JSSC</em> vol. 57, no. 2, pp. 518–534, Feb. 2022——共享同一家族，但
+  <em>拉動</em>振盪器（第 7 節）。這些都是論文在各自工作點上的論文事實；下面每一個<em>網站</em>
+  數字都在標準工作點 $f_0=14.4$ GHz、$f_{\mathrm{ref}}=3.6$ GHz（$N=4$）、$f_{\mathrm{BW}}=2$ MHz、
+  $\sigma_{\mathrm{VCO,c2c}}=30$ fs 上重新推導。
+</div>
+
+<h2>1. 是什麼設定了 bandwidth ceiling——以及它為何箝制了整個迴路</h2>
+
+<p>從<a href="03-conventional-pll.zh.html">傳統 PLL</a> 出發。相位／頻率檢測器
+<em>每個參考週期一次</em>地把參考邊緣與除頻後的 VCO 邊緣做比較，週期為
+$T_{\mathrm{ref}}=1/f_{\mathrm{ref}}$，而電荷泵每週期送出一個校正封包。這使得迴路是一個更新速率為
+$f_{\mathrm{ref}}$ 的<strong>取樣資料系統</strong>：在更新之間它是開迴路運行的，而離散的校正引入了
+半個取樣的相位延遲。取樣迴路的穩定度於是迫使連續時間頻寬必須落在更新速率之下相當遠處——
+經典的經驗法則是</p>
+
+$$ f_{\mathrm{BW}} \;\lesssim\; \frac{f_{\mathrm{ref}}}{10}\text{–}\frac{f_{\mathrm{ref}}}{20}, $$
+
+<p>本網站其餘部分以 $f_{\mathrm{ref}}/20$ 作為保守的傳統穩定度上限。頻寬是唯一決定迴路能在
+頻率上追逐 VCO phase noise 多高的旋鈕，因此這個上限直接箝制了 VCO 抑制轉角：你無法把轉角推到
+超過檢測器告知迴路相位誤差為何的那個速率。</p>
+
+<div class="note">
+  <span class="callout-t">數值演練——標準點上 ceiling 落在何處</span>
+  <p style="margin:.2em 0 0">我們的參考訊號異常地快，$f_{\mathrm{ref}}=3.6$ GHz，所以傳統上限
+  $f_{\mathrm{ref}}/20=180$ MHz 本身就很寬裕——這也是為何標準的 2-MHz 迴路位在它之下
+  $90$ 倍處。但 ceiling 是 $f_{\mathrm{ref}}$ 的<em>一個分數</em>，所以在更典型的
+  $f_{\mathrm{ref}}=100$ MHz 下（大多數次取樣與過取樣矽晶實際運作的地方），同一條法則只給出
+  $5$ MHz 的餘裕。在那裡，把分數從 $1/20$ 抬到 $1/8$——可用頻寬有 $2.5\times$ 的跳升——正是
+  VCO-limited 與 input-limited 設計之間的分野。過取樣迴路攻擊的就是這個分數。</p>
+</div>
+
+<p>因此有兩件不同的事限制著單速率迴路。剛剛描述的<strong>穩定度</strong>上限是其一。另一件是
+<strong>輸入雜訊</strong>：當你打開頻寬時，迴路的低通會放進更多 PFD／CP／參考／除頻器雜訊，所以
+即便穩定度允許你跑得更寬，輸入分支最終仍會主導。過取樣 PD 同時攻擊<em>兩者</em>——它抬高更新
+速率（放鬆穩定度）並平均輸入雜訊（放鬆輸入限制）——而它之所以辦得到,是藉由改變相位被取樣的
+<em>位置</em>與<em>頻率</em>,而非觸碰 VCO。</p>
+
+<h2>2. 從輸出端對相位檢測器過取樣</h2>
+
+<p>傳統與次取樣檢測器都是每個參考邊緣觸發一次。過取樣 PD 打破這一點,改而從
+<strong>輸出</strong>端（或它除頻後的副本）而非從參考端驅動取樣器。因為輸出以
+$f_0=N f_{\mathrm{ref}}$ 運行,所以每個參考週期內有 $N$ 個——或在更細的取樣時脈下有
+$G_{\mathrm{os}}$ 個——輸出邊緣,而每一個都能對著參考斜率取得一個對緩慢變化相位誤差的新樣本。
+把參考邊緣想像成時間上的一道緩坡;輸出時脈走過這道坡,在下一個參考邊緣到來之前取樣它
+$G_{\mathrm{os}}$ 次。</p>
+
+<p>每個樣本都帶有<em>相同</em>的底層相位誤差,外加檢測器白色 input-referred noise 的一次獨立
+抽樣。把 $G_{\mathrm{os}}$ 個這樣的樣本平均,信號不變,但雜訊縮小:對於變異數為
+$\sigma_{\mathrm{PD}}^2$ 的獨立零均值樣本,</p>
+
+$$ \mathrm{Var}\!\left[\frac{1}{G_{\mathrm{os}}}\sum_{k=1}^{G_{\mathrm{os}}} n_k\right]
+   = \frac{\sigma_{\mathrm{PD}}^2}{G_{\mathrm{os}}},
+   \qquad \sigma_{\mathrm{in}} \;\longrightarrow\; \frac{\sigma_{\mathrm{in}}}{\sqrt{G_{\mathrm{os}}}}. $$
+
+<p>所以 input-referred noise 的<em>振幅</em>以 $1/\sqrt{G_{\mathrm{os}}}$ 下降,而其
+<em>功率</em>以 $G_{\mathrm{os}}$ 下降——這是教科書上的平均律,逐參考週期套用。在本網站的雜訊
+預算裡,這正是 <a href="04-sspll.zh.html">SSPLL</a> 所做的同一個輸入端動作,只是推得更遠:次取樣
+迴路把它的除頻器消除與 PD/CP 不被乘上 $N^2$ 的勝出折進單一保守的功率縮減
+$G_{ss}=6$,而過取樣迴路在其上再加上逐週期的平均,引擎以
+$G_{\mathrm{os}}=12$ 承載——是次取樣因子的兩倍。</p>
+
+<div class="key">
+  <span class="callout-t">過取樣為你買到的兩件事</span>
+  <p style="margin:.2em 0 0">
+  (i) <b>輸入雜訊被 $G_{\mathrm{os}}$ 平均下降。</b>每個參考週期 $G_{\mathrm{os}}$ 個樣本,經平均
+  後,把 input-referred 的 PD/CP 功率削減 $G_{\mathrm{os}}=12$
+  ($10\log_{10}12=10.8$ dB),所以抖動預算的輸入係數變成 $B\to B/G_{\mathrm{os}}$。<br>
+  (ii) <b>bandwidth ceiling 被抬升。</b>從輸出端取樣意味著迴路實際上比參考端快
+  $G_{\mathrm{os}}\times$ 更新,所以取樣迴路的穩定度上限從 $\approx f_{\mathrm{ref}}/20$ 升向
+  $f_{\mathrm{ref}}/8$(引擎 $\texttt{osBWfrac}=0.125$)。</p>
+  <p style="margin:.4em 0 0">這兩種效應都完全活在<em>輸入</em>分支與<em>頻寬</em>上。兩者都不會在固定
+  頻寬下觸碰 VCO 高通轉移——而這一點,如同在 SSPLL 中那樣,正是本頁全部的誠實故事。</p>
+</div>
+
+<p>要乾淨地實現這一點是電路的藝術。Seol &amp; Jang 採用電荷域取樣前端——一個跨過取樣相位
+樣本累積並分享電荷的開關電容網路——這也是 reference spur 之所以如此低的原因(第 6 節)。密切相關
+的 Hu &amp; Staszewski <em>charge-sharing locking</em> 採用類似的電荷域前端,但讓共享的電荷
+<em>拉動</em>振盪器,這使它落入注入家族而非純輸入端家族——這個區別第 7 節會仔細劃清,因為它改變了
+該架構活在主公式哪一條軸上。</p>
+
+<h2>3. 誠實的重點:在固定頻寬下,過取樣不會移動 VCO 轉角</h2>
+
+<p>回想整個網站的主軸。每個迴路都對 VCO 相位施加一個一階高通,並具有一個等效轉角
+$f_{c,\mathrm{arch}}$,而殘餘輸出 VCO 抖動為</p>
+
+$$ \sigma_{\mathrm{PLL,VCO,arch}} = K_{\mathrm{arch}}\,\sigma_{\mathrm{VCO,c2c}},
+   \qquad K_{\mathrm{arch}} = \frac{1}{\sqrt{16\pi}}\sqrt{\frac{f_0}{f_{c,\mathrm{arch}}}}. $$
+
+<p>對於參考過取樣 PLL,VCO 抑制轉角就只是迴路頻寬,與傳統及次取樣情況完全一樣:
+$f_{c,\mathrm{ospll}}=f_{\mathrm{BW}}$。過取樣檢測器把相位誤差量得更頻繁、更乾淨,但迴路終究
+只能以其頻寬所允許的速度<em>作用</em>於 VCO。一個更乾淨、更快的量測並不會移動轉角;它移動的是
+轉角最終被允許搆到的那個 ceiling。</p>
+
+<div class="note">
+  <span class="callout-t">數值演練——標準點上的 $K$</span>
+  <p style="margin:.2em 0 0">在 $f_0=14.4$ GHz、$f_{\mathrm{BW}}=2$ MHz 下:
+  $$ K_{\mathrm{ospll}}=0.141\sqrt{\frac{14.4\times10^{9}}{2\times10^{6}}}
+     =0.141\sqrt{7200}=0.141\times84.85=11.97
+     =K_{\mathrm{conv}}=K_{\mathrm{sspll}}, $$
+  而在 $\sigma_{\mathrm{VCO,c2c}}=30$ fs 下,輸出 VCO 抖動為
+  $\sigma_{\mathrm{PLL,VCO}}=11.97\times30\ \text{fs}=359\ \text{fs}$——在固定頻寬下,與傳統及
+  次取樣迴路完全相同。固定頻寬下相對於傳統的比值正好是 $1.00$。</p>
+</div>
+
+<div class="warnbox">
+  <span class="callout-t">常見誤解</span>
+  <p style="margin:.2em 0 0">那個創紀錄的 −256-dB FoM 誘使讀者期待一個極小的 $K$。它<em>不</em>在那裡。
+  在固定頻寬下,過取樣迴路的 VCO 高通與傳統 PLL 逐位元相同:$K_{\mathrm{ospll}}=11.97$、比值
+  $1.00$、標準點上 $\sigma=359$ fs。過取樣並非直接的 VCO 雜訊抑制器。任何把矽晶 FoM 讀成固定-BW
+  下 VCO 勝出的人,都是把輸入端的好處重複計算了——這正是
+  <a href="04-sspll.zh.html">SSPLL 頁</a>所警告的陷阱,也是
+  <a href="09-fir-fractional-n.zh.html">FIR</a> 與 <a href="10-dtc-fractional-n.zh.html">DTC</a>
+  兩頁針對 $f_{\mathrm{REF}}$-相依轉角所闡明的同一個陷阱。那個紀錄來自
+  <em>最佳頻寬</em>軸搭配一個乾淨的 LC VCO(第 5 節),而非來自一個低 $K$。</p>
+</div>
+
+<p>下面的圖表把這個巧合具體化。我們疊上引擎對
+<span class="chip c-ospll"></span>過取樣迴路與 <span class="chip c-conv"></span>傳統迴路
+在標準工作點的輸出相位雜訊 $L(f)$,連同共用的自由振盪 VCO。橫跨頻帶內肩部與整個高頻尾部,這兩條
+輸出曲線完全疊在一起——這就是固定 BW 下相同的 VCO 轉移函數。唯一不同的是被隔離出來的 PD/CP
+輸入基底分量,以虛線繪製:過取樣迴路的位於
+$10\log_{10}G_{\mathrm{os}}=10.8$ dB 之下,低於傳統基底。在此頻寬下 VCO 肩部把該基底掩埋數十 dB,
+所以更乾淨的輸入尚未在總量中顯現——這正是為何只有在允許頻寬移動之後,好處才會出現。</p>
+
+<div id="osPN" class="chart"></div>
+<p class="figcap"><b>圖 11.1 — 輸出相位雜訊,過取樣與傳統架構在
+$f_{\mathrm{BW}}=2$ MHz 下。</b>實線:來自 <code>PLL.phaseNoise('ospll',{})</code> 與
+<code>PLL.phaseNoise('conv',{})</code> 的完整輸出 $L(f)$——它們重合,因為在固定 BW 下 VCO 高通轉角、
+肩部與自由振盪尾部(灰色)都相同。虛線:被隔離的 PD/CP 輸入基底
+分量;過取樣迴路的低了 $10\log_{10}G_{\mathrm{os}}$ dB(引擎
+$G_{\mathrm{os}}=12$)。菱形標出在 $f_{\mathrm{ref}}$ 偏移處的 −78-dBc reference spur
+(Seol &amp; Jang 2021)。x 軸為對數刻度。</p>
+
+<p>你不必相信圖也能驗證這個重合與平均律。第一個程式片段模擬每個參考週期 $G_{\mathrm{os}}$ 個帶有
+獨立白色 PD 雜訊的相位樣本,展示 RMS 以 $1/\sqrt{G_{\mathrm{os}}}$ 崩塌,並把它對映到引擎的
+輸入功率縮減上,以重現相對於 SSPLL 的最佳-BW 改善:</p>
+
+<pre><code>import numpy as np
+# Reference-oversampling: a sampling PD clocked off the OUTPUT takes N_os phase
+# samples per reference period; averaging white PD noise drops its RMS by 1/sqrt(N_os).
+# Map N_os -&gt; the engine's input-noise power reduction G_os = 12 (vs sspll's 6).
+rng = np.random.default_rng(7)
+sigma_pd = 1.0                                  # one-sample input-referred PD noise (a.u.)
+for N_os in (1, 2, 4, 6, 12, 24):
+    # N_os independent phase-error samples off the slow reference slope, averaged:
+    samp = rng.standard_normal((200_000, N_os)) * sigma_pd
+    sigma_avg = samp.mean(axis=1).std()         # RMS of the per-reference average
+    print(f"N_os = {N_os:2d}  -&gt;  sigma_avg/sigma_pd = {sigma_avg:.4f}"
+          f"   (1/sqrt(N_os) = {1/np.sqrt(N_os):.4f})")
+
+# The engine folds this averaging into a single input-noise POWER reduction G_os.
+# sspll averages ~6x of power; oversampling reaches G_os = 12. Reproduce sigma_total,min.
+f0, fref, fBW0 = 14.4e9, 3.6e9, 2e6
+sig_c2c, sig_in = 30e-15, 60e-15
+A = f0 * sig_c2c**2 / (16*np.pi)                # VCO coefficient  [s^2 Hz]
+B = sig_in**2 / fBW0                            # input coefficient [s^2/Hz]
+for name, G in (("conv ", 1.0), ("sspll", 6.0), ("ospll", 12.0)):
+    fbw_opt = np.sqrt(G*A/B)
+    sig_min = np.sqrt(2)*(A*B/G)**0.25
+    print(f"{name}: G = {G:4.1f}  f_BW,opt = {fbw_opt/1e6:6.2f} MHz"
+          f"   sigma_total,min = {sig_min*1e15:6.1f} fs")
+print(f"ospll vs sspll: sqrt(12/6) = {np.sqrt(2):.3f}x more BW,"
+      f"  (6/12)^0.25 = {(6/12)**0.25:.3f}x the jitter")
+# prints:  N_os = 1 -&gt; 0.999 (1.000) ; 4 -&gt; 0.498 (0.500) ; 12 -&gt; 0.289 (0.289) ...
+#          conv : G =  1.0  f_BW,opt =  11.97 MHz   sigma_total,min =  207.6 fs
+#          sspll: G =  6.0  f_BW,opt =  29.32 MHz   sigma_total,min =  132.6 fs
+#          ospll: G = 12.0  f_BW,opt =  41.46 MHz   sigma_total,min =  111.5 fs
+#          ospll vs sspll: sqrt(12/6) = 1.414x more BW,  (6/12)^0.25 = 0.841x the jitter</code></pre>
+
+<h2>4. 從頭到尾的推導</h2>
+
+<p>由於過取樣 PLL 原封不動地繼承了傳統架構的 VCO 轉移函數,它的 VCO 抖動推導與 SSPLL 是同一條
+乾淨的鏈——從那個決定每條 VCO 相位雜訊曲線的單一數字出發,只需寥寥數行。先把假設明確說清楚:</p>
+
+<ul>
+  <li><b>只考慮 white FM 雜訊。</b>自由振盪的 VCO 是隨機漫步(Wiener)相位過程;那段
+  $1/f^3$ flicker 區域活在<a href="02-c2c-to-phase-noise.zh.html">第 2 頁</a>,並不改變架構排名。</li>
+  <li><b>一階高通迴路。</b>閉迴路 VCO 轉移函數為
+  $H_{\mathrm{hp}}(f)=\dfrac{jf/f_c}{1+jf/f_c}$;type-II peaking 會增添一個對十三種架構皆相同的
+  $O(1)$ 因子。</li>
+  <li><b>全站採用同一種 PSD 慣例。</b>所有積分都使用<a href="01-jitter-definitions.zh.html">第 1 頁</a>
+  的單邊慣例;由於每種架構都以同樣方式積分,$K$ 的比值與慣例無關。</li>
+</ul>
+
+<p>第 1 步——從 cycle-to-cycle 到每週期 jitter:
+$\sigma_{\mathrm{VCO,c2c}}^2=2\sigma_T^2$,亦即
+$\sigma_{T}=\sigma_{\mathrm{VCO,c2c}}/\sqrt2$。第 2 步——擴散率:VCO 每個週期增添一個變異數為
+$\sigma_T^2$ 的獨立時序誤差,每秒 $f_0$ 次,因此時序變異數以下列速率擴散</p>
+
+$$ D = \sigma_T^2\, f_0 = \tfrac12\,\sigma_{\mathrm{VCO,c2c}}^2\, f_0 . $$
+
+<p>第 3 步——隨機漫步的頻譜:對 white noise 積分等於把它的 PSD 除以 $(2\pi f)^2$,</p>
+
+$$ S_{x,\mathrm{VCO}}(f) = \frac{D}{(2\pi f)^2},\qquad
+   S_{\phi,\mathrm{VCO}}(f) = (2\pi f_0)^2 S_{x,\mathrm{VCO}}(f) = \frac{(2\pi f_0)^2 D}{(2\pi f)^2}, $$
+
+<p>這就是經典的 $1/f^2$ 斜率,其位準由單一數字 $\sigma_{\mathrm{VCO,c2c}}$ 決定。第 4 步——閉合
+迴路並積分。過取樣 PD 只作用於輸入分支,所以轉角恰好停在傳統迴路放置它之處,
+$f_{c,\mathrm{ospll}}=f_{\mathrm{BW}}$。把自由振盪頻譜通過高通——高通的零點 $f^2$ 在低頻處抵消
+$1/f^2$ 隨機漫步的發散,只留下一個純粹的反正切:</p>
+
+$$ \sigma_{\mathrm{PLL,VCO}}^2
+   =\int_0^\infty \frac{f^2}{f^2+f_c^2}\cdot\frac{D}{4\pi^2 f^2}\,df
+   =\frac{D}{4\pi^2}\cdot\frac{1}{f_c}\Big[\arctan\frac{f}{f_c}\Big]_0^\infty
+   =\frac{D}{4\pi^2}\cdot\frac{\pi}{2f_c}
+   =\frac{D}{8\pi f_c}. $$
+
+<p>第 5 步——代入 $D=\tfrac12\sigma_{\mathrm{VCO,c2c}}^2 f_0$ 並取平方根:</p>
+
+$$ \boxed{\;K_{\mathrm{ospll}}
+   =\frac{1}{\sqrt{16\pi}}\sqrt{\frac{f_0}{f_{\mathrm{BW}}}}
+   =0.141\sqrt{\frac{14.4\ \mathrm{GHz}}{2\ \mathrm{MHz}}}
+   =11.97 = K_{\mathrm{conv}}=K_{\mathrm{sspll}}\;} $$
+
+<div class="note">
+  <span class="callout-t">數值演練——同一條鏈,全用數字</span>
+  <p style="margin:.2em 0 0">
+  $\sigma_T = 30\ \text{fs}/\sqrt2 = 21.21\ \text{fs}$。&ensp;
+  $D = (21.21\times10^{-15})^2\times14.4\times10^{9} = 6.48\times10^{-18}\ \text{s}$。&ensp;
+  $\sigma^2 = D/(8\pi f_{\mathrm{BW}}) = 6.48\times10^{-18}/(8\pi\times2\times10^{6})
+  = 1.29\times10^{-25}\ \text{s}^2$
+  $\Rightarrow \sigma = 359\ \text{fs} = 11.97\times30\ \text{fs}$。手算的鏈、閉合式,
+  以及引擎的 <code>PLL.sigmaVco('ospll',{})</code>,三者落在同一個數字上——而且和 conv 與 sspll
+  落在同一個數字上,因為轉角相同。</p>
+</div>
+
+<p>所以在固定頻寬下,參考過取樣 PLL 對 VCO 雜訊產生<strong>無任何直接改變</strong>:它相對於傳統
+的比值正好是 $1.00$。它能贏的一切,都贏在輸入端與頻寬上——而下一節正是從這裡接手。</p>
+
+<h2>5. 真正的回報:更乾淨的輸入與更高的 ceiling 把最佳值往外推</h2>
+
+<p>重新展開輸入雜訊項,讓每個迴路選擇它的最佳頻寬。總輸出抖動是一個隨頻寬<em>下降</em>的 VCO 項
+與一個隨頻寬<em>上升</em>的輸入項之不相關總和(SPEC §10):</p>
+
+$$ \sigma_{\mathrm{total}}^2 = \sigma_{\mathrm{PLL,VCO}}^2(f_{\mathrm{BW}})
+   + \sigma_{\mathrm{in}}^2(f_{\mathrm{BW}}) + \sigma_{\mathrm{floor}}^2,
+   \qquad \sigma_{\mathrm{VCO}}^2=\frac{A}{f_{\mathrm{BW}}},\;\;
+   \sigma_{\mathrm{in}}^2=B\,f_{\mathrm{BW}}. $$
+
+<p>微分並令其為零,得到幾何平均最佳值 $f_{\mathrm{BW,opt}}=\sqrt{A/B}$,在此兩項相等且
+$\sigma_{\mathrm{total,min}}=\sqrt{2}\,(AB)^{1/4}$。過取樣迴路保持 $A$——VCO 常數——不變,而把
+輸入係數除以平均因子:$B\to B/G_{\mathrm{os}}$。最小值的位置與深度都會移動:</p>
+
+$$ f_{\mathrm{BW,opt}}^{\mathrm{ospll}}=\sqrt{\frac{A}{B/G_{\mathrm{os}}}}
+   =\sqrt{G_{\mathrm{os}}}\;f_{\mathrm{BW,opt}}^{\mathrm{conv}},
+   \qquad \boxed{\;F_{\mathrm{ospll}}=\sqrt{2}\Big(\frac{AB}{G_{\mathrm{os}}}\Big)^{1/4}
+   =G_{\mathrm{os}}^{-1/4}\,\sigma_{\mathrm{total,min}}^{\mathrm{conv}}\;}. $$
+
+<p>關鍵在於,這只有在 bandwidth ceiling 容許 $f_{\mathrm{BW,opt}}^{\mathrm{ospll}}$ 時才有用。
+那正是這個架構的後半段:藉由把上限從 $\approx f_{\mathrm{ref}}/20$ 抬到
+$\approx f_{\mathrm{ref}}/8$,過取樣迴路保證最佳值是搆得到的。在標準點以 $G_{\mathrm{os}}=12$,
+最佳值落在 $41.8$ MHz,遠在被抬升的 $450$-MHz 上限之內——所以更乾淨的輸入得以完整兌現。</p>
+
+<div class="note">
+  <span class="callout-t">數值演練——標準點上的最佳值</span>
+  <p style="margin:.2em 0 0">
+  $A = \dfrac{f_0\,\sigma_{\mathrm{VCO,c2c}}^2}{16\pi}
+  = \dfrac{14.4\times10^{9}\times(30\times10^{-15})^2}{16\pi}=2.58\times10^{-19}\ \text{s}^2\,\text{Hz}$,&ensp;
+  $B = \dfrac{\sigma_{\mathrm{in}}^2}{f_{\mathrm{BW}}}\Big|_{2\,\mathrm{MHz}}
+  = \dfrac{(60\times10^{-15})^2}{2\times10^{6}}=1.8\times10^{-33}\ \text{s}^2/\text{Hz}$。<br>
+  傳統($G=1$):$f_{\mathrm{BW,opt}}=\sqrt{A/B}=11.97$ MHz,&ensp;
+  $\sigma_{\mathrm{total,min}}=\sqrt2\,(AB)^{1/4}=207.6$ fs(每項各 $146.8$ fs)。<br>
+  SSPLL($G_{ss}=6$):$f_{\mathrm{BW,opt}}=\sqrt6\times11.97=29.3$ MHz,&ensp;
+  $\sigma_{\mathrm{total,min}}=6^{-1/4}\times207.6=132.6$ fs。<br>
+  <b>過取樣($G_{\mathrm{os}}=12$):</b>
+  $f_{\mathrm{BW,opt}}=\sqrt{12}\times11.97=41.5$ MHz(引擎網格 $41.8$ MHz),&ensp;
+  $\sigma_{\mathrm{total,min}}=12^{-1/4}\times207.6=0.537\times207.6=111.5$ fs。<br>
+  相對於 SSPLL:$\sqrt{12/6}=1.41\times$ 更多頻寬,以及
+  $(6/12)^{1/4}=0.841\times$ 的最小抖動($132.6\to111.5$ fs)。在最佳值處 VCO 與輸入
+  兩項各為 $78.9$ fs——相等,如幾何平均最佳值所要求。</p>
+</div>
+
+<p>下面的圖表展示這個權衡。過取樣迴路的 U 形曲線在三條輸入端迴路中位於最低,其最小值被推得最靠
+右,而被抬升的 $f_{\mathrm{ref}}/8$ 上限(遠在右方)從不截斷它。</p>
+
+<div id="osU" class="chart"></div>
+<p class="figcap"><b>圖 11.2 — 總抖動相對於迴路頻寬:過取樣 vs SSPLL vs 傳統。</b>
+實線總量來自 <code>PLL.totalJitterCurve</code> 對 <code>'ospll'</code>、<code>'sspll'</code>、
+<code>'conv'</code>;以淡色顯示共用的下降 VCO 項與上升的輸入項。點狀
+垂直線標出來自 <code>PLL.optimumBW</code> 的各個 $f_{\mathrm{BW,opt}}$;點劃垂直線標出
+被抬升的 $f_{\mathrm{ref}}/8$ ceiling。過取樣迴路把最佳值從 $\approx 11.6$
+MHz(conv)經過 SSPLL 的 $\approx 29.5$ MHz 推到 $\approx 41.8$ MHz,並把最小總抖動降到
+$111.5$ fs——conv/sspll/ospll 輸入端家族中最低者。x 軸為對數刻度。</p>
+
+<p>第二個程式片段把閉合式對著引擎驗證,一路掃過更細的網格直到被抬升的上限:</p>
+
+<pre><code>import numpy as np
+# Closed-form optimum check vs the engine's PLL.optimumBW('ospll',{}).
+# sigma_total^2(fBW) = A/fBW + (B/G_os)*fBW   -&gt;   F = sqrt2*(A*B/G_os)^(1/4)
+f0, fref, fBW0 = 14.4e9, 3.6e9, 2e6
+sig_c2c, sig_in, G_os = 30e-15, 60e-15, 12.0
+A = f0 * sig_c2c**2 / (16*np.pi)               # 2.578e-19 s^2 Hz
+B = sig_in**2 / fBW0                           # 1.800e-33 s^2/Hz
+# fine sweep up to the lifted cap f_ref/8 = 450 MHz
+fbw = np.logspace(np.log10(fref/2000), np.log10(fref/8), 6001)
+tot = np.sqrt(A/fbw + (B/G_os)*fbw)
+i = tot.argmin()
+print(f"sweep  : f_BW,opt = {fbw[i]/1e6:6.2f} MHz   sigma_min = {tot[i]*1e15:6.1f} fs")
+print(f"closed : f_BW,opt = {np.sqrt(G_os*A/B)/1e6:6.2f} MHz"
+      f"   sigma_min = {np.sqrt(2)*(A*B/G_os)**0.25*1e15:6.1f} fs")
+print(f"BW cap f_ref/8 = {fref/8/1e6:.0f} MHz   (vs conventional f_ref/20 = {fref/20/1e6:.0f} MHz)")
+print(f"at optimum the two terms are equal: VCO {np.sqrt(A/fbw[i])*1e15:.1f} fs,"
+      f" input {np.sqrt(B/G_os*fbw[i])*1e15:.1f} fs")
+# prints:  sweep  : f_BW,opt =  41.47 MHz   sigma_min =  111.5 fs
+#          closed : f_BW,opt =  41.46 MHz   sigma_min =  111.5 fs
+#          BW cap f_ref/8 = 450 MHz   (vs conventional f_ref/20 = 180 MHz)
+#          at optimum the two terms are equal: VCO 78.9 fs, input 78.9 fs</code></pre>
+
+<p>平均因子本身有多重要?把 $G_{\mathrm{os}}$ 從 $4$ 掃到 $30$,展現了四次方根律的遞減報酬:
+每當 $G_{\mathrm{os}}$ 加倍只買到 $2^{-1/4}=0.84\times$ 的抖動,所以標準的 $G_{\mathrm{os}}=12$
+已經坐落在曲線平坦段相當深處。</p>
+
+<div id="osGain" class="chart"></div>
+<p class="figcap"><b>圖 11.3 — 最小總抖動相對於過取樣因子 $G_{\mathrm{os}}$。</b>
+$\sigma_{\mathrm{total,min}}$ 來自 <code>PLL.optimumBW('ospll',{osGain:g})</code>,$g=4$–$30$。曲線
+以 $G_{\mathrm{os}}^{-1/4}$ 下降(遞減報酬):標準的 $G_{\mathrm{os}}=12$
+(已標出)給出 $111.5$ fs,而即便 $G_{\mathrm{os}}=30$ 也只搆到 $\approx 89$ fs——仍在
+第 8 節表中直接作用於 VCO 的架構之上。在 $G_{\mathrm{os}}=4$ 時,過取樣迴路僅僅追平
+AFPLL 的 $146.8$ fs。四次方根律正是為何再多的輸入清理也無法讓一個輸入端架構追上振盪器端的那些。</p>
+
+<h2>6. 低 reference spur——一項貨真價實的強項</h2>
+
+<p>過取樣迴路並非每一項優勢都藏在最佳-BW 的但書背後。它的
+<strong>reference spur</strong> 是一項真實的、頭條級的強項。reference spur 是位於 $f_{\mathrm{ref}}$
+偏移處的確定性音調,當週期性的取樣事件調變控制線時產生。因為過取樣 PD 採用一個電荷域
+(charge-sharing)前端,把取樣電荷平滑地分散到每週期許多樣本上,而非在每個參考邊緣傾倒一個大封包,
+所以控制電壓上的週期性擾動小得多——Seol &amp; Jang 量得
+<strong>−78 dBc</strong>(而 VLSI 2019 前身為 −80 dBc)。</p>
+
+<div class="note">
+  <span class="callout-t">數值演練——為何 −78 dBc 是了不起的同儕之列</span>
+  <p style="margin:.2em 0 0">把它擺在其他架構於標準點的 reference／injection spur 旁邊。
+  <a href="08-injection-locked.zh.html">注入鎖定 PLL</a> 每個參考週期傾倒一個完整的注入脈衝,付出
+  <strong>−46 dBc</strong>(引擎 <code>refSpur_dBc</code>);MDLL 的邊緣替換 spur 位在 −50 dBc 附近;
+  FIR 與 DTC fractional-N 迴路位在 −60 與 −62 dBc 左右。過取樣迴路的 −78 dBc 比注入鎖定設計乾淨
+  $78-46=32$ dB,並比 fractional-N 那一對乾淨 $\approx16$–$18$ dB。對於受 spur 限制的規格——其中
+  約束是單一音調而非積分抖動——即使積分抖動的最佳值(第 5 節)把過取樣迴路排在直接作用於 VCO 的
+  架構之後,那道差距也可能是決定性的。</p>
+</div>
+
+<p>該 spur 在圖 11.1 中標於 $f_{\mathrm{ref}}=3.6$ GHz 偏移處。注意它相對於 $\approx42$-MHz 的最佳
+迴路遠在頻帶外,所以在這裡對<em>積分</em>抖動的貢獻可以忽略——但它正是 wireline 與 RF spur mask
+所在意的那種音調,而過取樣架構在抑制它上異常地拿手。</p>
+
+<h2>7. 它不是注入鎖定迴路:它量測,表親拉動</h2>
+
+<p>因為過取樣 PD 在每個參考週期內多次碰觸輸出波形,它很容易和注入家族混淆——而它自己的
+charge-sharing 表親(Hu &amp; Staszewski 2022)正坐在邊界上。這個區別與分開
+<a href="04-sspll.zh.html">SSPLL</a> 和 <a href="08-injection-locked.zh.html">注入鎖定
+PLL</a> 的那個相同,而它決定了該架構活在主公式的哪一條軸上。</p>
+
+<p>參考過取樣 PD <em>量測</em>輸出相位:每個樣本都是一次被動的觀察,只有透過電荷泵與迴路濾波器才
+轉化成校正,因此校正之間的 VCO 軌跡不受干擾,VCO 高通轉角停留在 $f_{\mathrm{BW}}$——
+輸入端,$K=11.97$。charge-sharing locking 技術採用類似的電荷域前端,但讓共享的電荷
+<em>拉動</em>振盪器,作為一個轉角 $f_L\gg f_{\mathrm{BW}}$ 的回復力直接抑制 VCO 雜訊——振盪器端,
+落在注入家族中($K_{\mathrm{inj}}=0.141\sqrt{f_0/f_L}$)。它們共享一項前端技術與一條論文血脈,卻
+活在預算的相反分支上。</p>
+
+<div class="tablewrap">
+<table>
+<thead><tr><th>項目</th><th><span class="chip c-ospll"></span>參考過取樣 PLL</th><th><span class="chip c-injpll"></span>Charge-sharing／注入鎖定</th></tr></thead>
+<tbody>
+<tr><td>取樣對 VCO 做了什麼</td><td><b>量測</b>其相位(被動,每週期多個樣本)</td><td><b>拉動</b>其相位(主動電荷注入)</td></tr>
+<tr><td>固定 BW 下對 VCO 雜訊的效果</td><td>無——轉角停在 $f_{\mathrm{BW}}$,$K=11.97$</td><td>直接抑制,直到 $f_L\gg f_{\mathrm{BW}}$</td></tr>
+<tr><td>哪一條預算分支勝出</td><td>輸入端($B\to B/G_{\mathrm{os}}$)＋ 被抬升的 ceiling</td><td>VCO 端(轉角 $\to f_L$)</td></tr>
+<tr><td>好處在何處顯現</td><td>僅在最佳 BW(第 5 節)</td><td>在固定 BW 下就已顯現</td></tr>
+<tr><td>它新增的失效模式</td><td>取樣／charge-sharing 複雜度、aliasing</td><td>lock range、pseudo-locking、PVT 敏感性</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>8. 在十三種架構中的位置</h2>
+
+<p>在標準的<em>固定</em>比較下,主公式僅以 $f_{c,\mathrm{arch}}$ 排名,而過取樣迴路在 $K$ 階梯的
+頂端追平輸入端家族:$K=11.97$,與 conv、sspll 及兩條數位輸入端迴路 adpll 與 bbpll 同樣的
+$f_{\mathrm{BW}}$ 轉角。這個輸入端家族如今<b>五員齊備</b>——conv、sspll、ospll、
+<a href="12-adpll.zh.html">adpll</a> 與 <a href="13-bbpll.zh.html">bbpll</a> 在固定頻寬下都追平於
+$K=11.97$,因為它們沒有一個觸碰 VCO 高通轉角。完整的排序
+(SPEC §9):
+<b>FIR-FracN ≈ DTC-FracN &lt; Cascaded &lt; MDLL &lt; ILCM &lt; InjPLL ≪ FPEC ≲ AFPLL ≪ SSPLL ≈ OSPLL ≈ ADPLL ≈
+BangBang ≈ 傳統。</b></p>
+
+<div id="osK" class="chart"></div>
+<p class="figcap"><b>圖 11.4 — 固定頻寬下的 VCO 抖動比 $K$,十三種架構全覽。</b>
+來自 <code>PLL.jitterRatioTable</code> 在標準點。參考過取樣 PLL(teal)、
+SSPLL、傳統與兩條數位輸入端迴路(ADPLL、bang-bang)一起坐落在 $11.97$:在固定頻寬下它們共用傳統的
+VCO 轉移函數。fractional-N 那一對(FIR、DTC)以 $0.564$ 並列最低,而直接作用於 VCO 的架構
+(cascaded、MDLL、ILCM、注入鎖定)位於兩者之間。輸入端家族
+的勝出只在最佳頻寬下出現(<a href="17-optimum-bandwidth.zh.html">第 17 頁</a>)。</p>
+<div class="readout" id="osKreadout">computing engine values…</div>
+
+<p>誠實的比較是在<em>最佳</em>頻寬下,其中每種架構都被重新最佳化。在那裡過取樣迴路仍是(如今
+五員齊備的)輸入端家族中最強者——$111.5$ fs,而數位的 <a href="12-adpll.zh.html">ADPLL</a> 是它
+最近的輸入端表親,緊隨於 $123.4$ fs($G_{\mathrm{ADPLL}}=8$ vs $G_{\mathrm{os}}=12$),接著是
+sspll 的 $132.6$ 與 bbpll 的 $158.2$。但整個輸入端家族仍被每一種直接作用於 VCO 的架構擊敗,因為
+$G_{\mathrm{os}}^{-1/4}$ 平均無法與把 VCO 轉角本身往外推到重置速率、lock range、cascade 的中間
+頻率或 $f_{\mathrm{REF}}/4$ 相抗衡。</p>
+
+<div class="tablewrap">
+<table>
+<thead><tr><th>架構(重新最佳化 BW)</th><th>$f_{\mathrm{BW,opt}}$(引擎)</th><th>$\sigma_{\mathrm{total,min}}$</th><th>最佳 BW 下的判決</th></tr></thead>
+<tbody>
+<tr><td><span class="chip c-ilcm"></span>校正型 ILCM</td><td>$1.8$ MHz†</td><td><b>$45.9$ fs</b></td><td><span class="tag good">最佳</span></td></tr>
+<tr><td><span class="chip c-injpll"></span>注入鎖定 PLL</td><td>$1.8$ MHz†</td><td><b>$59.4$ fs</b></td><td><span class="tag good">第 2</span></td></tr>
+<tr><td><span class="chip c-mdll"></span>MDLL</td><td>$1.8$ MHz†</td><td>$64.3$ fs</td><td><span class="tag good">第 3</span></td></tr>
+<tr><td><span class="chip c-firfn"></span>FIR Fractional-N PLL</td><td>$116$ MHz</td><td>$67.5$ fs</td><td><span class="tag good">第 4</span></td></tr>
+<tr><td><span class="chip c-dtcqnc"></span>DTC Fractional-N PLL</td><td>$116$ MHz</td><td>$67.7$ fs</td><td><span class="tag good">第 4(並列)</span></td></tr>
+<tr><td><span class="chip c-ospll"></span><b>參考過取樣 PLL</b></td><td>$41.8$ MHz</td><td><b>$111.5$ fs</b></td><td><span class="tag mid">輸入端最佳</span></td></tr>
+<tr><td><span class="chip c-adpll"></span>全數位 PLL</td><td>$33.2$ MHz</td><td>$123.4$ fs</td><td><span class="tag mid">輸入端(數位,第 2)</span></td></tr>
+<tr><td><span class="chip c-sspll"></span>SSPLL</td><td>$29.5$ MHz</td><td>$132.6$ fs</td><td><span class="tag mid">輸入端</span></td></tr>
+<tr><td><span class="chip c-fpec"></span>FPEC</td><td>$5.5$ MHz</td><td>$138.8$ fs</td><td><span class="tag mid">部分</span></td></tr>
+<tr><td><span class="chip c-afpll"></span>AFPLL</td><td>$6.1$ MHz</td><td>$146.8$ fs</td><td><span class="tag mid">部分</span></td></tr>
+<tr><td><span class="chip c-bbpll"></span>Bang-Bang PLL</td><td>$20.8$ MHz</td><td>$158.2$ fs</td><td><span class="tag mid">輸入端(非線性)</span></td></tr>
+<tr><td><span class="chip c-casc"></span>Cascaded PLL</td><td>$16.5$ MHz</td><td>$179.1$ fs</td><td><span class="tag mid">N=4 時溫和</span></td></tr>
+<tr><td><span class="chip c-conv"></span>傳統</td><td>$11.6$ MHz</td><td>$207.6$ fs</td><td><span class="tag bad">基準</span></td></tr>
+</tbody>
+</table>
+</div>
+<p style="font-size:13px;color:var(--ink-dim);margin-top:-.6em">† MDLL 的重置與注入鎖定 PLL 的拉動
+獨立於迴路頻寬地抑制 VCO 雜訊,所以它們的掃描沒有內部最小值——引擎停在網格的低邊。</p>
+
+<div class="note">
+  <span class="callout-t">解讀這張表——以及 FoM 悖論的化解</span>
+  <p style="margin:.2em 0 0">參考過取樣 PLL 在如今五員齊備的輸入端家族中領先
+  ($111.5 &lt; 123.4_{\text{adpll}} &lt; 132.6 &lt; 158.2_{\text{bbpll}} &lt; 207.6$ fs),因為
+  $G_{\mathrm{os}}=12$ 是本網站最大的輸入雜訊除數,而 $G_{\mathrm{os}}^{-1/4}=0.537$ 是最深的四次方根
+  削減——以數位的 <a href="12-adpll.zh.html">ADPLL</a>($G_{\mathrm{ADPLL}}=8$)為最近的追趕者。但它
+  落在直接作用於 VCO 的群組之後,而這化解
+  了那個看似矛盾的創紀錄 −256-dB 矽晶 FoM。在本網站的<em>正規化</em>框架裡,每種架構都被餵入
+  <em>相同</em>的 $\sigma_{\mathrm{VCO,c2c}}=30$ fs,所以一個輸入端迴路永遠只能做輸入端的事——它的
+  最佳值受限於不變的 VCO 高通。真實的過取樣晶片之所以能拿到創紀錄 FoM,是因為它<em>還</em>把寬頻寬
+  與一個極乾淨的 LC VCO(一個被正規化比較固定住的小 $\sigma_{\mathrm{VCO,c2c}}$)配在一起。矽晶 FoM
+  量的是這個<em>組合</em>;本網站的 VCO 抑制軸隔離出<em>架構</em>所貢獻的部分,而在那裡過取樣迴路
+  正好坐在主公式所安放之處:輸入端最佳,落在振盪器端架構之後。這與
+  <a href="09-fir-fractional-n.zh.html">FIR</a> 頁針對其 $f_{\mathrm{REF}}$-相依轉角所提出的誠實
+  論點是同一個——一個量測到的頭條與一個正規化的位置是兩個不同的陳述。</p>
+</div>
+
+<h2>9. 它的代價,以及它在何處是正確的選擇</h2>
+
+<ul>
+  <li><b>取樣／charge-sharing 複雜度。</b>過取樣前端是一個由輸出端驅動的開關電容電荷域網路——比
+  單一每參考取樣一次的檢測器需要更多元件、更多時脈相位,以及更講究的電荷預算設計。</li>
+  <li><b>Aliasing。</b>以 $f_0$ 的次倍數對輸出取樣會折疊頻譜內容;charge-sharing 方案必須設計成讓
+  折疊產物不會抬高它剛剛努力降下的頻帶內基底。</li>
+  <li><b>好處是有條件的。</b>如同 SSPLL,過取樣的勝出只在最佳頻寬下實現——在一個被迫使用窄頻寬的
+  VCO-limited 設計中,更乾淨的輸入毫無作用,因為 VCO 肩部把基底掩埋了(圖 11.1)。</li>
+</ul>
+
+<div class="key">
+  <span class="callout-t">參考過取樣 PLL 最終結論卡(SPEC §11)</span>
+  <ul style="margin:.3em 0 0">
+  <li><b>固定 BW 下的 $K$:</b>$0.141\sqrt{f_0/f_{\mathrm{BW}}}\approx\mathbf{11.97}$——追平 conv 與
+  sspll(標準點上 $\sigma=359$ fs);過取樣<em>並非</em>直接的 VCO 雜訊抑制器。</li>
+  <li><b>最佳 BW 下的 $F$:</b>$\sqrt2(AB/G_{\mathrm{os}})^{1/4}\approx\mathbf{111.5}$ fs 於
+  $f_{\mathrm{BW,opt}}\approx41.8$ MHz——輸入係數被 $G_{\mathrm{os}}=12$ 削減,是
+  <b>如今五員齊備的 conv/sspll/ospll/adpll/bbpll 輸入端家族中最強者</b>(數位的
+  <a href="12-adpll.zh.html">adpll</a> 最近,緊隨於 $123.4$ fs),但仍被直接作用於 VCO 的架構擊敗
+  (mdll $64.3$、injpll $59.4$、firfn/dtcqnc $67.5$/$67.7$ fs)。</li>
+  <li><b>機制:</b><span class="tag mid">僅在輸入端降低</span>——從輸出端對 PD 過取樣,把輸入雜訊
+  以 $G_{\mathrm{os}}$ 平均,並把 BW ceiling 從 $\approx f_{\mathrm{ref}}/20$ 抬向
+  $f_{\mathrm{ref}}/8$。</li>
+  <li><b>超越預算的強項:</b>極低的 <b>−78-dBc reference spur</b>(Seol &amp; Jang
+  2021)——比注入鎖定 PLL 乾淨 $32$ dB。</li>
+  <li><b>主要懲罰:</b>取樣／charge-sharing 複雜度、aliasing;好處只在最佳 BW 下顯現。</li>
+  <li><b>最佳情境:</b><b>輸入雜訊主導、想要最寬穩定頻寬</b>且需要乾淨 spur mask 的設計,並搭配一個
+  乾淨的 LC VCO(Seol &amp; Jang 2021:創紀錄 −256-dB FoM、67-fs 抖動、−78-dBc ref spur)。</li>
+  </ul>
+</div>
+
+<p style="margin-top:1.6em">所以參考過取樣 PLL 就是把輸入端推到極限的那種架構:它在固定頻寬下不會
+彎曲 VCO 高通——在標準點 $K_{\mathrm{ospll}}=K_{\mathrm{conv}}=K_{\mathrm{sspll}}=11.97$——但藉由
+從輸出端對檢測器取樣,它把輸入雜訊以 $G_{\mathrm{os}}=12$ 平均並抬升 bandwidth ceiling,把最佳值
+重新定位到 $41.8$ MHz／$111.5$ fs,是輸入端家族中最佳。看它在
+<a href="16-fixed-bandwidth.zh.html">固定頻寬</a>下被排名(在那裡它追平 conv/sspll)以及在
+<a href="17-optimum-bandwidth.zh.html">最佳頻寬</a>下被排名(在那裡它領先五員齊備的輸入端家族),在
+<a href="19-simulator.zh.html">互動式模擬器</a>中掃描它的過取樣因子與 spur,並在
+<a href="20-appendix.zh.html">附錄</a>中找到每一條方程式。把它與它的輸入端手足
+<a href="04-sspll.zh.html">次取樣 PLL</a> 以及緊隨其後的數位
+<a href="12-adpll.zh.html">全數位 PLL</a> 直接對照。接下來,
+<a href="18-modern-digital-landscape.zh.html">現代數位 PLL 全景</a>把
+校準後 ILCM 的脈絡對映到這十三種架構上。</p>
+
+<!-- ===== shared script stack (identical on every page) ===== -->
+<script src="vendor/plotly/plotly.min.js" charset="utf-8"></script>
+<script defer src="vendor/katex/katex.min.js"></script>
+<script defer src="vendor/katex/contrib/auto-render.min.js"></script>
+<script src="js/pll-core.js"></script>
+<script src="js/charts.js"></script>
+<script src="js/nav.js"></script>
+<script defer src="js/katex-setup.js"></script>
+<!-- PAGE SCRIPT -->
+<script>
+/* page-specific chart drawing. Runs after nav.js has restructured the body.
+   Chart divs keep their ids. Use PLL.* (engine) + PLLCharts.* (theme).
+   All numeric labels are COMPUTED from the engine so they can never drift. */
+(function () {
+  var C = PLL.COLORS, P = PLL.defaults, LBL = PLL.LABELS;
+  var GOS = P.osGain;                      // input-noise reduction, mirrors pll-core (12)
+  function lg(v) { return Math.log10(v); }
+  var fs = function (arr) { return arr.map(function (v) { return v * 1e15; }); }; // s -> fs
+
+  // ---------- Fig. 11.1 : output phase noise, ospll vs conventional ----------
+  (function () {
+    var pnC = PLL.phaseNoise('conv', {});
+    var pnO = PLL.phaseNoise('ospll', {});
+
+    // Isolated PD/CP input-floor component, built from the SAME engine primitives
+    // (loop low-pass on the PD/CP white floor, ×N^2, reduced by G for ospll).
+    function pdcpFloor(G) {
+      var fcI = P.fBW, f = pnC.f, L = new Array(f.length);
+      var pdcp = Math.pow(10, (-145) / 10) * P.N * P.N / G;   // mirrors pll-core phaseNoise()
+      for (var i = 0; i < f.length; i++) {
+        var Hi2 = (fcI * fcI) / (f[i] * f[i] + fcI * fcI);
+        L[i] = 10 * Math.log10(Math.max(Hi2 * pdcp, 1e-30) / 2);
+      }
+      return L;
+    }
+    var floorC = pdcpFloor(1.0);
+    var floorO = pdcpFloor(GOS);
+    var gapdB = (10 * Math.log10(GOS)).toFixed(1);           // 10.8 dB
+
+    var traces = [
+      { x: pnC.f, y: pnC.free, mode: 'lines', name: 'free-running VCO',
+        line: { color: PLLCharts.DIM, width: 1.4, dash: 'dot' } },
+      { x: pnC.f, y: pnC.L, mode: 'lines', name: 'Conventional — output L(f)',
+        line: { color: C.conv, width: 2.4 } },
+      { x: pnO.f, y: pnO.L, mode: 'lines', name: 'Oversampling — output L(f)',
+        line: { color: C.ospll, width: 2.4, dash: 'dash' } },
+      { x: pnC.f, y: floorC, mode: 'lines', name: 'Conv PD/CP input floor',
+        line: { color: C.conv, width: 1.3 }, opacity: 0.55 },
+      { x: pnO.f, y: floorO, mode: 'lines', name: 'Oversampling PD/CP floor (−' + gapdB + ' dB)',
+        line: { color: C.ospll, width: 1.3, dash: 'dot' }, opacity: 0.85 }
+    ];
+    if (pnO.spurs && pnO.spurs.length) {
+      traces.push({
+        x: pnO.spurs.map(function (s) { return s.f; }),
+        y: pnO.spurs.map(function (s) { return s.dBc; }),
+        mode: 'markers+text', name: 'reference spur',
+        marker: { color: C.ospll, size: 10, symbol: 'diamond' },
+        text: pnO.spurs.map(function (s) { return s.dBc.toFixed(0) + ' dBc '; }),
+        textposition: 'middle left', textfont: { color: C.ospll, size: 11 }
+      });
+    }
+
+    var opts = {
+      x: { type: 'log', title: 'offset frequency  f  [Hz]' },
+      y: { title: 'L(f)  [dBc/Hz]' },
+      shapes: [PLLCharts.vline(lg(P.fBW), '#5c6b7a')],
+      annotations: [PLLCharts.ann(lg(P.fBW), 0.06,
+                    ' f_BW = ' + (P.fBW / 1e6) + ' MHz', PLLCharts.DIM)],
+      legendH: false
+    };
+    PLLCharts.plot('osPN', traces, opts);
+  })();
+
+  // ---------- Fig. 11.2 : total jitter vs loop bandwidth (U-curve) ----------
+  (function () {
+    var cc = PLL.totalJitterCurve('conv', {});
+    var cs = PLL.totalJitterCurve('sspll', {});
+    var co = PLL.totalJitterCurve('ospll', {});
+    var oc = PLL.optimumBW('conv', {});
+    var os = PLL.optimumBW('sspll', {});
+    var oo = PLL.optimumBW('ospll', {});
+    var capHz = P.osBWfrac * P.fref;        // lifted ceiling f_ref/8 = 450 MHz
+
+    var traces = [
+      // faint shared VCO law + input terms
+      { x: cc.fBW, y: fs(cc.vco), mode: 'lines', name: 'VCO term (∝ f_BW^-1/2)',
+        line: { color: PLLCharts.DIM, width: 1.1, dash: 'dot' }, opacity: 0.6 },
+      { x: cc.fBW, y: fs(cc.inp), mode: 'lines', name: 'input term, conv (∝ √f_BW)',
+        line: { color: C.conv, width: 1.1, dash: 'dot' }, opacity: 0.5 },
+      { x: co.fBW, y: fs(co.inp), mode: 'lines', name: 'input term, ospll (B/' + GOS.toFixed(0) + ')',
+        line: { color: C.ospll, width: 1.1, dash: 'dot' }, opacity: 0.5 },
+      // totals
+      { x: cc.fBW, y: fs(cc.total), mode: 'lines', name: 'Conventional — total',
+        line: { color: C.conv, width: 2.4 } },
+      { x: cs.fBW, y: fs(cs.total), mode: 'lines', name: 'SSPLL — total',
+        line: { color: C.sspll, width: 2.4, dash: 'dash' } },
+      { x: co.fBW, y: fs(co.total), mode: 'lines', name: 'Oversampling — total',
+        line: { color: C.ospll, width: 2.8 } },
+      // optimum markers (labels computed from the engine)
+      { x: [oc.fBWopt], y: [oc.sigmaTotalMin * 1e15], mode: 'markers',
+        name: 'conv optimum ≈ ' + (oc.sigmaTotalMin * 1e15).toFixed(0) + ' fs',
+        marker: { color: C.conv, size: 9, symbol: 'circle', line: { color: '#0b0f14', width: 1 } } },
+      { x: [os.fBWopt], y: [os.sigmaTotalMin * 1e15], mode: 'markers',
+        name: 'SSPLL optimum ≈ ' + (os.sigmaTotalMin * 1e15).toFixed(0) + ' fs',
+        marker: { color: C.sspll, size: 9, symbol: 'square', line: { color: '#0b0f14', width: 1 } } },
+      { x: [oo.fBWopt], y: [oo.sigmaTotalMin * 1e15], mode: 'markers',
+        name: 'Oversampling optimum ≈ ' + (oo.sigmaTotalMin * 1e15).toFixed(0) + ' fs',
+        marker: { color: C.ospll, size: 11, symbol: 'diamond', line: { color: '#0b0f14', width: 1 } } }
+    ];
+
+    var opts = {
+      x: { type: 'log', title: 'loop bandwidth  f_BW  [Hz]' },
+      y: { title: 'RMS jitter  [fs]', range: [0, 600] },
+      shapes: [PLLCharts.vline(lg(oc.fBWopt), C.conv, 'dot'),
+               PLLCharts.vline(lg(os.fBWopt), C.sspll, 'dot'),
+               PLLCharts.vline(lg(oo.fBWopt), C.ospll, 'dot'),
+               PLLCharts.vline(lg(capHz), '#5c6b7a', 'dashdot')],
+      annotations: [
+        PLLCharts.ann(lg(oo.fBWopt), 0.9,
+          ' f_BW,opt(ospll) ≈ ' + (oo.fBWopt / 1e6).toFixed(1) + ' MHz', C.ospll),
+        PLLCharts.ann(lg(capHz), 0.16,
+          ' f_ref/8 ceiling = ' + (capHz / 1e6).toFixed(0) + ' MHz', PLLCharts.DIM)
+      ],
+      legendH: false
+    };
+    PLLCharts.plot('osU', traces, opts);
+  })();
+
+  // ---------- Fig. 11.3 : sigma_total,min vs oversampling factor G_os ----------
+  (function () {
+    var g = [], sg = [];
+    for (var gg = 4; gg <= 30; gg += 1) {
+      g.push(gg);
+      sg.push(PLL.optimumBW('ospll', { osGain: gg }).sigmaTotalMin * 1e15);
+    }
+    var s12 = PLL.optimumBW('ospll', {}).sigmaTotalMin * 1e15;   // canonical G_os = 12
+    // reference lines: best direct-VCO (injpll) and the input-side sibling (sspll)
+    var inj = PLL.optimumBW('injpll', {}).sigmaTotalMin * 1e15;
+    var ss = PLL.optimumBW('sspll', {}).sigmaTotalMin * 1e15;
+
+    PLLCharts.plot('osGain', [
+      { x: g, y: sg, mode: 'lines', name: 'σ_total,min  (∝ G_os^-1/4)',
+        line: { color: C.ospll, width: 2.8 } },
+      { x: [GOS], y: [s12], mode: 'markers+text', name: 'canonical G_os = ' + GOS,
+        marker: { color: C.ospll, size: 10, symbol: 'circle-open', line: { width: 2 } },
+        text: ['  G_os = ' + GOS + ' → ' + s12.toFixed(1) + ' fs'],
+        textposition: 'top right', textfont: { color: C.ospll, size: 11 } }
+    ], {
+      x: { title: 'oversampling factor  G_os' },
+      y: { title: 'σ_total,min  [fs]', range: [0, 200] },
+      legendH: true,
+      shapes: [PLLCharts.vline(GOS, C.ospll),
+               { type: 'line', xref: 'paper', x0: 0, x1: 1, y0: ss, y1: ss,
+                 line: { color: C.sspll, width: 1.2, dash: 'dash' } },
+               { type: 'line', xref: 'paper', x0: 0, x1: 1, y0: inj, y1: inj,
+                 line: { color: C.injpll, width: 1.2, dash: 'dash' } }],
+      annotations: [
+        { x: 26, y: ss + 6, xref: 'x', yref: 'y', showarrow: false,
+          text: 'SSPLL optimum ' + ss.toFixed(0) + ' fs (G=6)', font: { color: C.sspll, size: 11 } },
+        { x: 26, y: inj + 6, xref: 'x', yref: 'y', showarrow: false,
+          text: 'injection-locked floor ' + inj.toFixed(0) + ' fs', font: { color: C.injpll, size: 11 } }
+      ]
+    });
+  })();
+
+  // ---------- Fig. 11.4 : fixed-BW K bar chart, all thirteen, plus engine readouts ----------
+  (function () {
+    var rows = PLL.jitterRatioTable({});
+    PLLCharts.plot('osK', [{
+      type: 'bar', orientation: 'h',
+      x: rows.map(function (r) { return r.K; }).reverse(),
+      y: rows.map(function (r) { return LBL[r.arch]; }).reverse(),
+      marker: { color: rows.map(function (r) { return C[r.arch]; }).reverse() },
+      text: rows.map(function (r) { return r.K.toFixed(r.K < 1 ? 3 : 2); }).reverse(),
+      textposition: 'outside', cliponaxis: false
+    }], {
+      x: { title: 'K = σ_PLL,VCO / σ_VCO,c2c   (fixed f_BW = 2 MHz)' }, y: {},
+      showlegend: false, margin: { l: 170, r: 46, t: 12, b: 46 }
+    });
+    var ro = document.getElementById('osKreadout');
+    if (ro) {
+      var k = PLL.kArch('ospll', {}), kc = PLL.kArch('conv', {}), ks = PLL.kArch('sspll', {});
+      var opt = PLL.optimumBW('ospll', {});
+      ro.innerHTML =
+        "<div class='r'><b>" + k.toFixed(2) + "</b><span>K_ospll (PLL.kArch), corner f_c = f_BW = " + (PLL.fcArch('ospll', {}) / 1e6).toFixed(0) + " MHz</span></div>" +
+        "<div class='r'><b>" + (PLL.sigmaVco('ospll', {}) * 1e15).toFixed(1) + " fs</b><span>σ_PLL,VCO,ospll = K·σ_c2c at σ_c2c = 30 fs — equals conv/sspll</span></div>" +
+        "<div class='r'><b>" + (k / kc).toFixed(2) + "×</b><span>vs conventional (K_conv = " + kc.toFixed(2) + ", K_sspll = " + ks.toFixed(2) + ") — an exact tie at fixed BW</span></div>" +
+        "<div class='r'><b>" + (opt.fBWopt / 1e6).toFixed(1) + " MHz / " + (opt.sigmaTotalMin * 1e15).toFixed(1) + " fs</b><span>optimum-BW point, PLL.optimumBW('ospll') — best input-side (§8)</span></div>";
+    }
+  })();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,658 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="快速相位誤差校正／可切換迴路濾波器 PLL：偵測到誤差後，暫態性地把迴路拓寬到 (1+β)f_BW = 10 MHz 以快速歸零，再回到安靜的窄頻濾波器 — 在 f0 = 14.4 GHz、f_ref = 3.6 GHz、N = 4 下完整推導 K_fpec ≈ 5.35。">
+<link rel="icon" href="favicon.svg">
+<title>快速相位誤差校正／可切換迴路濾波器 PLL | 十三種 PLL 架構</title>
+<link rel="stylesheet" href="vendor/katex/katex.min.css">
+<link rel="stylesheet" href="css/site.css">
+</head>
+<body data-page="06" data-lang="zh">
+
+<div class="crumb">第 6 頁 · 十三種架構之第 4 種 · <span class="chip c-fpec"></span>迴路驅動式快速校正</div>
+<h1>快速相位誤差校正 PLL<br>可切換迴路濾波器動態</h1>
+<p class="subtitle">偵測到大的相位誤差時，瞬間<strong>拓寬</strong>迴路將其歸零，
+接著再收回成窄頻、低雜訊的濾波器以維持穩態。其訣竅在於把校正的<em>速度</em>與鎖定迴路的
+<em>雜訊頻寬</em>解耦 — 在不永久引入輸入雜訊的前提下，換得一部分的直接 VCO 抑制增益。</p>
+
+<div class="key">
+  <span class="callout-t">本頁的關鍵數字</span>
+  <p style="margin:.2em 0 0">校正期間，有效的 VCO 抑制轉角頻率為
+  $(1+\beta_{\mathrm{fpec}})\,f_{\mathrm{BW}}$。採用本站預設值 $\beta_{\mathrm{fpec}}=4$ 與
+  標準工作點 $f_0=14.4\ \mathrm{GHz}$、$f_{\mathrm{ref}}=3.6\ \mathrm{GHz}$、$N=4$、
+  $f_{\mathrm{BW}}=2\ \mathrm{MHz}$、$\sigma_{\mathrm{VCO,c2c}}=30\ \mathrm{fs}$：</p>
+  $$ K_{\mathrm{fpec}} = \frac{1}{\sqrt{16\pi}}\sqrt{\frac{f_0}{(1+\beta_{\mathrm{fpec}})\,f_{\mathrm{BW}}}}
+     = 0.141\sqrt{\frac{14.4\ \mathrm{GHz}}{5\cdot 2\ \mathrm{MHz}}} \approx 5.35, $$
+  <p style="margin:.4em 0 0">即傳統值 $K_{\mathrm{conv}}\approx 11.97$ 的 $0.447\times$ — 遵循同一條
+  $\sqrt{f_0/f_c}$ 定律，但轉角頻率從 $2\ \mathrm{MHz}$ 推升到 $10\ \mathrm{MHz}$。換算成 jitter：
+  $\sigma_{\mathrm{PLL,VCO,fpec}} = 5.35\times 30\ \mathrm{fs} \approx 160.6\ \mathrm{fs}$，對比
+  同一固定頻寬下傳統迴路的 $359.0\ \mathrm{fs}$。</p>
+</div>
+
+<h2>機制：兩個濾波器，一個迴路</h2>
+<p>傳統迴路只有單一固定的迴路濾波器 $R$／$C$，設定出單一頻寬 $f_{\mathrm{BW}}$。
+這個單一選擇是一種折衷：要夠寬才能快速抑制 VCO 相位雜訊，又要夠窄才不會
+讓過多的 PFD/CP／參考雜訊通過，並且要低於 $f_{\mathrm{BW}}&lt;f_{\mathrm{ref}}/20$ 的穩定度
+上限 — 在我們的 $f_{\mathrm{ref}}=3.6\ \mathrm{GHz}$ 下這是寬裕的 $180\ \mathrm{MHz}$，所以這裡
+真正綁住設計的約束是輸入雜訊，而非穩定度。快速相位誤差校正（FPEC）／可切換迴路濾波器
+PLL 拒絕這個單一折衷。無論其實作形式是字面意義上的可切換迴路濾波器、在兩組濾波器設定之間的
+<strong>gear-shift</strong>，或是只在偵測到大誤差時才啟動的比例式<strong>快速路徑</strong>，
+迴路都運行於<em>兩種</em>有效模態：</p>
+<ul>
+  <li><strong>校正模態（暫態）。</strong>當相位誤差偵測器標記到大誤差時 —
+  在啟動、頻率跳變後，或在分數-$N$ 相位階躍時 — 迴路濾波器即被切換
+  （較小的 $R$、並聯的 $C$，或一條並聯的快速充電支路），使有效頻寬躍升至
+  $(1+\beta_{\mathrm{fpec}})\,f_{\mathrm{BW}}$。VCO 的相位軌跡被拉向零誤差的速度遠
+  快於窄頻迴路所能達成的程度。</li>
+  <li><strong>穩態模態（已鎖定）。</strong>一旦誤差落入某個窗口內，濾波器便
+  切回 $f_{\mathrm{BW}}$ 的窄頻、低雜訊組態，使長期的相位雜訊
+  底限由那個<em>安靜</em>的迴路所決定，而非那個寬頻迴路。</li>
+</ul>
+<p>一切都維持<strong>迴路驅動</strong>：誤差必須先在比較速率下被<em>偵測</em>到，
+才有任何東西可以被校正。在標準工作點上，PFD 每個參考週期看到一次相位誤差 —
+每 $1/f_{\mathrm{ref}} = 277.8\ \mathrm{ps}$ 一次，亦即每 $N=4$ 個
+$T_{\mathrm{vco}}=69.4\ \mathrm{ps}$ 的 VCO 週期一次。由於主公式完全由有效的
+高通轉角頻率 $f_{c,\mathrm{arch}}$ 所驅動，標題增益就是透過在校正窗口期間提高該
+轉角頻率而取得。SPEC §3.1 將此編碼為
+$f_{c,\mathrm{fpec}}=(1+\beta_{\mathrm{fpec}})\,f_{\mathrm{BW}}$，並使用與傳統、SSPLL 及 AFPLL 迴路
+相同的一階高通常數 $c=1/\sqrt{16\pi}\approx 0.141$。</p>
+
+<div class="note">
+  <span class="callout-t">同一定律，轉角頻率移位</span>
+  $$ \sigma_{\mathrm{PLL,VCO,fpec}} = K_{\mathrm{fpec}}\,\sigma_{\mathrm{VCO,c2c}},
+     \qquad K_{\mathrm{fpec}} = \frac{1}{\sqrt{16\pi}}\sqrt{\frac{f_0}{(1+\beta_{\mathrm{fpec}})\,f_{\mathrm{BW}}}}. $$
+  <p style="margin:.4em 0 0">FPEC 是一種<strong>部分直接 VCO 抑制</strong>機制：它拓寬
+  有效的抑制轉角頻率（如同 <a href="05-afpll.zh.html">AFPLL</a>），但並不降低輸入端參考的
+  PD/CP 雜訊（與 <a href="04-sspll.zh.html">SSPLL</a> 不同）。結構上的近親是 AFPLL —
+  在那裡乘數是 $1+A_{\mathrm{ff}}$，經由 feedforward 路徑；在這裡則是
+  $1+\beta_{\mathrm{fpec}}$，經由可切換的快速校正支路。在本站預設值下
+  $1+\beta_{\mathrm{fpec}}=5$ 對 $1+A_{\mathrm{ff}}=4$，所以 FPEC 以
+  $\sqrt{5/4}\approx 1.12$ 之差小勝 AFPLL：$K_{\mathrm{fpec}}\approx 5.35$ 對
+  $K_{\mathrm{afpll}}\approx 5.98$。</p>
+</div>
+
+<h2>從隨機漫步到 $K_{\mathrm{fpec}}$ — 逐步推導，一步不跳</h2>
+<p>主軸在每一個架構頁上都相同（建立於
+<a href="02-c2c-to-phase-noise.zh.html">第 2 頁</a>）。先把假設說清楚，因為每一條
+假設都在做實事：</p>
+<ul>
+  <li><strong>僅考慮 white FM 雜訊。</strong>每個 VCO 週期都拾取一個獨立的高斯時序誤差。
+  實際的 VCO 在 flicker 轉角以下還會多出一段 $1/f^3$ 相位雜訊區域，本模型對此低估 —
+  在這裡可以接受，因為十三種架構看到的是<em>同一顆</em> VCO，比較結果依然成立。</li>
+  <li><strong>一階高通迴路。</strong>鎖定後的迴路被建模為作用在 VCO 相位上的單極點高通，
+  轉角頻率等於<em>當前作用中</em>的迴路頻寬；轉角附近的 type-II peaking 予以忽略
+  （它對積分的擾動是一個所有迴路型架構共有的 $O(1)$ 因子）。</li>
+  <li><strong>寬轉角頻率才是有效的那一個。</strong>在校正事件期間與之後，作用中的
+  頻寬為 $(1+\beta_{\mathrm{fpec}})f_{\mathrm{BW}}$；SPEC §3.1 將其採納為本架構在
+  VCO 雜訊預算中的有效轉角頻率。</li>
+</ul>
+<p><strong>第 1 步 — 每週期 jitter。</strong>Cycle-to-cycle jitter 是兩個連續（彼此獨立）
+週期誤差之差，因此其變異數是每週期變異數的兩倍：</p>
+$$ \sigma_{T} = \frac{\sigma_{\mathrm{VCO,c2c}}}{\sqrt 2}. $$
+<p><strong>第 2 步 — 擴散速率。</strong>自由運行的 VCO 以隨機漫步累積時序誤差：
+每個週期加入變異數 $\sigma_T^2$，每秒 $f_0$ 個週期，因此</p>
+$$ D = \sigma_T^2\, f_0 = \tfrac12\,\sigma_{\mathrm{VCO,c2c}}^2\, f_0 . $$
+<p><strong>第 3 步 — 頻譜。</strong>積分後的白雜訊具有 $1/f^2$ 的 PSD（$-20$ dB/dec）；
+由時序換算為相位需乘上 $(2\pi f_0)^2$：</p>
+$$ S_{x,\mathrm{VCO}}(f) = \frac{D}{(2\pi f)^2},\qquad
+   S_{\phi,\mathrm{VCO}}(f) = (2\pi f_0)^2 S_{x,\mathrm{VCO}}(f) = \frac{(2\pi f_0)^2 D}{(2\pi f)^2}. $$
+<p><strong>第 4 步 — 迴路對它做了什麼。</strong>對 VCO 而言，迴路是作用在其相位上的
+一階高通，轉角頻率等於當前作用中的迴路頻寬。在校正窗口期間，那就是寬的那個值：</p>
+$$ H_{\mathrm{hp}}(f)=\frac{jf/f_c}{1+jf/f_c},\qquad
+   f_c = f_{c,\mathrm{fpec}} = (1+\beta_{\mathrm{fpec}})\,f_{\mathrm{BW}} = 5\cdot 2\ \mathrm{MHz} = 10\ \mathrm{MHz},
+   \qquad |H_{\mathrm{hp}}(f)|^2=\frac{f^2}{f^2+f_c^2}. $$
+<p><strong>第 5 步 — 積分，不跳步。</strong>輸出的 VCO jitter 變異數，是高通化後的
+時序 PSD 對所有偏移頻率的積分。高通的 $f^2$ 恰好抵消隨機漫步的
+$1/f^2$，留下一個 Lorentzian：</p>
+$$ \sigma_{\mathrm{PLL,VCO}}^2=\int_0^\infty |H_{\mathrm{hp}}(f)|^2\,S_{x,\mathrm{VCO}}(f)\,df
+   =\int_0^\infty \frac{f^2}{f^2+f_c^2}\cdot\frac{D}{4\pi^2 f^2}\,df
+   =\frac{D}{4\pi^2}\int_0^\infty \frac{df}{f^2+f_c^2}. $$
+<p>剩下的積分是初等的：
+$\displaystyle\int_0^\infty \frac{df}{f^2+f_c^2}=\frac{1}{f_c}\Big[\arctan\frac{f}{f_c}\Big]_0^\infty
+=\frac{\pi}{2f_c}$，因此</p>
+$$ \sigma_{\mathrm{PLL,VCO}}^2=\frac{D}{4\pi^2}\cdot\frac{\pi}{2f_c}
+   =\frac{D}{8\pi f_c}=\frac{\sigma_{\mathrm{VCO,c2c}}^2\, f_0}{16\pi f_c}. $$
+<p><strong>第 6 步 — 主形式。</strong>取平方根並代入 FPEC 的轉角頻率：</p>
+<div class="key">
+  <span class="callout-t">主結果 — FPEC／可切換迴路濾波器</span>
+  $$ \boxed{\;K_{\mathrm{fpec}} = \frac{1}{\sqrt{16\pi}}\sqrt{\frac{f_0}{(1+\beta_{\mathrm{fpec}})\,f_{\mathrm{BW}}}}
+     = 0.141\sqrt{\frac{14.4\ \mathrm{GHz}}{10\ \mathrm{MHz}}} \approx 5.35\;} $$
+  <p style="margin:.4em 0 0">FPEC 移動的是轉角頻率，不是定律本身：常數仍是
+  $c=1/\sqrt{16\pi}\approx 0.141$，因為快速校正的作用仍然是一階高通 —
+  改變的只有 $f_{c,\mathrm{arch}}$，從 $f_{\mathrm{BW}}$ 變為 $(1+\beta_{\mathrm{fpec}})f_{\mathrm{BW}}$。</p>
+</div>
+
+<div class="note">
+  <span class="callout-t">算例 — 標準工作點，從頭到尾</span>
+  <p style="margin:.2em 0 0">代入 $f_0=14.4\ \mathrm{GHz}$、$f_{\mathrm{BW}}=2\ \mathrm{MHz}$、
+  $\beta_{\mathrm{fpec}}=4$、$\sigma_{\mathrm{VCO,c2c}}=30\ \mathrm{fs}$，並把單位一路帶著走：</p>
+  <ol style="margin:.4em 0 0">
+    <li>$\sigma_T = 30\ \mathrm{fs}/\sqrt2 = 21.21\ \mathrm{fs}$。</li>
+    <li>$D=\sigma_T^2 f_0 = (21.21\times10^{-15}\,\mathrm{s})^2\times 14.4\times10^{9}\,\mathrm{Hz}
+        = 4.50\times10^{-28}\,\mathrm{s}^2\times 1.44\times10^{10}\,\mathrm{Hz}
+        = 6.48\times10^{-18}\,\mathrm{s}.$</li>
+    <li>$f_c=(1+4)\times 2\ \mathrm{MHz}=10\ \mathrm{MHz}$。</li>
+    <li>$\sigma^2 = D/(8\pi f_c)=6.48\times10^{-18}/(8\pi\times10^{7})
+        = 6.48\times10^{-18}/2.513\times10^{8}=2.578\times10^{-26}\,\mathrm{s}^2.$</li>
+    <li>$\sigma = 1.606\times10^{-13}\,\mathrm{s} = 160.6\ \mathrm{fs}
+        \;\Rightarrow\; K_{\mathrm{fpec}}=160.6/30=5.35.$</li>
+    <li>直接用主公式交叉驗證：
+        $K_{\mathrm{fpec}}=0.141\sqrt{14.4\times10^{9}/10^{7}}=0.141\sqrt{1440}=0.141\times37.95=5.35.$ ✓</li>
+    <li>同一工作點下的傳統基準：
+        $K_{\mathrm{conv}}=0.141\sqrt{14.4\times10^{9}/(2\times10^{6})}=0.141\sqrt{7200}
+        =0.141\times84.85=11.97 \Rightarrow \sigma=359.0\ \mathrm{fs}$。
+        比值 $5.35/11.97 = 0.447 = 1/\sqrt5$。✓</li>
+  </ol>
+</div>
+
+<p>不要把這個積分當成信仰 — 用數值檢驗它。下方程式片段在對數網格上對高通化後的
+隨機漫步 PSD 積分，並對兩個轉角頻率分別與閉式解 $D/(8\pi f_c)$ 比較。程式自成一體；
+可直接照原樣執行。</p>
+
+<pre><code>import numpy as np
+# FPEC master formula check: integrate the high-passed random-walk PSD
+f0, fBW, beta = 14.4e9, 2e6, 4
+sigma_c2c = 30e-15
+sigT = sigma_c2c / np.sqrt(2)              # 21.21 fs per-period jitter
+D = sigT**2 * f0                           # diffusion rate, 6.48e-18 s
+def sigma_hp(fc):                          # numeric integral of |H_hp|^2 S_x
+    f = np.logspace(0, 12, 200_001)        # 1 Hz .. 1 THz, log grid
+    integrand = D / (4*np.pi**2 * (f**2 + fc**2))
+    return np.sqrt(np.trapezoid(integrand, f))   # np.trapz on older NumPy
+for name, fc in [("conv", fBW), ("fpec", (1+beta)*fBW)]:
+    s_num = sigma_hp(fc)
+    s_cf  = np.sqrt(D / (8*np.pi*fc))      # closed form D/(8 pi fc)
+    print(f"{name}: numeric {s_num*1e15:6.1f} fs | closed form {s_cf*1e15:6.1f} fs"
+          f" | K = {s_cf/sigma_c2c:5.2f}")
+# prints: conv: numeric  359.0 fs | closed form  359.0 fs | K = 11.97
+#         fpec: numeric  160.6 fs | closed form  160.6 fs | K =  5.35</code></pre>
+
+<h2>對輸出相位雜訊的影響</h2>
+<p>下方圖表在標準工作點下，將 FPEC 輸出相位雜訊曲線疊加在傳統基準之上，兩者均
+直接取自引擎。自由運行的 $1/f^2$ 參考線在 $1\ \mathrm{MHz}$ 偏移處通過
+$-91.7\ \mathrm{dBc/Hz}$，在 $10\ \mathrm{MHz}$ 處為 $-111.7\ \mathrm{dBc/Hz}$
+（一個十倍頻程，$-20$ dB）。較寬的校正轉角頻率把高通化後的 VCO 尾巴重新浮現的
+交越點往外推 $(1+\beta_{\mathrm{fpec}})=5$ 倍，從 $2$ 推到 $10\ \mathrm{MHz}$，使積分後的
+VCO 雜訊貢獻降為傳統值的 $0.447\times$。一個實用的讀圖技巧：在 $f=f_c$ 處，鎖定曲線
+恰好位於自由運行線下方 $3\ \mathrm{dB}$（轉角處 $|H_{\mathrm{hp}}|^2=\tfrac12$）—
+找到 $-3$ dB 的重合點，你就量到了該架構的有效轉角頻率。帶內方面，$100\ \mathrm{kHz}$
+附近的底限在本模型中約為 $-104\ \mathrm{dBc/Hz}$：參考路徑雜訊抵達時被抬升
+$20\log_{10}N = 12.0\ \mathrm{dB}$（在 $N=4$ 下抬升不大）。</p>
+
+<div id="fpecPN" class="chart"></div>
+<p class="figcap"><b>圖 6.1 — </b>於 $f_0=14.4\ \mathrm{GHz}$、$N=4$、$f_{\mathrm{BW}}=2\ \mathrm{MHz}$ 下，輸出相位雜訊
+<code>PLL.phaseNoise('fpec',{})</code> 對比 <code>PLL.phaseNoise('conv',{})</code>。
+虛線標示傳統轉角頻率 $f_{\mathrm{BW}}=2\ \mathrm{MHz}$；點線標示
+拓寬後的校正轉角頻率 $(1+\beta_{\mathrm{fpec}})f_{\mathrm{BW}}=10\ \mathrm{MHz}$。灰色曲線為
+自由運行 VCO 的 $1/f^2$ 參考。</p>
+
+<h2>為何安定更快：校正暫態</h2>
+<p>降低雜訊的那個轉角頻率，同樣也設定了誤差歸零的<em>速度</em>。一階迴路將相位
+誤差以包絡 $e^{-2\pi f_c t}$ 歸零，因此校正時間常數為 $\tau = 1/(2\pi f_c)$。
+將轉角頻率從 $f_{\mathrm{BW}}$ 切換為 $(1+\beta_{\mathrm{fpec}})f_{\mathrm{BW}}$，會把 $\tau$ 縮小
+同樣的 $5$ 倍。下方圖表是對此的<strong>示意性、概念性</strong>呈現：兩條
+衰減的相位誤差包絡，窄頻穩態頻寬對比寬頻校正頻寬，
+兩者共享相同的初始誤差。</p>
+
+<div class="note">
+  <span class="callout-t">算例 — 標準工作點下的安定</span>
+  <p style="margin:.2em 0 0">時間常數：
+  $\tau_{\mathrm{narrow}} = 1/(2\pi\times 2\ \mathrm{MHz}) = 79.6\ \mathrm{ns}$、
+  $\tau_{\mathrm{wide}} = 1/(2\pi\times 10\ \mathrm{MHz}) = 15.9\ \mathrm{ns}$。
+  要把偵測到的相位階躍縮小 $100\times$，需時 $\ln(100)\,\tau = 4.61\,\tau$：</p>
+  $$ t_{1\%,\mathrm{narrow}} = 4.61\times 79.6\ \mathrm{ns} \approx 367\ \mathrm{ns},\qquad
+     t_{1\%,\mathrm{wide}} = 4.61\times 15.9\ \mathrm{ns} \approx 73\ \mathrm{ns}. $$
+  <p style="margin:.4em 0 0">以比較速率為單位（$1/f_{\mathrm{ref}}=277.8\ \mathrm{ps}$）：
+  窄頻迴路大約需要 $1320$ 次相位比較，快速支路則約 $264$ 次。即便是
+  「快」的迴路，也是在數百次 PFD 決策上積分 — 迴路驅動式的校正本質上
+  需要多次比較，而這正是本頁結尾與 injection locking 的對比所在。
+  另外注意 $\tau_{\mathrm{wide}} = 57$ 個參考週期，所以連續（類比）迴路近似非常好：
+  $f_{c,\mathrm{fpec}}=10\ \mathrm{MHz}$ 遠低於
+  $f_{\mathrm{ref}}/20 = 180\ \mathrm{MHz}$ 的離散時間上限。</p>
+</div>
+
+<div id="fpecSettle" class="chart"></div>
+<p class="figcap"><b>圖 6.2 — </b><strong>概念示意。</strong>相位誤差衰減包絡 $e^{-2\pi f_c t}$，比較窄頻
+穩態轉角頻率 $f_c=f_{\mathrm{BW}}=2\ \mathrm{MHz}$ 與寬頻校正轉角頻率
+$f_c=(1+\beta_{\mathrm{fpec}})f_{\mathrm{BW}}=10\ \mathrm{MHz}$（轉角頻率由
+<code>PLL.defaults</code> 構成）。這並非引擎暫態 — 它在於可視化為何切換到寬頻濾波器能把
+偵測到的誤差歸零得快上 $\sim 5\times$，接著迴路再回到安靜的窄頻濾波器。實際切換會在
+切換瞬間引入電荷注入 glitch（此處未建模）。</p>
+
+<p>正是這種更快的歸零，使 FPEC 對於<strong>快速安定兼具低
+jitter</strong>、以及清理<strong>分數-$N$ 雜散</strong>格外具吸引力：分數除頻器的
+確定性相位樣式，每當其累積時，都能由快速校正支路迅速壓下，
+而不必付出永久寬頻迴路的穩態雜訊代價。</p>
+
+<h2>時域中的校正殘餘</h2>
+<p>頻域圖像在引擎的隨機漫步模擬器中有一個精確的時域孿生。迴路以每週期的
+漏洩積分器作用於累積的時序誤差，漏洩量 $a=2\pi f_c/f_0$ — 即一階高通的離散等效。
+在標準工作點上
+$a_{\mathrm{narrow}}=2\pi\times 2\ \mathrm{MHz}/14.4\ \mathrm{GHz}=8.7\times10^{-4}$、
+$a_{\mathrm{wide}}=4.4\times10^{-3}$：每個 VCO 週期，迴路都「原諒」駐留誤差中佔比 $a$
+的一小部分。讓<em>同一條</em>雜訊序列分別通過兩種漏洩，即可看到快速支路留下的殘餘：
+隨機漫步被往零彎回的力道強了五倍，因此穩態下的駐留漂移縮小
+$\sqrt{1+\beta_{\mathrm{fpec}}}=\sqrt5\approx2.236$ 倍 — 這正是
+$K_{\mathrm{fpec}}/K_{\mathrm{conv}}=0.447$ 的時域面貌。</p>
+
+<div id="fpecResidue" class="chart"></div>
+<p class="figcap"><b>圖 6.3 — </b>取自 <code>PLL.rwInjectionSim</code>（conv 軌跡）的累積時序誤差，使用完全相同的
+雜訊序列（同一 seed）：自由運行隨機漫步（灰色）、每週期迴路漏洩
+$f_c=f_{\mathrm{BW}}=2\ \mathrm{MHz}$（窄頻），以及加強後的漏洩
+$f_c=(1+\beta_{\mathrm{fpec}})f_{\mathrm{BW}}=10\ \mathrm{MHz}$（快速校正）。標註顯示引擎計算出的
+兩條受校正軌跡的 RMS；其比值在穩態下趨近 $\sqrt5\approx2.236$。（有限長度的記錄會把比值
+讀得略低：窄頻迴路的記憶長度為 $1/a\approx1{,}150$ 個週期，所以記錄中有一部分仍在
+從零誤差的起點爬升。）</p>
+
+<p>兩條誠實的小字註記，都值得內化。第一，離散的每週期模擬會收斂到 AR(1) 閉式解
+$\sigma=\sigma_T/\sqrt{a(2-a)}$，在小 $a$ 下它比連續閉式解<em>高</em>一個因子
+$2/\sqrt{2-a}\approx1.414$（窄頻 $359.0\to 507.9\ \mathrm{fs}$、
+寬頻 $160.6\to 227.3\ \mathrm{fs}$）。這與 SPEC §3.3 為 injection locking 記載的
+連續對離散 $O(1)$ 差距是同一回事 — $\sqrt{f_0/f_c}$ 的尺度律與所有<em>架構之間的
+比值</em>都不受影響，這也是本站的 $K$ 表通篇採用連續常數的原因。第二，
+比較真正仰賴的是兩個迴路之間的比值，而它在任一種約定下都恰好是
+$\sqrt{1+\beta_{\mathrm{fpec}}}$。下方程式片段同時驗證這兩個說法：</p>
+
+<pre><code>import numpy as np
+# narrow loop vs FPEC fast correction: per-cycle leaky integrator, same noise
+f0, fBW, beta = 14.4e9, 2e6, 4
+sigma_c2c = 30e-15
+sigT = sigma_c2c / np.sqrt(2)              # 21.21 fs
+Ncyc, burn = 400_000, 60_000               # VCO cycles; discard start-up
+eta = np.random.default_rng(7).normal(0.0, sigT, Ncyc)   # SAME draws for both
+def loop_rms(fc):
+    a = 2*np.pi*fc/f0                      # per-cycle leak = discrete corner
+    x, acc = np.empty(Ncyc), 0.0
+    for k in range(Ncyc):
+        acc = (1.0 - a)*acc + eta[k]
+        x[k] = acc
+    ar = sigT/np.sqrt(a*(2.0 - a))         # discrete AR(1) closed form
+    return np.sqrt(np.mean(x[burn:]**2)), ar
+rms_n, ar_n = loop_rms(fBW)                # narrow: f_c = 2 MHz
+rms_w, ar_w = loop_rms((1+beta)*fBW)       # fast:   f_c = 10 MHz
+print(f"narrow: sim {rms_n*1e15:6.1f} fs | AR(1) {ar_n*1e15:6.1f} fs")
+print(f"fast:   sim {rms_w*1e15:6.1f} fs | AR(1) {ar_w*1e15:6.1f} fs")
+print(f"ratio:  sim {rms_n/rms_w:5.3f}  | theory sqrt(5) = {np.sqrt(5):5.3f}")
+# prints: narrow: sim  512.6 fs | AR(1)  507.9 fs
+#         fast:   sim  229.8 fs | AR(1)  227.3 fs
+#         ratio:  sim 2.230  | theory sqrt(5) = 2.236
+# continuous closed forms are 359.0 fs and 160.6 fs; the discrete sim sits
+# 2/sqrt(2-a) = 1.414x above them (the documented O(1) gap, SPEC sec. 3.3)</code></pre>
+
+<h2>$\beta_{\mathrm{fpec}}$ 能把你帶多遠？</h2>
+<p>由於 $K_{\mathrm{fpec}} = K_{\mathrm{conv}}/\sqrt{1+\beta_{\mathrm{fpec}}}$，這個增益受
+平方根遞減報酬所限：$\beta_{\mathrm{fpec}}=4$ 買到 $\sqrt5 \approx 2.236\times$，但繼續推到
+$\beta_{\mathrm{fpec}}=9$ 也只到 $K=11.97/\sqrt{10}=3.79$，$\beta_{\mathrm{fpec}}=15$ 則到
+$2.99$。現在把其他架構放到同一條軸上 — 這正是標準的低 $N$ 工作點咬人的地方：</p>
+<ul>
+  <li>要追上注入鎖定 PLL（$K_{\mathrm{inj}}=1.78$，$f_L=90.7\ \mathrm{MHz}$），FPEC 需要
+  $(1+\beta_{\mathrm{fpec}})f_{\mathrm{BW}} = 90.7\ \mathrm{MHz}$，亦即
+  $\beta_{\mathrm{fpec}}\approx 44$ — 這在任何有意義的層面上都不再是「暫態拓寬」；迴路
+  將幾乎永遠處於寬頻，而支撐「$B$ 不變」的輸入雜訊記帳方式也會隨之崩塌。</li>
+  <li>要追上 MDLL（$N=4$ 時 $K_{\mathrm{mdll}}=1.00$），轉角頻率必須達到
+  $f_c = f_0/(16\pi K^2) = 14.4\ \mathrm{GHz}/16\pi \approx 286\ \mathrm{MHz}$ — 即使在
+  這麼高的參考速率下，也已超出 $f_{\mathrm{ref}}/20 = 180\ \mathrm{MHz}$ 的穩定度上限。
+  沒有任何合法的迴路頻寬到得了那裡：在這個工作點上，「先偵測、後校正」的迴路在
+  結構上就追不上離散校正型架構。</li>
+</ul>
+
+<div id="fpecBeta" class="chart"></div>
+<p class="figcap"><b>圖 6.4 — </b>$K_{\mathrm{fpec}}$ 對 $\beta_{\mathrm{fpec}}$ 的曲線，取自 <code>PLL.kArch('fpec',
+{betaFpec:β})</code>，標出本站預設值 $\beta_{\mathrm{fpec}}=4$（菱形），以及
+引擎計算出的 AFPLL、InjPLL 與 MDLL 在標準工作點的參考水平。
+$1/\sqrt{1+\beta_{\mathrm{fpec}}}$ 曲線很快就變平：要把抑制從預設值再加倍，
+必須把 $1+\beta_{\mathrm{fpec}}$ 變成四倍，而離散架構在任何務實的 $\beta_{\mathrm{fpec}}$ 下
+都遠遠位居其下。</p>
+
+<h2>最佳頻寬行為：$A \to A/(1+\beta_{\mathrm{fpec}})$</h2>
+<p>到目前為止只考慮 VCO 雜訊。重新納入輸入雜訊（PFD／CP／參考／除頻器）後，總輸出
+jitter 是一個不相關的和：VCO 項隨頻寬<em>下降</em>，輸入項隨頻寬<em>上升</em>：</p>
+$$ \sigma_{\mathrm{total}}^2 = \sigma_{\mathrm{PLL,VCO}}^2(f_{\mathrm{BW}}) + \sigma_{\mathrm{in}}^2(f_{\mathrm{BW}}) + \sigma_{\mathrm{floor}}^2,
+   \qquad \sigma_{\mathrm{VCO}}^2 = \frac{A}{f_{\mathrm{BW}}},\quad \sigma_{\mathrm{in}}^2 = B\,f_{\mathrm{BW}}. $$
+<p>FPEC 的快速校正把有效的 VCO 抑制轉角頻率拓寬 $(1+\beta_{\mathrm{fpec}})$ 倍，以係數語言
+表達即是縮小 VCO 分子：$A \to A/(1+\beta_{\mathrm{fpec}})$，而輸入係數 $B$ 保持不變。
+明確地求極小值：令 $\sigma_{\mathrm{total}}^2 = A'/f_{\mathrm{BW}} + B f_{\mathrm{BW}}$
+（其中 $A'=A/(1+\beta_{\mathrm{fpec}})$）的導數為零，</p>
+$$ \frac{d\sigma_{\mathrm{total}}^2}{df_{\mathrm{BW}}} = -\frac{A'}{f_{\mathrm{BW}}^2} + B = 0
+   \;\Rightarrow\; f_{\mathrm{BW,opt}}=\sqrt{\frac{A'}{B}},\qquad
+   \sigma_{\mathrm{total,min}}^2 = \sqrt{A'B}+\sqrt{A'B} = 2\sqrt{A'B}, $$
+<p>因此在最佳點上兩項恰好相等 — 經典的幾何平均平衡 — 並且：</p>
+<div class="note">
+  <span class="callout-t">最佳頻寬形式 — FPEC</span>
+  $$ f_{\mathrm{BW,opt}} = \sqrt{\frac{A/(1+\beta_{\mathrm{fpec}})}{B}},\qquad
+     \boxed{\;F_{\mathrm{fpec}} = \sqrt2\left(\frac{AB}{1+\beta_{\mathrm{fpec}}}\right)^{1/4}\;} $$
+  <p style="margin:.4em 0 0">亦即傳統最佳值 $\sqrt2\,(AB)^{1/4}$ 被縮小
+  $(1+\beta_{\mathrm{fpec}})^{1/4}=5^{1/4}\approx1.50$ 倍，而最佳頻寬本身則<em>下移</em>
+  $\sqrt{1+\beta_{\mathrm{fpec}}}=\sqrt5\approx2.236$ 倍 — 快速支路分擔了一部分
+  VCO 抑制的工作，使穩態迴路得以更窄、引入更少的輸入雜訊。
+  頁面層級的完整討論見<a href="17-optimum-bandwidth.zh.html">最佳頻寬比較</a>。</p>
+</div>
+
+<div class="note">
+  <span class="callout-t">算例 — 最佳值，用數字驗證</span>
+  <p style="margin:.2em 0 0">取標準的 $\sigma_{\mathrm{VCO,c2c}}=30\ \mathrm{fs}$，與本站以
+  $f_{\mathrm{BW}}=2\ \mathrm{MHz}$ 為參考的輸入雜訊尺度 $\sigma_{\mathrm{in}}=60\ \mathrm{fs}$：</p>
+  <ol style="margin:.4em 0 0">
+    <li>$A = \dfrac{1}{16\pi}f_0\,\sigma_{\mathrm{VCO,c2c}}^2
+        = 0.0199\times14.4\times10^{9}\times(30\times10^{-15})^2 = 2.58\times10^{-19}\,\mathrm{s^2\,Hz}$。</li>
+    <li>$B = \sigma_{\mathrm{in}}^2/f_{\mathrm{BW}} = (60\times10^{-15})^2/(2\times10^{6})
+        = 1.80\times10^{-33}\,\mathrm{s^2/Hz}$。</li>
+    <li>傳統：$f_{\mathrm{BW,opt}}=\sqrt{A/B}=\sqrt{1.43\times10^{14}}\,\mathrm{Hz}=11.97\ \mathrm{MHz}$、
+        $\sigma_{\mathrm{total,min}}=\sqrt2\,(AB)^{1/4}=207.6\ \mathrm{fs}$。</li>
+    <li>FPEC：$A\to A/5$，因此 $f_{\mathrm{BW,opt}}=11.97/\sqrt5 = 5.35\ \mathrm{MHz}$，且
+        $\sigma_{\mathrm{total,min}}=207.6/5^{1/4}=207.6/1.50=138.8\ \mathrm{fs}$。</li>
+    <li>引擎驗證（80 點對數掃描）：傳統 $207.6\ \mathrm{fs}$ 於 $11.63\ \mathrm{MHz}$，FPEC
+        $138.8\ \mathrm{fs}$ 於 $5.45\ \mathrm{MHz}$ — 頻寬有網格吸附效應，最小值則精確
+        （碗形曲線在谷底附近很平，因為兩項在 log-log 圖上以 $45°$ 斜率交叉）。</li>
+  </ol>
+</div>
+
+<div id="fpecOptBW" class="chart"></div>
+<p class="figcap"><b>圖 6.5 — </b>總 RMS jitter 對迴路頻寬的曲線，取自 <code>PLL.totalJitterCurve('conv',{})</code> 與
+<code>PLL.totalJitterCurve('fpec',{})</code>，並以 <code>PLL.optimumBW</code> 標出各自的最小值
+（菱形）。點線是 FPEC 的兩個分量：VCO 項 $A/(1+\beta_{\mathrm{fpec}})/f_{\mathrm{BW}}$ 與
+輸入項 $B f_{\mathrm{BW}}$（相對傳統不變）。FPEC 的碗形曲線觸底更低，且最佳
+$f_{\mathrm{BW,opt}}$ 更低。</p>
+
+<pre><code>import numpy as np
+# optimum bandwidth: sigma_tot^2 = A'/fBW + B*fBW with A' = A/(1+beta)
+f0, fref, beta = 14.4e9, 3.6e9, 4
+sigma_c2c, sigma_in, fBW0 = 30e-15, 60e-15, 2e6
+A  = (1/(16*np.pi)) * f0 * sigma_c2c**2      # conv VCO coefficient
+Af = A / (1 + beta)                          # FPEC: A becomes A/(1+beta)
+B  = sigma_in**2 / fBW0                      # input coefficient
+fbw = np.logspace(np.log10(fref/2000), np.log10(fref/20), 2001)
+tot = np.sqrt(Af/fbw + B*fbw)
+i = tot.argmin()
+print(f"sweep   : {tot[i]*1e15:6.1f} fs at {fbw[i]/1e6:5.2f} MHz")
+print(f"analytic: {np.sqrt(2)*(Af*B)**0.25*1e15:6.1f} fs at {np.sqrt(Af/B)/1e6:5.2f} MHz")
+print(f"conv ref: {np.sqrt(2)*(A*B)**0.25*1e15:6.1f} fs at {np.sqrt(A/B)/1e6:5.2f} MHz")
+# prints: sweep   :  138.8 fs at  5.35 MHz
+#         analytic:  138.8 fs at  5.35 MHz
+#         conv ref:  207.6 fs at 11.97 MHz</code></pre>
+
+<h2>代價</h2>
+<p>切換迴路濾波器絕非免費。其成本帳本如下：</p>
+<div class="tablewrap">
+<table>
+  <thead><tr><th>代價</th><th>來源</th><th>嚴重程度</th></tr></thead>
+  <tbody>
+    <tr><td>校正暫態／振鈴</td><td>拓寬再收回迴路的動作本身就是一種
+      擾動；迴路在重新安定回窄頻模態時會產生振鈴。</td><td><span class="tag mid">mid</span></td></tr>
+    <tr><td>切換濾波器 glitch → 確定性 jitter</td><td>每次切換事件都會在控制電壓上留下可重複的
+      假影；若校正週期性地重複發生（例如跟隨分數-$N$ 樣式），該假影便成為確定性 jitter
+      與雜散。</td><td><span class="tag mid">mid</span></td></tr>
+    <tr><td>Charge sharing／電荷注入</td><td>重新組態 $R$／$C$（或一條並聯快速支路）會使電容之間
+      共享電荷，並把開關電荷注入控制節點，在切換瞬間產生控制電壓階躍與
+      頻率／相位衝擊。</td><td><span class="tag mid">mid</span></td></tr>
+    <tr><td>切換動態的穩定度</td><td>迴路必須在<em>兩種</em>濾波器組態下都穩定，<em>且</em>在兩者之間的
+      切換軌跡上也穩定。在這個工作點上，離散時間上限
+      $f_{\mathrm{BW}}&lt;f_{\mathrm{ref}}/20=180\ \mathrm{MHz}$ 給 $10\ \mathrm{MHz}$ 的寬轉角頻率
+      留下 $18\times$ 的裕度 — 這個上限咬的是低 $f_{\mathrm{ref}}$ 下的 gear-shift 設計，
+      不是這裡 — 但若門檻邏輯抖動，交接過程仍可能出現極限循環。</td><td><span class="tag mid">mid</span></td></tr>
+    <tr><td>控制複雜度</td><td>相位誤差偵測器、門檻邏輯與切換網路
+      都必須加以設計、計時，並做到能穩健抵抗誤觸發。</td><td><span class="tag mid">mid</span></td></tr>
+    <tr><td>受益窗口</td><td>寬轉角頻率的 $K_{\mathrm{fpec}}$ 於校正窗口的<em>期間與之後</em>適用。
+      在靜止穩態下迴路又回到 $f_{\mathrm{BW}}$；其標題增益是
+      校正事件的屬性，並非永久性的免費午餐。</td><td><span class="tag mid">mid</span></td></tr>
+  </tbody>
+</table>
+</div>
+<div class="warnbox">
+  <span class="callout-t">誠實看待其效益</span>
+  $K_{\mathrm{fpec}}\approx 5.35$ 是快速校正機制所達成的<em>有效</em>轉角頻率對應的數字。
+  相對於固定窄頻迴路，它確實真實地降低了 VCO 雜訊靈敏度，但這是
+  透過暫態拓寬所實現 — 因此它的價值恰恰在誤差大且頻繁之處最高（啟動、
+  跳頻、分數-$N$ 樣式），而穩態底限仍由安靜的窄頻濾波器所主宰。
+</div>
+
+<h2>FPEC 是迴路驅動式 — 並非 injection locking</h2>
+<p>這項區別對整個比較具有承載性，因此明白陳述。在 FPEC 中，校正是
+<strong>內部且由迴路／濾波器驅動</strong>的：誤差必須先在比較速率下被<em>偵測</em>到 —
+PFD 每個參考週期才看得到一次相位誤差，在標準工作點即每 $N=4$ 個 VCO 週期一次
+（$277.8\ \mathrm{ps}$）— 之後快速支路才能<em>校正</em>它，並且是透過既有的 PLL 回授
+路徑作用：PFD → 電荷泵 →（可切換）迴路濾波器 → VCO。它是同一個負回授的更快版本，
+其轉角頻率仍然錨定於迴路頻寬 $(1+\beta_{\mathrm{fpec}})f_{\mathrm{BW}}$，受同一套
+「先偵測、後校正」的穩定度預算約束。</p>
+<p>注入鎖定 PLL（<a href="08-injection-locked.zh.html">第 8 頁</a>）運作於完全不同的物理原理。
+在那裡，<strong>振盪器本身被牽引</strong>，藉由外部、由參考衍生的注入脈衝 — 一種 Adler 型
+回復力 $\dfrac{d\theta}{dt}=\Delta\omega-\omega_L\sin\theta$ 直接作用於 VCO 相位之上，
+其有效轉角頻率 $\approx f_L$（lock range），由注入強度、諧振腔 $Q$ 與
+次諧波比所設定 — 而<em>非</em>由迴路濾波器設定。不需要先量測並處理相位誤差：每個注入
+脈衝都以物理方式把振盪器相位拖向參考邊緣，這正是 $f_L$ 能夠遠高於任何實際迴路轉角
+頻率的原因。在標準工作點上 $f_L = 90.7\ \mathrm{MHz} = 45\times f_{\mathrm{BW}}$，是 FPEC
+$10\ \mathrm{MHz}$ 轉角頻率的九倍，給出 $K_{\mathrm{inj}}\approx1.78$ 對
+$K_{\mathrm{fpec}}\approx5.35$ — 再多 $3.0\times$ 的差距，沒有任何合理的
+$\beta_{\mathrm{fpec}}$ 追得回來。FPEC 重新組態一個回授迴路；injection locking 則在
+振盪器節點上加入第二個並聯的校正力。</p>
+<div class="paper">
+  <span class="callout-t">PAPER</span>
+  上述注入數字以論文校準：$Q\approx10$ 與
+  $I_{\mathrm{inj}}/I_{\mathrm{osc}}\approx0.5$ 取自 Lee &amp; Wang（JSSC 2009），其晶片 A —
+  一顆 20-GHz VCO，$N=20$、$f_{\mathrm{ref}}=1$ GHz — 量測到約 25 MHz 的 lock range，
+  與代入這些數值的 Eq. 7 吻合。把同一條 Eq. 7 用在<em>我們的</em>標準工作點
+  $f_0=14.4\ \mathrm{GHz}$、$N=4$，得到 $f_L\approx90.7\ \mathrm{MHz}$：低的次諧波比
+  正是注入在這裡如此強勁的原因（近似地 $f_L\propto 1/N$）。該論文也回報量測到的
+  lock range 比 Eq. 7 理論低 3–5 倍 — 注入的標題轉角頻率是物理真實的、但偏樂觀，
+  而 FPEC 的轉角頻率則由你能掌控的電路常數所設定。
+</div>
+<div class="tablewrap">
+<table>
+  <thead><tr><th></th><th><span class="chip c-fpec"></span>FPEC／可切換迴路濾波器</th><th><span class="chip c-injpll"></span>注入鎖定 PLL（第 8 頁）</th></tr></thead>
+  <tbody>
+    <tr><td>校正的對象</td><td>重新組態迴路／濾波器</td><td>直接牽引振盪器相位</td></tr>
+    <tr><td>驅動來源</td><td>內部偵測到的相位誤差（先偵測 → 後校正）</td><td>外部由參考衍生的脈衝</td></tr>
+    <tr><td>作用路徑</td><td>PLL 回授路徑（PFD/CP/濾波器/VCO）</td><td>作用於諧振腔的並聯注入力</td></tr>
+    <tr><td>有效轉角頻率</td><td>$(1+\beta_{\mathrm{fpec}})f_{\mathrm{BW}}=10\ \mathrm{MHz}$（暫態）</td><td>$\approx f_L = 90.7\ \mathrm{MHz}$（lock range）</td></tr>
+    <tr><td>標題 $K$</td><td>$\approx 5.35$</td><td>$\approx 1.78$（$f_L=90.7\ \mathrm{MHz}$）</td></tr>
+  </tbody>
+</table>
+</div>
+
+<h2>FPEC 總結卡（SPEC §11）</h2>
+<div class="tablewrap">
+<table>
+  <thead><tr><th>問題</th><th>FPEC／可切換迴路濾波器的答案</th></tr></thead>
+  <tbody>
+    <tr><td>(1) 固定 BW 下的 $K_{\mathrm{arch}}$</td>
+      <td>$K_{\mathrm{fpec}}=0.141\sqrt{f_0/((1+\beta)f_{\mathrm{BW}})}\approx \mathbf{5.35}$
+      （相對 conv $\approx 0.447$），轉角頻率 $(1+\beta)f_{\mathrm{BW}}=10\ \mathrm{MHz}$；
+      在 $\sigma_{\mathrm{VCO,c2c}}=30\ \mathrm{fs}$ 下 $\sigma_{\mathrm{PLL,VCO}}\approx160.6\ \mathrm{fs}$。</td></tr>
+    <tr><td>(2) 最佳 BW 下的 $F_{\mathrm{arch}}$</td>
+      <td>$F_{\mathrm{fpec}}=\sqrt2\,(AB/(1+\beta))^{1/4}$ — 傳統最佳值經校正因子
+      透過 $A\to A/(1+\beta)$ 縮放而得：$138.8\ \mathrm{fs}$ 於
+      $f_{\mathrm{BW,opt}}\approx5.4\ \mathrm{MHz}$，對比傳統的 $207.6\ \mathrm{fs}$。</td></tr>
+    <tr><td>(3) 直接降低 VCO 對比僅降低輸入雜訊</td>
+      <td><span class="tag good">partial direct</span> — 延伸 VCO 抑制轉角頻率（並不降低
+      輸入端參考的 PD/CP 雜訊）。</td></tr>
+    <tr><td>(4) 主要代價</td>
+      <td>校正暫態／切換濾波器假影（charge sharing、glitch → 確定性 jitter）；
+      外加切換動態的穩定度與控制複雜度。</td></tr>
+    <tr><td>(5) 最佳適用情境</td>
+      <td><strong>快速安定 + 低 jitter</strong>；藉由快速校正清理分數-$N$ 雜散。</td></tr>
+  </tbody>
+</table>
+</div>
+
+<div class="key">
+  <span class="callout-t">FPEC 在排名中的位置（SPEC §9）</span>
+  <p style="margin:.2em 0 0">固定 BW 下的 VCO 抑制由最佳到最差：
+  <strong>FIR-FracN ≈ DTC-FracN &lt; Cascaded &lt; MDLL &lt; ILCM &lt; InjPLL ≪ FPEC ≲ AFPLL ≪ SSPLL ≈ OSPLL ≈ ADPLL ≈ BangBang ≈ Conventional</strong> — 以 $K$ 表示：
+  $0.564 \approx 0.564 &lt; 0.892 &lt; 1.00 \lesssim 1.78 \ll 5.35 \lesssim 5.98 \ll 11.97 \approx 11.97 \approx 11.97 \approx 11.97 = 11.97$。FPEC（$K\approx 5.35$，
+  相對 $0.447$）以些微差距勝過 AFPLL（$K\approx 5.98$，相對 $0.50$），因為在本站預設值下
+  $1+\beta_{\mathrm{fpec}}=5$ 超過 $1+A_{\mathrm{ff}}=4$。但請注意離散校正型架構在標準
+  $N=4$ 下領先多遠：<a href="07-mdll.zh.html">MDLL</a>（相對 $0.084$）所帶的 VCO jitter 比
+  FPEC 少 $5.4\times$，<a href="08-injection-locked.zh.html">InjPLL</a>（相對 $0.148$）少
+  $3.0\times$ — 這個差距，迴路側的頻寬增強在任何穩定的 $\beta_{\mathrm{fpec}}$ 下都無法
+  弭平。分數-N 這一對則由全然不同的另一條路徑脫困：<a href="09-fir-fractional-n.zh.html">FIR fractional-N
+  PLL</a> 與 <a href="10-dtc-fractional-n.zh.html">DTC fractional-N PLL</a>（兩者皆 $K\approx0.564$，
+  相對 $0.047$）移除了 ΔΣ 頻寬上限，使迴路本身得以運行在
+  $f_{\mathrm{REF}}/4 = 900\ \mathrm{MHz}$ — 轉角頻率比 FPEC 的 $10\ \mathrm{MHz}$ <em>高</em> $90\times$，
+  所帶的 VCO jitter 比 FPEC 少 $9.5\times$；那不是同一個濾波器的
+  更寬檔位，而是把迫使迴路維持窄頻的約束整個移除：這對分數-N 架構達到了全部之中最寬的 BW 轉角。
+  <a href="14-cascaded.zh.html">串接 PLL</a>（$K\approx0.892$，相對 $0.075$）則以第三條路徑抵達寬轉角 —
+  把 $N=N_1\,N_2$ 拆分，使輸出級以中間頻率 $f_{\mathrm{int}}=7.2\ \mathrm{GHz}$ 為參考，其頻寬上限
+  升到 $f_{\mathrm{int}}/20=360\ \mathrm{MHz}$，是 FPEC 的 $10\ \mathrm{MHz}$ 的 $36\times$ —
+  使它緊隨分數-N 這一對之後、領先於 MDLL。
+  在另一個輸入側的極端，<a href="11-reference-oversampling.zh.html">參考過取樣 PLL</a>
+  （$K\approx11.97$，相對 $1.00$）共用傳統的 VCO 轉角頻率，改以平均化壓低輸入雜訊 —
+  在固定 BW 下它與 SSPLL、<a href="12-adpll.zh.html">ADPLL</a>、<a href="13-bbpll.zh.html">bang-bang PLL</a>、Conventional 並列。固定頻寬下完整的十三向比較表見
+  <a href="16-fixed-bandwidth.zh.html">第 16 頁</a>。</p>
+</div>
+
+<div class="note"><span class="callout-t">續讀</span> 下一個架構：
+<a href="07-mdll.zh.html">MDLL</a>，它以硬性的邊緣<em>重置</em>取代快速校正。本頁所有方程式
+與完整的模擬引擎收錄於<a href="20-appendix.zh.html">附錄</a>。</div>
+
+<!-- ===== shared script stack (identical on every page) ===== -->
+<script src="vendor/plotly/plotly.min.js" charset="utf-8"></script>
+<script defer src="vendor/katex/katex.min.js"></script>
+<script defer src="vendor/katex/contrib/auto-render.min.js"></script>
+<script src="js/pll-core.js"></script>
+<script src="js/charts.js"></script>
+<script src="js/nav.js"></script>
+<script defer src="js/katex-setup.js"></script>
+<!-- PAGE SCRIPT -->
+<script>
+/* page-specific chart drawing. Runs after nav.js has restructured the body.
+   Chart divs keep their ids. Use PLL.* (engine) + PLLCharts.* (theme). */
+(function(){
+  var C = PLL.COLORS;
+  var p = {};                                   // canonical defaults: f0=14.4G, fref=3.6G, N=4, fBW=2M
+
+  var d = PLL.defaults;
+  var fBW    = d.fBW;                           // 2 MHz
+  var fcFpec = PLL.fcArch('fpec', p);           // (1+β)·f_BW = 10 MHz (engine)
+  var lg     = Math.log10;                      // log-axis shapes/annotations take log10 coords
+  var fBWlab = 'f_BW = ' + (fBW/1e6) + ' MHz';                  // computed labels — never drift
+  var fcLab  = '(1+β)f_BW = ' + (fcFpec/1e6) + ' MHz';
+  var nameN  = 'narrow loop  f_c = f_BW (' + (fBW/1e6) + ' MHz)';
+  var nameW  = 'wide correction  f_c = (1+β)f_BW (' + (fcFpec/1e6) + ' MHz)';
+
+  // ---- (a) phase noise: fpec vs conv ----
+  var pnF = PLL.phaseNoise('fpec', p);
+  var pnC = PLL.phaseNoise('conv', p);
+  PLLCharts.plot('fpecPN', [
+    { x: pnC.f, y: pnC.free, mode:'lines', name:'free-running VCO',
+      line:{ color:'#5c6b7a', width:1.3, dash:'dot' } },
+    { x: pnC.f, y: pnC.L, mode:'lines', name:'Conventional',
+      line:{ color:C.conv, width:2.4 } },
+    { x: pnF.f, y: pnF.L, mode:'lines', name:'FPEC (switched filter)',
+      line:{ color:C.fpec, width:2.4 } }
+  ], {
+    x:{ type:'log', title:'offset frequency f (Hz)' },
+    y:{ title:'L(f) (dBc/Hz)' },
+    legendH:true,
+    shapes:[ PLLCharts.vline(lg(fBW), C.conv, 'dash'), PLLCharts.vline(lg(fcFpec), C.fpec, 'dot') ],
+    annotations:[
+      PLLCharts.ann(lg(fBW), 0.06, fBWlab, C.conv),
+      PLLCharts.ann(lg(fcFpec), 0.16, fcLab, C.fpec)
+    ]
+  });
+
+  // ---- (b) conceptual settling: narrow vs wide effective BW ----
+  // envelopes exp(-2π f_c t); f_c = fBW (narrow) and (1+β)fBW (wide).
+  var fcN = fBW, fcW = fcFpec;
+  var tauW = 1/(2*Math.PI*fcW);                 // wide time constant
+  var tEnd = 5/(2*Math.PI*fcN);                 // five narrow time-constants of span
+  var np = 240, tN = [], yN = [], yW = [];
+  for (var i=0;i<np;i++){
+    var t = tEnd * i/(np-1);
+    tN.push(t*1e9);                             // ns
+    yN.push(Math.exp(-2*Math.PI*fcN*t));
+    yW.push(Math.exp(-2*Math.PI*fcW*t));
+  }
+  PLLCharts.plot('fpecSettle', [
+    { x:tN, y:yN, mode:'lines', name:nameN, line:{ color:C.conv, width:2.4 } },
+    { x:tN, y:yW, mode:'lines', name:nameW, line:{ color:C.fpec, width:2.6 } }
+  ], {
+    x:{ title:'time after detected error (ns)' },
+    y:{ title:'normalized phase error  e^{−2π f_c t}', range:[0,1.02] },
+    legendH:true,
+    annotations:[ PLLCharts.ann(tEnd*1e9*0.45, 0.5,
+      'wide τ = 1/(2π·'+(fcFpec/1e6)+' MHz) ≈ '+(tauW*1e9).toFixed(1)+' ns', C.fpec) ]
+  });
+
+  // ---- (c) correction residue: same random walk, narrow vs boosted per-cycle leak ----
+  var cyc = 12000;
+  var simN = PLL.rwInjectionSim({ rwCycles: cyc });               // conv leak at f_BW
+  var simW = PLL.rwInjectionSim({ rwCycles: cyc, fBW: fcFpec });  // conv leak at (1+β)·f_BW
+  function toFs(a){ var o=[],j; for(j=0;j<a.length;j++) o.push(a[j]*1e3); return o; }   // ps → fs
+  var rmsN = simN.rms.conv*1e3, rmsW = simW.rms.conv*1e3;         // fs
+  PLLCharts.plot('fpecResidue', [
+    { x: simN.t, y: toFs(simN.series.none), mode:'lines', name:'free-running random walk',
+      line:{ color:'#5c6b7a', width:1.0, dash:'dot' } },
+    { x: simN.t, y: toFs(simN.series.conv), mode:'lines', name:nameN,
+      line:{ color:C.conv, width:1.5 } },
+    { x: simW.t, y: toFs(simW.series.conv), mode:'lines', name:'fast correction  f_c = (1+β)f_BW ('+(fcFpec/1e6)+' MHz)',
+      line:{ color:C.fpec, width:1.5 } }
+  ], {
+    x:{ title:'VCO cycle index k' },
+    y:{ title:'accumulated timing error (fs)' },
+    legendH:true,
+    annotations:[ PLLCharts.ann(cyc*0.52, 0.06,
+      'engine RMS: '+rmsN.toFixed(0)+' fs (narrow) → '+rmsW.toFixed(0)+' fs (fast), ratio '+(rmsN/rmsW).toFixed(2), C.fpec) ]
+  });
+
+  // ---- (d) K vs β: diminishing returns against the other architectures ----
+  var bArr = [], kArr = [];
+  for (var b = 0; b <= 15.001; b += 0.25) {
+    bArr.push(b); kArr.push(PLL.kArch('fpec', { betaFpec: b }));
+  }
+  var kFpec = PLL.kArch('fpec', p), kAf = PLL.kArch('afpll', p);
+  var kMd = PLL.kArch('mdll', p),  kIn = PLL.kArch('injpll', p);
+  PLLCharts.plot('fpecBeta', [
+    { x: bArr, y: kArr, mode:'lines', name:'K_fpec(β) = 0.141·√(f0/((1+β)f_BW))',
+      line:{ color:C.fpec, width:2.4 } },
+    { x: [d.betaFpec], y: [kFpec], mode:'markers',
+      name:'default β = '+d.betaFpec+' → K = '+kFpec.toFixed(2),
+      marker:{ color:C.fpec, size:10, symbol:'diamond' } },
+    { x: [bArr[0], bArr[bArr.length-1]], y: [kAf, kAf], mode:'lines',
+      name:'AFPLL (A_ff = '+d.Aff+'): K = '+kAf.toFixed(2),
+      line:{ color:C.afpll, width:1.3, dash:'dash' } },
+    { x: [bArr[0], bArr[bArr.length-1]], y: [kIn, kIn], mode:'lines',
+      name:'InjPLL (f_L = '+(PLL.fL(p)/1e6).toFixed(1)+' MHz): K = '+kIn.toFixed(2),
+      line:{ color:C.injpll, width:1.3, dash:'dash' } },
+    { x: [bArr[0], bArr[bArr.length-1]], y: [kMd, kMd], mode:'lines',
+      name:'MDLL (N = '+d.N+'): K = '+kMd.toFixed(2),
+      line:{ color:C.mdll, width:1.3, dash:'dash' } }
+  ], {
+    x:{ title:'fast-correction boost β_fpec' },
+    y:{ title:'K = σ_PLL,VCO / σ_VCO,c2c' },
+    legendH:true,
+    annotations:[ PLLCharts.ann(d.betaFpec, 0.52,
+      'β = '+d.betaFpec+' → K = '+kFpec.toFixed(2), C.fpec) ]
+  });
+
+  // ---- (e) optimum bandwidth: conv vs fpec total-jitter bowls ----
+  var cC = PLL.totalJitterCurve('conv', p), cF = PLL.totalJitterCurve('fpec', p);
+  var oC = PLL.optimumBW('conv', p),        oF = PLL.optimumBW('fpec', p);
+  function fs15(a){ var o=[],j; for(j=0;j<a.length;j++) o.push(a[j]*1e15); return o; }  // s → fs
+  PLLCharts.plot('fpecOptBW', [
+    { x: cF.fBW, y: fs15(cF.vco), mode:'lines', name:'FPEC VCO term  A/(1+β)/f_BW',
+      line:{ color:C.fpec, width:1.1, dash:'dot' } },
+    { x: cF.fBW, y: fs15(cF.inp), mode:'lines', name:'input term  B·f_BW (unchanged)',
+      line:{ color:'#5c6b7a', width:1.1, dash:'dot' } },
+    { x: cC.fBW, y: fs15(cC.total), mode:'lines', name:'Conventional total',
+      line:{ color:C.conv, width:2.4 } },
+    { x: cF.fBW, y: fs15(cF.total), mode:'lines', name:'FPEC total',
+      line:{ color:C.fpec, width:2.4 } },
+    { x: [oC.fBWopt], y: [oC.sigmaTotalMin*1e15], mode:'markers', name:'conv optimum',
+      marker:{ color:C.conv, size:9, symbol:'diamond' } },
+    { x: [oF.fBWopt], y: [oF.sigmaTotalMin*1e15], mode:'markers', name:'FPEC optimum',
+      marker:{ color:C.fpec, size:9, symbol:'diamond' } }
+  ], {
+    x:{ type:'log', title:'loop bandwidth f_BW (Hz)' },
+    y:{ title:'total RMS jitter (fs)' },
+    legendH:true,
+    annotations:[
+      PLLCharts.ann(lg(oC.fBWopt), 0.34, 'conv: '+(oC.sigmaTotalMin*1e15).toFixed(0)+' fs @ '+(oC.fBWopt/1e6).toFixed(1)+' MHz', C.conv),
+      PLLCharts.ann(lg(oF.fBWopt), 0.12, 'FPEC: '+(oF.sigmaTotalMin*1e15).toFixed(0)+' fs @ '+(oF.fBWopt/1e6).toFixed(1)+' MHz', C.fpec)
+    ]
+  });
+})();
+</script>
+</body>
+</html>

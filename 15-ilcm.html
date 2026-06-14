@@ -1,0 +1,658 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Calibrated injection-locked clock multiplier (ILCM) deep dive at the canonical 14.4-GHz, N=4 point: a reference doubler widens the injection corner to 2·f_L=181 MHz (K=1.26, below injpll's 1.78) and a background frequency-tracking calibration centers f0,free to null the injection spur (−70 dBc). The optimum-bandwidth champion of all thirteen at 46 fs — calibrated injection beats plain injection.">
+<link rel="icon" href="favicon.svg">
+<title>Calibrated ILCM Deep Dive — injection done right | Thirteen PLL Architectures</title>
+<link rel="stylesheet" href="vendor/katex/katex.min.css">
+<link rel="stylesheet" href="css/site.css">
+</head>
+<body data-page="15">
+
+<!-- CONTENT -->
+<div class="crumb">Page 15 · Architecture 13 of 13 · the injection axis, engineered for silicon</div>
+<h1>Calibrated Injection-Locked Clock Multiplier<br><span style="font-size:.62em;color:var(--ink-dim)">Take the injection-locked PLL's direct-VCO suppression and fix the two things that cap it in practice</span></h1>
+<p class="subtitle">The <a href="08-injection-locked.html">injection-locked PLL</a> (Page 8) already does the
+one thing the conventional loop cannot: it suppresses the output VCO directly, up to the lock range
+$f_L=90.7$&nbsp;MHz — a corner $45\times$ wider than the 2-MHz loop, bought without touching the loop
+filter. That earns it $K_{\mathrm{inj}}=1.78$ and the second-best optimum on the whole site (59.4&nbsp;fs).
+But two practical facts hold it back from the silicon record. First, the free-running VCO frequency
+$f_{0,\mathrm{free}}$ <em>drifts</em> with process, voltage and temperature; when it strays from
+$N f_{\mathrm{ref}}$ the injected edge lands at a static phase offset, which both shrinks the effective
+corner and throws a <b>reference spur</b> ($-46$&nbsp;dBc) — and at the edge of the lock range, loses lock
+entirely. Second, the corner is pinned at $f_L$, set once by the tank $Q$ and the injection strength.
+The <b>calibrated ILCM</b> attacks exactly these two limits: a <b>background frequency-tracking loop</b>
+continuously re-centers $f_{0,\mathrm{free}}$ on $N f_{\mathrm{ref}}$ (nulling the spur to $-70$&nbsp;dBc,
+and guaranteeing the lock never drifts away), and a <b>reference doubler</b> injects at $2f_{\mathrm{ref}}$
+so the correction lands twice as often and the effective corner widens to $\approx 2f_L=181$&nbsp;MHz. The
+result is $K_{\mathrm{ilcm}}=0.141\sqrt{f_0/2f_L}=\mathbf{1.26}$ (between MDLL's 1.00 and injpll's 1.78 at
+fixed bandwidth) and — because it suppresses the VCO directly and so parks at the input-noise floor — an
+optimum-bandwidth total of <b>46&nbsp;fs, the lowest of all thirteen architectures</b>. It is the injection
+axis done right: not a re-label of the injection-locked PLL, but the same mechanism with its two practical
+failure modes engineered away.</p>
+
+<div class="note">
+  <span class="callout-t">What is real silicon, and what is this site's model</span>
+  <p style="margin:.2em 0 0">The calibrated ILCM is the architecture behind a string of FoM-record
+  multiplying clock generators (Elkholy &amp; Hanumolu, JSSC 2015/2019; the digital background-calibration
+  idea traces to Helal &amp; Perrott's pulse-injection-locked oscillator, JSSC 2009). Those chips run from
+  their own references and report their own numbers; on this site we score the architecture on the same
+  master formula as the other twelve, at the canonical point $f_0=14.4$ GHz, $f_{\mathrm{ref}}=3.6$ GHz,
+  $N=4$, $f_{\mathrm{BW}}=2$ MHz, $\sigma_{\mathrm{VCO,c2c}}=30$ fs. The two engineering moves — the doubler
+  ($f_c\to 2f_L$) and the calibration (spur $\to -70$ dBc) — enter the engine as
+  <code>ilcmDoubler&nbsp;=&nbsp;2</code> and <code>ilcmCalSpur&nbsp;=&nbsp;-70&nbsp;dBc</code>; everything
+  else is inherited from the injection-locked model of Page 8.</p>
+</div>
+
+<h2>1. The two limits of plain injection this calibrates</h2>
+<p>Recall the injection-locked PLL's mechanism (<a href="08-injection-locked.html">Page 8</a>, §3). A
+clean reference edge is injected into the output tank once per reference period; inside the lock range it
+forces the VCO phase back to the reference, so the VCO's own noise is high-passed not at the loop
+bandwidth but at the much wider lock range:</p>
+$$ f_{c,\mathrm{inj}} = \max(f_{\mathrm{BW}},\,f_L) = f_L = 90.7\ \mathrm{MHz},\qquad
+   K_{\mathrm{inj}} = \frac{1}{\sqrt{16\pi}}\sqrt{\frac{f_0}{f_L}} = 0.141\sqrt{\frac{14.4\times10^9}{90.7\times10^6}} = 1.78. $$
+<p>That is already excellent — direct VCO suppression, no loop-bandwidth penalty. The trouble is entirely
+in the word <em>edge</em>: it has to arrive at the <b>right phase</b>. The injected edge corrects the VCO
+to whatever phase makes the injection current balance the frequency error. When the free-running VCO sits
+exactly at $N f_{\mathrm{ref}}$ the correction is at zero phase and costs nothing. When
+$f_{0,\mathrm{free}}$ drifts to $N f_{\mathrm{ref}}+\Delta f$, the lock survives only by parking at a
+static phase offset (the Adler steady state of <a href="08-injection-locked.html">Page 8</a>, §6):</p>
+$$ \theta_0 = \sin^{-1}\!\left(\frac{\Delta f}{f_L}\right), $$
+<p>and that single offset does two kinds of damage:</p>
+<ul>
+<li><b>The corner shrinks.</b> The restoring slope of the injection is proportional to $\cos\theta_0$, so
+the effective suppression corner is not $f_L$ but $f_L\cos\theta_0$. A $\Delta f=45$-MHz drift (half the
+lock range) gives $\theta_0=30^\circ$ and $\cos\theta_0=0.87$ — an 13% corner loss, straight into $K$.</li>
+<li><b>A reference spur appears.</b> A static phase offset that repeats every reference period is, by
+definition, a periodic error at $f_{\mathrm{ref}}$ — a deterministic <b>reference spur</b> at the
+$3.6$-GHz offset. The injection-locked PLL's engine default is $-46$&nbsp;dBc; the worse the drift, the
+larger the spur, and at $|\Delta f|\to f_L$ the offset reaches $90^\circ$, the restoring corner collapses
+to zero, and the loop <b>slips a cycle</b> (loses lock).</li>
+</ul>
+<p>So plain injection is a sprinter with two liabilities: its corner is fixed at $f_L$, and its whole
+benefit assumes $f_{0,\mathrm{free}}\approx N f_{\mathrm{ref}}$ — an assumption PVT spends all day
+breaking. Both are fixable, and the fixes are independent.</p>
+
+<div class="key">
+  <span class="callout-t">The two ideas — calibrate the center, double the rate</span>
+  <p style="margin:.2em 0 0"><b>(1) Background frequency-tracking calibration.</b> Add a slow digital loop
+  that measures the injection phase offset and tunes the VCO's coarse frequency (a cap-DAC) to drive
+  $\Delta f\to 0$, i.e. $\theta_0\to 0$. The static offset vanishes, so the spur is nulled (engine:
+  $-70$&nbsp;dBc) and the full $\cos\theta_0\to 1$ corner is restored — permanently, across PVT. <b>(2)
+  Reference doubler.</b> Generate $2f_{\mathrm{ref}}$ and inject on <em>both</em> reference edges. The
+  correction now lands twice per reference period, so the band over which injection can haul the VCO back
+  each cycle — the effective lock range, hence the VCO-suppression corner — widens by the doubler factor to
+  $\approx 2f_L=181$&nbsp;MHz. One move fixes the spur and the drift; the other widens the corner. Together
+  they turn the injection-locked PLL into the lowest-jitter architecture on the site.</p>
+</div>
+
+<h2>2. The reference doubler — widening the corner to $2f_L$</h2>
+<p>In the injection model of <a href="08-injection-locked.html">Page 8</a> (§5, Eq. 7–8), the lock range
+is set by the per-injection strength $a_{\mathrm{inj}}$ and the injection rate. Writing the rate
+explicitly, the lock range scales with how often a correcting edge arrives:</p>
+$$ f_L \;\approx\; \frac{a_{\mathrm{inj}}}{2\pi}\,f_{\mathrm{inj}},\qquad
+   f_{\mathrm{inj}} = \mathrm{(injection\ rate)}. $$
+<p>Plain injection corrects once per reference period, $f_{\mathrm{inj}}=f_{\mathrm{ref}}$, giving
+$f_L=90.7$&nbsp;MHz. A reference doubler produces a clean $2f_{\mathrm{ref}}=7.2$&nbsp;GHz from the crystal
+(edge-combining the reference with a half-period-delayed copy, or an XOR) and injects on both edges, so
+$f_{\mathrm{inj}}=2f_{\mathrm{ref}}$ and the effective lock range — the VCO-suppression corner — roughly
+doubles:</p>
+$$ \boxed{\;f_{c,\mathrm{ilcm}} \;=\; \mathrm{doubler}\cdot f_L \;=\; 2\times 90.7\ \mathrm{MHz}
+   \;=\; 181\ \mathrm{MHz}\;} $$
+<p>Drop that corner into the master formula. The constant is the same $1/\sqrt{16\pi}=0.141$ as every
+continuous high-pass architecture, because the VCO still sees an ordinary $s/(s+\omega_c)$ high-pass — only
+the corner moved out by the doubler factor:</p>
+$$ K_{\mathrm{ilcm}} = \frac{1}{\sqrt{16\pi}}\sqrt{\frac{f_0}{2f_L}}
+   = 0.141\sqrt{\frac{14.4\times10^9}{181\times10^6}}
+   = 0.141\sqrt{79.4} = 0.141\times8.91 = \mathbf{1.26}, $$
+$$ \sigma_{\mathrm{PLL,VCO,ilcm}} = K_{\mathrm{ilcm}}\,\sigma_{\mathrm{VCO,c2c}}
+   = 1.26\times 30\ \mathrm{fs} = \mathbf{37.7}\ \mathrm{fs}. $$
+<p>The relationship to plain injection is exact and clean: doubling the corner divides $K$ by $\sqrt2$.</p>
+
+<div class="note">
+  <span class="callout-t">WORKED EXAMPLE — the $\sqrt2$ the doubler buys, and where ILCM sits</span>
+  <ul style="margin:.2em 0 0">
+    <li><b>Corner ratio:</b> $f_0/f_{c,\mathrm{ilcm}} = 14.4\,\mathrm{GHz}/181\,\mathrm{MHz}=79.4$, so
+        $K=0.141\sqrt{79.4}=\mathbf{1.26}$, $\sigma=\mathbf{37.7}$ fs.</li>
+    <li><b>Vs plain injection:</b> $K_{\mathrm{ilcm}}/K_{\mathrm{inj}}=\sqrt{f_L/2f_L}=1/\sqrt2=0.707$ —
+        the doubler buys exactly a $\sqrt2$ reduction (1.78&nbsp;→&nbsp;1.26, 53.3&nbsp;→&nbsp;37.7 fs),
+        the square root of the corner ratio, precisely as the cascade's $\sqrt{N_1}$ corner win works
+        (<a href="14-cascaded.html">Page 14</a>, §3).</li>
+    <li><b>Among the thirteen at fixed BW:</b> ILCM's 1.26 sits <em>between</em> the MDLL (1.00, a
+        reset-to-$f_{\mathrm{ref}}$ corner) and plain injection (1.78). It does not beat the MDLL on
+        fixed-BW $K$ — the MDLL's reset corner is wider still — but it crushes the MDLL where it counts,
+        at optimum bandwidth (§6), because injection suppresses the VCO with far less added jitter than a
+        hard reset.</li>
+    <li><b>Vs conventional:</b> $K_{\mathrm{ilcm}}/K_{\mathrm{conv}}=1.26/11.97=\mathbf{0.105}$ — a
+        $9.5\times$ reduction of the VCO contribution from the 2-MHz conventional baseline.</li>
+  </ul>
+</div>
+
+<div id="ilcmCorner" class="chart"></div>
+<p class="figcap"><b>Fig. 15.1 — the doubled corner, from the engine.</b> Output phase noise from
+<code>PLL.phaseNoise('ilcm',&nbsp;{})</code> against <code>PLL.phaseNoise('injpll',&nbsp;{})</code>,
+<code>PLL.phaseNoise('conv',&nbsp;{})</code> and the free-running VCO. The conventional loop (grey) hands
+the spectrum back to the free-running line (dashed) at $f_{\mathrm{BW}}=2$&nbsp;MHz; plain injection (pink)
+holds the VCO down to $f_L=90.7$&nbsp;MHz; the calibrated ILCM (rose) holds it down to
+$2f_L=181$&nbsp;MHz — twice as far — because the doubler injects at $2f_{\mathrm{ref}}$. The two diamonds
+mark the reference spur at the 3.6-GHz offset: plain injection's $-46$&nbsp;dBc versus the ILCM's
+calibrated $-70$&nbsp;dBc (§3). Log–log.</p>
+
+<h2>3. The calibration — nulling the spur, holding the corner</h2>
+<p>The doubler widens the corner; the calibration makes the wide corner <em>real</em> across PVT and
+removes the spur that plain injection carries. The background loop is slow (kHz-class, far inside every
+noise band that matters) and digital: it observes the sign and size of the injection phase offset
+$\theta_0$ — for instance from the polarity of the charge the injection delivers each period — and steps a
+coarse cap-DAC on the VCO to drive $f_{0,\mathrm{free}}\to N f_{\mathrm{ref}}$, i.e. $\Delta f\to 0$:</p>
+$$ \theta_0 = \sin^{-1}\!\left(\frac{\Delta f}{f_L}\right)\ \xrightarrow[\ \text{calibration}\ ]{\ \Delta f\to0\ }\ 0
+   \quad\Longrightarrow\quad
+   \begin{cases}\ \cos\theta_0 \to 1 & \text{(full corner }f_L\text{ restored)}\\[2pt]
+   \ \text{reference spur} \to \text{nulled} & (-46\ \mathrm{dBc}\ \to\ -70\ \mathrm{dBc}).\end{cases} $$
+<p>Two payoffs from one slow loop. The <b>corner</b> stops bleeding to $f_L\cos\theta_0$: with $\Delta f$
+held near zero the suppression corner stays at its full doubled value $2f_L$ regardless of how the VCO
+would otherwise drift. The <b>spur</b> — a deterministic tone, not random noise, so the master formula's
+$\sigma$ never sees it but a real spectrum does — drops from the injection-locked PLL's $-46$&nbsp;dBc to
+$-70$&nbsp;dBc, a $24$-dB improvement, because the periodic phase error that sourced it has been
+calibrated to zero. And the catastrophic failure mode — drifting to $|\Delta f|=f_L$ and slipping a
+cycle — is removed outright: the calibration never lets $\Delta f$ approach the lock-range edge.</p>
+
+<div class="note">
+  <span class="callout-t">WORKED EXAMPLE — what the drift costs, and what the calibration saves</span>
+  <ul style="margin:.2em 0 0">
+    <li><b>Uncalibrated, 45-MHz drift</b> ($\Delta f=f_L/2$): $\theta_0=\sin^{-1}(0.5)=30^\circ$,
+        $\cos\theta_0=0.866$ — the corner falls from $2f_L=181$ to $157$&nbsp;MHz, lifting $K$ by
+        $1/\sqrt{0.866}=1.07$ (a $7\%$ jitter penalty) <em>and</em> throwing a spur that grows with
+        $\theta_0$.</li>
+    <li><b>Uncalibrated, 82-MHz drift</b> ($\Delta f=0.9f_L$): $\theta_0=64^\circ$, $\cos\theta_0=0.44$ —
+        the corner more than halves and the spur is severe; one more step of drift and the loop slips.</li>
+    <li><b>Calibrated:</b> the background loop holds $\Delta f\approx 0$, so $\theta_0\approx0^\circ$,
+        $\cos\theta_0\approx1$ — full $181$-MHz corner, spur nulled to $-70$&nbsp;dBc, no slip risk. The
+        calibration converts injection from a fragile, drift-sensitive trick into a robust, repeatable
+        architecture.</li>
+  </ul>
+</div>
+
+<div id="ilcmCal" class="chart"></div>
+<p class="figcap"><b>Fig. 15.2 — why calibration matters, computed parametrically.</b> The injection static
+phase offset $\theta_0=\sin^{-1}(\Delta f/f_L)$ (rose, left axis) and the resulting corner-retention
+factor $\cos\theta_0$ (grey dashed, right axis) versus the free-running frequency error $\Delta f$, drawn
+from $f_L=$<code>PLL.fL({})</code>. Without calibration, PVT lets $\Delta f$ wander across this whole
+range — the corner bleeds away as $\cos\theta_0$ and a spur grows with $\theta_0$, collapsing to a cycle
+slip at $|\Delta f|=f_L$ (open marker). The background frequency-tracking loop pins the operating point at
+the green marker ($\Delta f\approx0$, $\theta_0\approx0$, $\cos\theta_0\approx1$): full corner, nulled
+spur, no slip. Calibration is what makes the doubled corner of Fig. 15.1 dependable.</p>
+
+<h2>4. The optimum-bandwidth story — why ILCM is the champion</h2>
+<p>Fixed-BW $K$ ranks the VCO suppression at a pinned 2-MHz loop; the real design question is the total
+jitter at each architecture's <em>own best bandwidth</em>, with input noise back in the budget. This is
+where the injection family — and the ILCM above all — separates from the conventional one, because of a
+fact the master formula makes plain: injection suppresses the VCO <b>independently of the loop
+bandwidth</b>. Per SPEC §10, the conventional total is a U-curve, a falling VCO term
+$A/f_{\mathrm{BW}}$ against a rising input term $B f_{\mathrm{BW}}$. For a direct-VCO architecture the VCO
+term does <em>not</em> fall with bandwidth — injection already pinned it — so it becomes a constant, and
+the loop bandwidth only governs how much input noise the loop admits:</p>
+$$ \sigma_{\mathrm{total}}^2(f_{\mathrm{BW}}) = \underbrace{(K_{\mathrm{ilcm}}\sigma_{\mathrm{VCO,c2c}})^2}_{\text{constant, }37.7\text{ fs}}
+   + \underbrace{\frac{B}{G_{\mathrm{inj}}}\,f_{\mathrm{BW}}}_{\text{rises with BW}}
+   + \underbrace{(N\sigma_{\mathrm{inj}})^2}_{\text{injection-source floor, }12\text{ fs}}. $$
+<p>With the VCO term flat, there is no U — the total is <em>monotonically increasing</em> in
+$f_{\mathrm{BW}}$, so the optimum is to run the loop bandwidth as <b>low</b> as acquisition and PVT
+tracking allow. The bandwidth optimization <em>inverts</em> relative to the conventional loop: there you
+push $f_{\mathrm{BW}}$ up to a sweet spot; here you pull it down to the floor. The injection corrects the
+VCO; the loop only needs enough bandwidth to keep $f_{0,\mathrm{free}}$ centered — which is exactly the job
+the §3 calibration already does. The engine's input term carries the injection's input-noise suppression
+$G_{\mathrm{inj}}=6$ (the injection averages reference phase too), and the only irreducible floors are the
+$37.7$-fs VCO-fixed term and the $N\sigma_{\mathrm{inj}}=4\times3=12$-fs injection-source jitter:</p>
+
+<div class="note">
+  <span class="callout-t">WORKED EXAMPLE — the ILCM optimum, by hand</span>
+  <p style="margin:.2em 0 0">At the low-bandwidth floor of the sweep ($f_{\mathrm{BW}}\approx1.8$ MHz,
+  where the engine grid bottoms), the input term is
+  $\sigma_{\mathrm{in}}=\sigma_{\mathrm{in,0}}\sqrt{(f_{\mathrm{BW}}/2\,\mathrm{MHz})/G_{\mathrm{inj}}}
+  =60\,\mathrm{fs}\sqrt{0.9/6}=23.2$&nbsp;fs. Combine the three independent terms in quadrature:</p>
+  <ul style="margin:.2em 0 0">
+    <li>VCO-fixed: $K_{\mathrm{ilcm}}\sigma_{\mathrm{VCO,c2c}}=1.26\times30=\mathbf{37.7}$ fs (constant).</li>
+    <li>Input at the BW floor: $\mathbf{23.2}$ fs.</li>
+    <li>Injection-source floor: $N\sigma_{\mathrm{inj}}=4\times3=\mathbf{12}$ fs.</li>
+    <li>Total: $\sqrt{37.7^2+23.2^2+12^2}=\sqrt{1421+538+144}=\sqrt{2103}=\mathbf{45.9}$&nbsp;fs (engine:
+        45.9&nbsp;fs at 1.8&nbsp;MHz) — <b>the lowest of all thirteen architectures</b>, ahead of plain
+        injection's 59.4&nbsp;fs and far below conventional's 207.6&nbsp;fs.</li>
+  </ul>
+</div>
+
+<p>Put the champion beside the field, every architecture at its own engine optimum
+(<code>PLL.optimumBW</code>, canonical defaults):</p>
+<div class="tablewrap"><table>
+<thead><tr><th>Architecture</th><th>$f_{\mathrm{BW,opt}}$ (engine)</th><th>$\sigma_{\mathrm{total,min}}$</th><th>verdict at optimum BW</th></tr></thead>
+<tbody>
+<tr><td><span class="chip c-ilcm"></span><b>Calibrated ILCM</b></td><td><b>1.8 MHz (floor)</b></td><td><b>45.9 fs</b></td><td><span class="tag good">champion</span></td></tr>
+<tr><td><span class="chip c-injpll"></span>Injection-Locked PLL</td><td>1.8 MHz (floor)</td><td>59.4 fs</td><td><span class="tag good">runner-up</span></td></tr>
+<tr><td><span class="chip c-firfn"></span>FIR Fractional-N PLL</td><td>116.4 MHz</td><td>67.5 fs</td><td><span class="tag good">best fixed-BW class</span></td></tr>
+<tr><td><span class="chip c-mdll"></span>MDLL</td><td>—</td><td>≈70 fs</td><td><span class="tag good">direct-VCO, reset</span></td></tr>
+<tr><td><span class="chip c-conv"></span>Conventional</td><td>11.6 MHz</td><td>207.6 fs</td><td><span class="tag bad">baseline</span></td></tr>
+</tbody></table></div>
+<p style="font-size:13px;color:var(--ink-dim);margin-top:-.6em">The full thirteen-architecture optimum
+ranking lives on <a href="17-optimum-bandwidth.html">Page 17</a>; the ILCM's 45.9&nbsp;fs is the lowest
+entry in the table. The contrast with its fixed-BW standing (1.26, only the fifth-lowest $K$) is the
+lesson of §6.</p>
+
+<div id="ilcmU" class="chart"></div>
+<p class="figcap"><b>Fig. 15.3 — the inverted optimum, ILCM vs injpll vs conventional.</b> Total output
+jitter versus loop bandwidth from <code>PLL.totalJitterCurve('ilcm',&nbsp;{})</code>,
+<code>('injpll',&nbsp;{})</code> and <code>('conv',&nbsp;{})</code>. The conventional total (grey dashed) is
+a U with a minimum at 11.6&nbsp;MHz / 207.6&nbsp;fs. The ILCM (rose) and injpll (pink) have <em>flat</em>
+VCO terms — injection pinned them — so their totals only rise with bandwidth and reach their minima at the
+low-BW floor: ILCM at <b>45.9&nbsp;fs</b>, injpll at 59.4&nbsp;fs (open markers). The horizontal dotted
+line is the ILCM's combined VCO+injection floor; the gap below the injpll line is exactly the doubler's
+$\sqrt2$ corner win. Both axes log.</p>
+
+<h2>5. Run it — the doubler, the calibration, the optimum in forty lines</h2>
+<p>One snippet reproduces the corner-driven $K$, the $\sqrt2$ edge over plain injection, the calibration's
+$\cos\theta_0$ corner-retention, and the champion optimum. Every printed number matches the engine and the
+worked examples above.</p>
+<pre><code>import numpy as np
+
+# Canonical point and the injection machinery
+f0, fref, sig_c2c = 14.4e9, 3.6e9, 30e-15
+N        = round(f0/fref)                       # 4
+fL       = 90.71e6                              # plain-injection lock range (Page 8, Eq. 7)
+doubler  = 2                                    # reference doubler: inject at 2*fref
+fc_ilcm  = doubler*fL                           # widened VCO-suppression corner = 2*fL
+C_HP     = 1/np.sqrt(16*np.pi)                  # 0.141, the continuous high-pass constant
+
+K_ilcm   = C_HP*np.sqrt(f0/fc_ilcm)
+K_inj    = C_HP*np.sqrt(f0/fL)
+print(f"fc_ilcm  : {fc_ilcm/1e6:.0f} MHz  (= 2*fL, vs injpll's {fL/1e6:.0f} MHz)")
+print(f"K_ilcm   : 0.141*sqrt(f0/2fL) = {K_ilcm:.3f}  -&gt; sigma = {K_ilcm*sig_c2c*1e15:.1f} fs")
+print(f"K_inj    : {K_inj:.3f}   ratio K_ilcm/K_inj = {K_ilcm/K_inj:.3f}  (= 1/sqrt2, the doubler's win)")
+
+# Calibration: the static offset and what it costs uncalibrated
+for df in [0.0, 0.5*fL, 0.9*fL]:
+    th = np.arcsin(df/fL)
+    print(f"  dF={df/1e6:5.1f} MHz: theta0={np.degrees(th):4.1f} deg, "
+          f"cos(theta0)={np.cos(th):.3f} -&gt; corner {fc_ilcm*np.cos(th)/1e6:5.0f} MHz")
+# calibration drives dF->0: theta0->0, cos->1, full corner, spur nulled (-70 dBc vs -46)
+
+# Optimum bandwidth: direct-VCO term is FLAT, so the total only rises with BW -&gt; run BW low
+G_inj    = 6.0                                  # injection input-noise suppression (engine)
+sig_in0  = 60e-15                               # input jitter defined at 2 MHz
+sig_inj  = 3e-15                                # injection-source c2c jitter
+fbw      = 1.8e6                                # low-BW floor of the sweep
+vco_fixed= K_ilcm*sig_c2c                       # 37.7 fs, bandwidth-INDEPENDENT
+sig_in   = sig_in0*np.sqrt((fbw/2e6)/G_inj)     # 23.2 fs at the floor
+floor    = N*sig_inj                            # 12 fs injection-source floor
+tot      = np.sqrt(vco_fixed**2 + sig_in**2 + floor**2)
+print(f"\noptimum (BW floor {fbw/1e6:.1f} MHz): "
+      f"VCO {vco_fixed*1e15:.1f} (+) in {sig_in*1e15:.1f} (+) floor {floor*1e15:.0f} "
+      f"= {tot*1e15:.1f} fs  -- LOWEST of thirteen")
+# prints: fc 181 MHz ; K_ilcm 1.257 -&gt; 37.7 fs ; ratio 0.707 ; cos sweep 1.000/0.866/0.436 ;
+#   optimum 45.9 fs (vs injpll 59.4, conv 207.6)
+</code></pre>
+<p>The corner block reproduces $K=1.26$ and the $1/\sqrt2$ edge over plain injection to three digits; the
+calibration block prints $\cos\theta_0$ falling from 1.000 to 0.436 as the drift grows (the corner the
+calibration protects); the optimum block lands at 45.9&nbsp;fs, the lowest on the site.</p>
+
+<h3 style="margin-top:1.4em">Watch the lock tighten — the random-walk picture</h3>
+<p>The master formula is a frequency-domain statement; the same physics is clearer in the <em>time</em>
+domain, where you can watch the doubler do its work. A free-running VCO's timing error is a random walk
+(<a href="02-c2c-to-phase-noise.html">Page 2</a>); injection hauls it back toward the reference once per
+injection event, so the residual excursion between events is what survives. Plain injection corrects once
+per reference period; the ILCM's reference doubler corrects <em>twice</em> as often, so each uncorrected
+segment is half as long and the walk is held proportionally tighter. The snippet below runs the same
+seeded walk through three architectures — free-running, plain injection, and the doubled-rate ILCM — and
+measures the RMS of each, exactly the discrete per-pulse model the engine uses (<code>PLL.rwInjectionSim</code>).</p>
+<pre><code>import numpy as np
+
+f0, fref, N, sig_c2c = 14.4e9, 3.6e9, 4, 30e-15
+sigT   = sig_c2c/np.sqrt(2)                     # per-cycle period jitter
+a_inj  = 0.158                                  # per-event injection pull (a_inj = 2π f_L/f_ref)
+Tv     = 1/f0
+rng    = np.random.default_rng(7)
+Ncyc   = 2400
+x = {'free':0.0, 'inj':0.0, 'ilcm':0.0}
+hist = {k:[] for k in x}
+for k in range(Ncyc):
+    eta = sigT*rng.standard_normal()            # SAME draw for a fair race
+    x['free'] += eta
+    x['inj']  += eta
+    if k % N == 0:            x['inj']  -= a_inj*(Tv/(2*np.pi))*np.sin(2*np.pi*x['inj']/Tv)   # every N cycles
+    x['ilcm'] += eta
+    if k % (N//2) == 0:       x['ilcm'] -= a_inj*(Tv/(2*np.pi))*np.sin(2*np.pi*x['ilcm']/Tv)  # DOUBLED rate: every N/2
+    for key in x: hist[key].append(x[key])
+rms = {k: np.std(hist[k])*1e15 for k in x}
+print(f"RMS  free {rms['free']:.0f} fs   plain-inj {rms['inj']:.1f} fs   ILCM {rms['ilcm']:.1f} fs")
+print(f"ILCM/inj ratio = {rms['ilcm']/rms['inj']:.2f}  (doubled correction rate ⇒ a tighter lock)")
+# the unbounded free walk dwarfs both; ILCM's doubled-rate correction holds the walk tighter than plain injection
+</code></pre>
+<div id="ilcmTraj" class="chart"></div>
+<p class="figcap"><b>Fig. 15.5 — the doubler tightening the lock, in the time domain.</b> Seeded
+random-walk timing-error trajectories from <code>PLL.rwInjectionSim({})</code>: the free-running VCO (grey,
+its walk runs off the top of the frame), plain injection correcting once per reference period (pink), and
+the calibrated ILCM correcting <em>twice</em> as often through the reference doubler (rose). All three see
+the <em>identical</em> noise draws, so the only difference is the correction <em>rate</em> — the ILCM's
+doubled rate halves each uncorrected segment and visibly holds the walk tighter than plain injection
+(legend shows the engine RMS in fs). The MDLL's hard reset (green dashed) is tighter still but pays the
+$\tfrac12\sqrt N$ reset penalty the injection family avoids. This is the same per-pulse model the
+optimum-BW number rests on — the figure is the picture behind the $\sqrt2$.</p>
+
+<h2>6. Two tables, one lesson — fixed-BW rank ≠ optimum-BW rank</h2>
+<p>The ILCM is the site's cleanest illustration of a theme that runs through the whole comparison: a
+fixed-bandwidth $K$ and an optimum-bandwidth total measure <em>different things</em>, and an architecture
+can place very differently on the two. At <b>fixed 2-MHz bandwidth</b> the ILCM is only the fifth-lowest
+$K$ of the thirteen — the fractional-N pair, the cascade and the MDLL all show a lower $K$, because they
+reach even wider corners (a ΔΣ-removed $f_{\mathrm{ref}}/4$, a split-N $f_{\mathrm{int}}/20$, a reset to
+$f_{\mathrm{ref}}$):</p>
+<div class="tablewrap"><table>
+<thead><tr><th>Architecture</th><th>corner $f_{c,\mathrm{arch}}$</th><th>$K=\sigma_{\mathrm{PLL,VCO}}/\sigma_{\mathrm{VCO,c2c}}$</th><th>rel. to conv</th></tr></thead>
+<tbody>
+<tr><td><span class="chip c-firfn"></span>FIR / DTC Fractional-N</td><td>$f_{\mathrm{ref}}/4=900$ MHz</td><td>0.564</td><td>0.047</td></tr>
+<tr><td><span class="chip c-casc"></span>Cascaded PLL</td><td>$f_{\mathrm{int}}/20=360$ MHz</td><td>0.892</td><td>0.075</td></tr>
+<tr><td><span class="chip c-mdll"></span>MDLL</td><td>reset $\approx f_{\mathrm{ref}}=3.6$ GHz</td><td>1.00</td><td>0.084</td></tr>
+<tr><td><span class="chip c-ilcm"></span><b>Calibrated ILCM</b></td><td><b>$2f_L=181$ MHz</b></td><td><b>1.26</b></td><td><b>0.105</b></td></tr>
+<tr><td><span class="chip c-injpll"></span>Injection-Locked PLL</td><td>$f_L=90.7$ MHz</td><td>1.78</td><td>0.148</td></tr>
+<tr><td><span class="chip c-conv"></span>Conventional &amp; input-side family</td><td>$f_{\mathrm{BW}}=2$ MHz</td><td>11.97</td><td>1.00</td></tr>
+</tbody></table></div>
+<p>Yet at <b>each architecture's own optimum bandwidth</b> the ILCM is <em>first</em> (45.9 fs), and the
+fractional-N pair that beat it on fixed $K$ finish behind (67.5 fs). The reason is the whole point of §4:
+the ILCM suppresses the VCO <em>directly</em>, so it parks at the input-noise floor at a tiny loop
+bandwidth, while the fractional-N loops achieve their wide corner only by running a <em>wide loop</em>
+(116 MHz), which lets in proportionally more input noise. Direct-VCO suppression wins the metric that a
+real clock cares about — total jitter at the best operating point — even when it loses the fixed-BW
+beauty contest.</p>
+
+<div class="key">
+  <span class="callout-t">The contrast to teach: the doubler raises the corner, the calibration keeps it, direct-VCO wins the optimum</span>
+  <p style="margin:.2em 0 0">Read the ILCM as two independent engineering moves bolted onto a known-good
+  mechanism. The <b>doubler</b> widens the injection corner $f_L\to2f_L$, a clean $\sqrt2$ improvement in
+  $K$ (1.78&nbsp;→&nbsp;1.26). The <b>calibration</b> makes that corner dependable across PVT and nulls the
+  $-46$-dBc spur to $-70$&nbsp;dBc — the difference between a lab demo and a product. And the underlying
+  <b>direct-VCO</b> mechanism, inherited from the injection-locked PLL, is what lets the ILCM run its loop
+  bandwidth at the floor and finish first at optimum bandwidth (45.9&nbsp;fs), ahead of every other
+  architecture on the site. Fixed-BW $K$ ranks it fifth; the metric that matters ranks it first.</p>
+</div>
+
+<div id="ilcmK" class="chart"></div>
+<p class="figcap"><b>Fig. 15.4 — fixed-bandwidth VCO-jitter ratio $K$, all thirteen architectures.</b>
+From <code>PLL.jitterRatioTable({})</code> at the canonical point. The ILCM's 1.26 (rose) sits between the
+MDLL (1.00) and plain injection (1.78) — its $2f_L=181$-MHz corner is twice the injpll's and $90\times$ the
+conventional 2-MHz corner. The fractional-N pair, cascade and MDLL show lower $K$ at fixed BW, but the
+ILCM overtakes all of them at <em>optimum</em> bandwidth (§6); the bar chart and the optimum ranking tell
+opposite stories on purpose.</p>
+<div class="readout" id="ilcmReadout">computing engine values…</div>
+
+<h2>7. Penalties — what the calibration and doubler cost</h2>
+<ul>
+<li><b>Calibration-loop complexity and dither.</b> The background frequency-tracking loop is real
+hardware: a phase-offset detector, a digital accumulator, a coarse cap-DAC on the VCO. Its quantization
+and the dither it injects to stay centered add a small noise floor and a settling time; a poorly designed
+calibration can itself become a spur source if its update tones land in band.</li>
+<li><b>Doubler-path noise.</b> Generating a clean $2f_{\mathrm{ref}}$ costs an edge-combiner or XOR whose
+own jitter and duty-cycle error feed the injection. A duty-cycle error in the doubled clock injects on
+unequal edges, re-introducing exactly the kind of periodic error the calibration is trying to null —
+careful duty-cycle correction is part of the design.</li>
+<li><b>Residual PVT and finite calibration bandwidth.</b> The calibration tracks slowly; fast supply or
+temperature transients can momentarily push $\Delta f$ off-center before the loop catches up, briefly
+re-opening the $\cos\theta_0$ corner loss and the spur. The architecture is robust, not infinitely fast.</li>
+<li><b>The injection-source floor.</b> Like every injection architecture, the cleanliness of the injected
+edge sets a hard floor ($N\sigma_{\mathrm{inj}}=12$ fs here): the ILCM can suppress the VCO below the
+injection's own jitter no more than the injection allows. Doubling the injection rate also doubles the
+opportunities for injection-source noise to enter.</li>
+</ul>
+
+<h3>The calibration loop's design space — where the real engineering lives</h3>
+<p>The master formula scores none of this, but the calibrated ILCM lives or dies on how the background
+frequency-tracking loop (FTL) is dimensioned. Three knobs set its character, and they trade against one
+another:</p>
+<ul>
+<li><b>FTL bandwidth $f_{\mathrm{cal}}$.</b> The tracking loop must be <em>fast enough</em> to chase PVT
+drift (a temperature ramp moves $f_{0,\mathrm{free}}$ on a millisecond-to-second scale) yet <em>slow
+enough</em> that its own quantization and update activity do not modulate the output in band. The
+standard rule is $f_{\mathrm{cal}}\ll f_{\mathrm{BW}}$ — a few kHz here, three orders below the 2-MHz
+loop — so the FTL sits far under every noise band that the integrated-jitter number sees. Too fast and
+the FTL becomes a noise source; too slow and the $\cos\theta_0$ corner loss of §3 re-opens during
+transients.</li>
+<li><b>Dither spectrum.</b> A digital FTL parks the cap-DAC between two codes and dithers to resolve
+sub-LSB centering. That dither is a deterministic sequence — if its tones fall in band they appear as
+spurs, exactly the thing the calibration exists to remove. Good designs shape the dither (a high-pass /
+ΣΔ pattern) so its energy lands above the loop bandwidth or scrambles into noise, the same discipline the
+<a href="10-dtc-fractional-n.html">DTC fractional-N</a> loop applies to its gain calibration.</li>
+<li><b>Tracking time constant &amp; acquisition.</b> $\tau_{\mathrm{cal}}\sim1/(2\pi f_{\mathrm{cal}})$
+sets how long the loop takes to re-centre after a disturbance, and the coarse cap-DAC's range/resolution
+sets the PVT span it can cover and the residual $\Delta f$ it leaves between codes. That residual is the
+floor on how small $\theta_0$ — and hence the spur and the $\cos\theta_0$ corner loss — can be driven; it
+is the quantitative reason the spur lands at $-70$ dBc rather than $-\infty$.</li>
+</ul>
+<p>The lesson is the one the <a href="18-modern-digital-landscape.html">landscape survey</a> (§4) draws
+for the whole site: a calibration loop never appears as an $f_c$ in $K=c\sqrt{f_0/f_c}$ — its entire job
+is to make the <em>assumed</em> $f_c$ and the <em>assumed</em> $\theta_0\approx0$ true in silicon over
+temperature. The ILCM's headline 46 fs is a closed-form number; the FTL is the engineering that makes it
+real, and dimensioning it is where a designer actually spends their time.</p>
+
+<div class="note">
+  <span class="callout-t">Where it shines — the injpll use-case, made robust</span>
+  <p style="margin:.2em 0 0">Anywhere the injection-locked PLL is the right answer — a low-jitter
+  multiplying clock generator that needs the VCO suppressed far past a stable loop bandwidth — the
+  calibrated ILCM is the <em>same answer without the asterisks</em>. Plain injection demands that
+  $f_{0,\mathrm{free}}$ be trimmed to $N f_{\mathrm{ref}}$ and stay there; the ILCM's background loop does
+  that trimming continuously and for free, so the design survives PVT, the spur stays buried, and the lock
+  never wanders to a slip. That robustness, plus the doubler's $\sqrt2$ corner win, is why this topology
+  holds FoM records for integer-N multiplying clocks (Elkholy &amp; Hanumolu 2015/2019). When the spec is
+  "lowest absolute jitter at a multiplied clock, in production silicon," the ILCM is the architecture on
+  this site that delivers it.</p>
+</div>
+
+<h2>8. Standing among the thirteen</h2>
+<p>The ILCM closes the deep-dive sequence as the architecture that takes the best <em>mechanism</em> on
+the site — direct VCO suppression by injection — and removes the two practical limits that kept its plain
+form (the injection-locked PLL) out of the record books. At fixed bandwidth it ranks fifth on $K$ (1.26,
+between MDLL and injpll); at the bandwidth every architecture actually runs, it ranks <b>first</b> on
+total jitter (45.9 fs). The ordering at fixed BW (SPEC §9):</p>
+<p style="margin:.3em 0 1em"><b>FIR-FracN ≈ DTC-FracN &lt; Cascaded &lt; MDLL &lt; ILCM &lt; InjPLL ≪ FPEC ≲
+AFPLL ≪ SSPLL ≈ OSPLL ≈ ADPLL ≈ BangBang ≈ Conventional</b> — but at optimum BW the order inverts at the
+top, with ILCM the champion, injpll second, MDLL third, the fractional-N pair fourth.</p>
+
+<h2>9. Final answer</h2>
+<div class="key">
+  <span class="callout-t">Final-answer card — Calibrated ILCM (SPEC §11)</span>
+  <ul style="margin:.3em 0 0">
+  <li><b>Fixed-BW VCO ratio:</b> $K_{\mathrm{ilcm}}=0.141\sqrt{f_0/2f_L}\approx\mathbf{1.26}$ (37.7 fs) —
+      between the MDLL (1.00) and plain injection (1.78), the doubler-widened injection corner
+      $2f_L=181$ MHz; $0.105\times$ conventional. The doubler buys exactly a $\sqrt2$ reduction over the
+      injection-locked PLL's 1.78.</li>
+  <li><b>Optimum-BW total:</b> direct-VCO, so the VCO term is flat and the loop runs at the bandwidth
+      floor ⇒ $\sigma_{\mathrm{total,min}}\approx\mathbf{46}$ fs — <b>the lowest of all thirteen
+      architectures</b>, ahead of injpll's 59.4 fs and the fractional-N pair's 67.5.</li>
+  <li><b>Mechanism:</b> <span class="tag good">direct VCO reduction (calibrated injection)</span> — a
+      reference doubler widens the corner to $2f_L$ and a background frequency-tracking loop centers
+      $f_{0,\mathrm{free}}$ to null the spur ($-70$ dBc) and hold the corner across PVT.</li>
+  <li><b>Main penalty:</b> calibration-loop complexity/dither, doubler-path noise and duty-cycle error,
+      residual PVT during fast transients, and the injection-source floor $N\sigma_{\mathrm{inj}}=12$ fs.</li>
+  <li><b>Best for:</b> <b>the injection-locked PLL's use-case, made robust in silicon</b> — lowest
+      absolute jitter at a multiplied clock, with the spur and PVT drift that cap plain injection
+      engineered away (Elkholy &amp; Hanumolu 2015/2019 FoM-record class; Helal &amp; Perrott 2009
+      background-calibration origin).</li>
+  </ul>
+</div>
+
+<p style="margin-top:1.6em">The ILCM is the <a href="08-injection-locked.html">injection-locked PLL</a>
+with its two practical limits removed — see that page for the Adler model, the lock range $f_L$, and the
+pseudo-locking and spur mechanisms this architecture calibrates away. Compare it against the other
+direct-VCO architectures — the <a href="07-mdll.html">MDLL</a>'s reset and the
+<a href="14-cascaded.html">cascade</a>'s split-N — and see where it lands against all twelve others at
+<a href="16-fixed-bandwidth.html">fixed bandwidth</a> (fifth-lowest $K$) and
+<a href="17-optimum-bandwidth.html">optimum bandwidth</a> (the champion). Tune the doubler and calibration
+in the <a href="19-simulator.html">interactive simulator</a>, and find every equation and the full engine
+in the <a href="20-appendix.html">appendix</a>. With this thirteenth architecture the deep dives are
+complete; the <a href="18-modern-digital-landscape.html">modern PLL landscape</a> survey asks what the
+master formula still misses.</p>
+
+<!-- ===== shared script stack (identical on every page) ===== -->
+<script src="vendor/plotly/plotly.min.js" charset="utf-8"></script>
+<script defer src="vendor/katex/katex.min.js"></script>
+<script defer src="vendor/katex/contrib/auto-render.min.js"></script>
+<script src="js/pll-core.js"></script>
+<script src="js/charts.js"></script>
+<script src="js/nav.js"></script>
+<script defer src="js/katex-setup.js"></script>
+<!-- PAGE SCRIPT -->
+<script>
+/* page-specific chart drawing. Runs after nav.js has restructured the body.
+   Chart divs keep their ids. Use PLL.* (engine) + PLLCharts.* (theme).
+   All numeric labels are COMPUTED from the engine so they can never drift. */
+(function () {
+  var C = PLL.COLORS, P = PLL.defaults, LBL = PLL.LABELS;
+  var fL = PLL.fL({});                          // 90.7 MHz plain-injection lock range
+  var fcI = PLL.fcArch('ilcm', {});             // 181 MHz = 2*fL doubler-widened corner
+  var fBW = P.fBW;                              // 2 MHz canonical loop
+  function lg(v) { return Math.log10(v); }      // log-axis shapes/annotations take log10 coords
+
+  // Fig 15.1 — the doubled VCO-suppression corner: ilcm vs injpll vs conv vs free-running
+  (function () {
+    var il = PLL.phaseNoise('ilcm', {});
+    var ij = PLL.phaseNoise('injpll', {});
+    var cv = PLL.phaseNoise('conv', {});
+    var traces = [
+      { x: il.f, y: il.free, name: 'free-running VCO (1/f²)', mode: 'lines',
+        line: { color: C.conv, width: 1.5, dash: 'dash' } },
+      { x: cv.f, y: cv.L, name: 'Conventional PLL (f_c = 2 MHz)', mode: 'lines',
+        line: { color: C.conv, width: 2 } },
+      { x: ij.f, y: ij.L, name: 'Injection-Locked PLL (f_c = f_L = 91 MHz)', mode: 'lines',
+        line: { color: C.injpll, width: 2 } },
+      { x: il.f, y: il.L, name: 'Calibrated ILCM (f_c = 2f_L = 181 MHz)', mode: 'lines',
+        line: { color: C.ilcm, width: 2.6 } }
+    ];
+    // injection spur diamonds: injpll (−46 dBc) vs ilcm calibrated (−70 dBc)
+    function spurPt(pn, color, nm) {
+      if (!pn.spurs || !pn.spurs.length) return null;
+      var s = pn.spurs[0];
+      // place the diamond on the in-band noise level + spur height is conveyed by the dBc label
+      return { x: [s.f], y: [s.dBc + (-90)], mode: 'markers+text', name: nm,
+               marker: { color: color, size: 11, symbol: 'diamond' },
+               text: ['  ' + s.dBc + ' dBc'], textposition: 'middle right',
+               textfont: { color: color, size: 11 } };
+    }
+    var sj = spurPt(ij, C.injpll, 'injpll spur'); if (sj) traces.push(sj);
+    var si = spurPt(il, C.ilcm, 'ILCM spur (calibrated)'); if (si) traces.push(si);
+    PLLCharts.plot('ilcmCorner', traces, {
+      x: { type: 'log', title: 'Offset frequency (Hz)' },
+      y: { title: 'L(f)  (dBc/Hz)' }, legendH: true,
+      shapes: [PLLCharts.vline(lg(fBW), C.conv), PLLCharts.vline(lg(fL), C.injpll, 'dash'),
+               PLLCharts.vline(lg(fcI), C.ilcm, 'dash')],
+      annotations: [PLLCharts.ann(lg(fBW), 0.06, ' f_BW = 2 MHz', C.conv),
+                    PLLCharts.ann(lg(fL), 0.16, ' f_L = ' + (fL / 1e6).toFixed(0) + ' MHz', C.injpll),
+                    PLLCharts.ann(lg(fcI), 0.06, ' 2f_L = ' + (fcI / 1e6).toFixed(0) + ' MHz', C.ilcm)]
+    });
+  })();
+
+  // Fig 15.2 — calibration: static offset θ0 and corner-retention cosθ0 vs frequency error Δf
+  (function () {
+    var n = 121, df = [], th = [], cosr = [];
+    for (var i = 0; i < n; i++) {
+      var x = (i / (n - 1)) * fL;                // Δf from 0 to f_L
+      df.push(x / 1e6);
+      var t = Math.asin(Math.min(0.999999, x / fL));
+      th.push(t * 180 / Math.PI);
+      cosr.push(Math.cos(t));
+    }
+    PLLCharts.plot('ilcmCal', [
+      { x: df, y: th, name: 'θ₀ = sin⁻¹(Δf/f_L)  (deg)', mode: 'lines',
+        line: { color: C.ilcm, width: 2.6 }, yaxis: 'y' },
+      { x: df, y: cosr, name: 'corner retention  cos θ₀', mode: 'lines',
+        line: { color: PLLCharts.DIM, width: 1.8, dash: 'dash' }, yaxis: 'y2' },
+      { x: [0], y: [0], mode: 'markers+text', name: 'calibrated (Δf→0)',
+        marker: { color: '#7ee0c0', size: 12, symbol: 'circle', line: { width: 1.5, color: '#1b2435' } },
+        text: ['  calibrated: θ₀≈0, full corner, spur nulled'], textposition: 'top right',
+        textfont: { color: '#7ee0c0', size: 11 }, yaxis: 'y' },
+      { x: [fL / 1e6], y: [90], mode: 'markers+text', name: 'cycle slip (|Δf|=f_L)',
+        marker: { color: C.injpll, size: 11, symbol: 'x' },
+        text: ['slip  '], textposition: 'middle left', textfont: { color: C.injpll, size: 11 }, yaxis: 'y' }
+    ], {
+      x: { title: 'free-running frequency error  Δf = f₀,free − N·f_ref  (MHz)' },
+      y: { title: 'static phase offset θ₀ (deg)', range: [0, 95] },
+      y2: { title: 'cos θ₀ (corner retention)', overlaying: 'y', side: 'right', range: [0, 1.05] },
+      legendH: true
+    });
+  })();
+
+  // Fig 15.3 — inverted optimum: ilcm vs injpll vs conv U-curves
+  (function () {
+    var il = PLL.totalJitterCurve('ilcm', {});
+    var ij = PLL.totalJitterCurve('injpll', {});
+    var cv = PLL.totalJitterCurve('conv', {});
+    var oi = PLL.optimumBW('ilcm', {});
+    var oj = PLL.optimumBW('injpll', {});
+    var oc = PLL.optimumBW('conv', {});
+    var fl = Math.sqrt(il.vcoFixed + il.floor2) * 1e15;   // combined VCO+injection floor
+    function mhz(a) { return a.fBW.map(function (v) { return v / 1e6; }); }
+    function fs(a) { return a.total.map(function (v) { return v * 1e15; }); }
+    PLLCharts.plot('ilcmU', [
+      { x: mhz(cv), y: fs(cv), name: 'conventional total (U-curve)', mode: 'lines',
+        line: { color: C.conv, width: 1.8, dash: 'dash' } },
+      { x: mhz(ij), y: fs(ij), name: 'injpll total (flat VCO)', mode: 'lines',
+        line: { color: C.injpll, width: 2 } },
+      { x: mhz(il), y: fs(il), name: 'ILCM total (flat VCO)', mode: 'lines',
+        line: { color: C.ilcm, width: 2.6 } },
+      { x: mhz(il), y: mhz(il).map(function () { return fl; }),
+        name: 'ILCM VCO+injection floor (' + fl.toFixed(0) + ' fs)', mode: 'lines',
+        line: { color: PLLCharts.DIM, width: 1.4, dash: 'dot' } },
+      { x: [oi.fBWopt / 1e6], y: [oi.sigmaTotalMin * 1e15], mode: 'markers+text', name: 'ILCM optimum',
+        marker: { color: C.ilcm, size: 11, symbol: 'circle-open', line: { width: 2 } },
+        text: ['  ' + (oi.sigmaTotalMin * 1e15).toFixed(0) + ' fs — champion'], textposition: 'bottom right',
+        textfont: { color: C.ilcm, size: 11 } },
+      { x: [oj.fBWopt / 1e6], y: [oj.sigmaTotalMin * 1e15], mode: 'markers+text', name: 'injpll optimum',
+        marker: { color: C.injpll, size: 9, symbol: 'circle-open', line: { width: 2 } },
+        text: ['  ' + (oj.sigmaTotalMin * 1e15).toFixed(0) + ' fs'], textposition: 'top right',
+        textfont: { color: C.injpll, size: 11 } },
+      { x: [oc.fBWopt / 1e6], y: [oc.sigmaTotalMin * 1e15], mode: 'markers', name: 'conv optimum',
+        marker: { color: C.conv, size: 8, symbol: 'circle-open', line: { width: 2 } } }
+    ], {
+      x: { type: 'log', title: 'Loop bandwidth f_BW (MHz)' },
+      y: { type: 'log', title: 'total output jitter (fs)' }, legendH: true
+    });
+  })();
+
+  // Fig 15.4 — fixed-BW K bar chart, all thirteen, plus engine readouts
+  (function () {
+    var rows = PLL.jitterRatioTable({});
+    PLLCharts.plot('ilcmK', [{
+      type: 'bar', orientation: 'h',
+      x: rows.map(function (r) { return r.K; }).reverse(),
+      y: rows.map(function (r) { return LBL[r.arch]; }).reverse(),
+      marker: { color: rows.map(function (r) { return C[r.arch]; }).reverse() },
+      text: rows.map(function (r) { return r.K.toFixed(r.K < 1 ? 3 : 2); }).reverse(),
+      textposition: 'outside', cliponaxis: false
+    }], { x: { title: 'K = σ_PLL,VCO / σ_VCO,c2c   (fixed f_BW = 2 MHz)' }, y: {},
+          showlegend: false, margin: { l: 170, r: 46, t: 12, b: 46 } });
+    var ro = document.getElementById('ilcmReadout');
+    if (ro) {
+      var k = PLL.kArch('ilcm', {}), kj = PLL.kArch('injpll', {}), kc = PLL.kArch('conv', {});
+      var oi = PLL.optimumBW('ilcm', {});
+      ro.innerHTML =
+        "<div class='r'><b>" + k.toFixed(3) + "</b><span>K_ilcm (PLL.kArch), corner 2·f_L = " + (fcI / 1e6).toFixed(0) + " MHz</span></div>" +
+        "<div class='r'><b>" + (PLL.sigmaVco('ilcm', {}) * 1e15).toFixed(1) + " fs</b><span>σ_PLL,VCO,ilcm = K·σ_c2c at σ_c2c = 30 fs</span></div>" +
+        "<div class='r'><b>" + (k / kj).toFixed(3) + "</b><span>relative to plain injection (1/√2 — the doubler's corner win)</span></div>" +
+        "<div class='r'><b>" + (k / kc).toFixed(3) + "</b><span>relative to conventional — a " + (kc / k).toFixed(1) + "× reduction</span></div>" +
+        "<div class='r'><b>" + (oi.fBWopt / 1e6).toFixed(1) + " MHz / " + (oi.sigmaTotalMin * 1e15).toFixed(0) + " fs</b><span>optimum-BW point — the LOWEST of thirteen (PLL.optimumBW('ilcm'))</span></div>";
+    }
+  })();
+
+  // Fig 15.5 — random-walk trajectories: the doubler tightening the lock (time domain)
+  (function () {
+    var d = PLL.rwInjectionSim({});
+    PLLCharts.plot('ilcmTraj', [
+      { x: d.t, y: d.series.none, name: 'free-running VCO (' + d.rms.none.toFixed(2) + ' ps)',
+        mode: 'lines', line: { color: C.conv, width: 1.3, dash: 'dot' } },
+      { x: d.t, y: d.series.mdll, name: 'ideal MDLL reset (' + d.rms.mdll.toFixed(3) + ')',
+        mode: 'lines', line: { color: C.mdll, width: 1.4, dash: 'dash' } },
+      { x: d.t, y: d.series.inj, name: 'plain injection, rate f_ref (' + d.rms.inj.toFixed(3) + ')',
+        mode: 'lines', line: { color: C.injpll, width: 1.7 } },
+      { x: d.t, y: d.series.ilcm, name: 'calibrated ILCM, rate 2·f_ref (' + d.rms.ilcm.toFixed(3) + ')',
+        mode: 'lines', line: { color: C.ilcm, width: 2.4 } }
+    ], { x: { title: 'VCO cycle  (plain injection every N = ' + P.N + ', ILCM every N/2)' },
+         y: { title: 'timing error  x(k)  (ps)' }, legendH: true });
+  })();
+})();
+</script>
+</body>
+</html>

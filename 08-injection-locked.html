@@ -1,0 +1,937 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Injection-locked PLL deep dive (Lee & Wang 2009 JSSC) at the canonical 14.4-GHz, N=4 point: subharmonic injection, noise shaping, lock range f_L = 90.7 MHz, Adler model, pseudo-locking, PVT tolerance, and the Monte-Carlo-verified K_inj = 1.78 model.">
+<link rel="icon" href="favicon.svg">
+<title>Injection-Locked PLL Deep Dive — Lee 2009 JSSC | Thirteen PLL Architectures</title>
+<link rel="stylesheet" href="vendor/katex/katex.min.css">
+<link rel="stylesheet" href="css/site.css">
+</head>
+<body data-page="08">
+
+<!-- CONTENT -->
+<div class="crumb">Page 8 · Architecture 6 of 13 · the flagship deep dive</div>
+<h1>Injection-Locked PLL Deep Dive<br><span style="font-size:.62em;color:var(--ink-dim)">Subharmonically Injection-Locked PLLs — Jri Lee &amp; Huaide Wang, IEEE JSSC 2009</span></h1>
+<p class="subtitle">The four loop-based architectures (Pages 3–6) suppress VCO phase noise by acting on
+the <em>loop</em>, and the MDLL (Page 7) erases it by <em>replacing</em> an edge. This architecture does
+something different again: a clean subrate reference periodically <em>pulls</em> the running oscillator's
+zero crossings back into place, while a PLL runs underneath to keep the frequency exactly right over
+PVT. Two mechanisms, one output — injection suppresses the noise up to the lock range
+$f_L\approx90.7$ MHz ($45\times$ the loop bandwidth at our canonical point), the loop guarantees the
+frequency.</p>
+
+<div class="paper">
+  <span class="callout-t">The paper</span>
+  Jri Lee and Huaide Wang, <a href="https://cc.ee.ntu.edu.tw/~jrilee/publications/Subharmonic_PLL_J.pdf" target="_blank" rel="noopener">“Study of Subharmonically Injection-Locked PLLs,”</a>
+  <em>IEEE J. Solid-State Circuits</em>, vol. 44, no. 5, pp. 1539–1553, May 2009. Two 20-GHz CMOS
+  prototypes: chip&nbsp;A (cascade ×5·×4 from a 1-GHz reference, N=20 total, −113&nbsp;dBc/Hz @1-MHz offset,
+  <b>149&nbsp;fs</b> RMS, 38&nbsp;mW from 1.3&nbsp;V); chip&nbsp;B (single-step ×8 from 2.5&nbsp;GHz with double-edge locking,
+  −123&nbsp;dBc/Hz @1-MHz offset, <b>85&nbsp;fs</b> RMS, 105&nbsp;mW) — the lowest jitter of any 20-GHz PLL at
+  publication. Every equation on this page is keyed to the paper, and the engine's $Q=10$ and
+  $I_{\mathrm{inj}}/I_{\mathrm{osc}}=0.5$ are calibrated to its measurements (chip-A lock range ≈25&nbsp;MHz,
+  pseudo-lock tone spacing ≈1.8&nbsp;MHz, spurs −46/−55&nbsp;dBc). The paper's chips are its own operating
+  points; every <em>site</em> number below is re-derived at the canonical point
+  $f_0=14.4$ GHz, $f_{\mathrm{ref}}=3.6$ GHz, $N=4$, $f_{\mathrm{BW}}=2$ MHz,
+  $\sigma_{\mathrm{VCO,c2c}}=30$ fs.
+</div>
+
+<div class="warnbox">
+  <span class="callout-t">Three things this architecture is NOT</span>
+  <ul style="margin:.3em 0 0">
+    <li>It is <b>not an MDLL</b>. MDLL <em>replaces</em> an edge (hard reset, truncates the random walk).
+        Injection <em>pulls</em> the running oscillator (soft, finite correction inside a lock range). §9.</li>
+    <li>It is <b>not an SSPLL</b>. SSPLL <em>samples</em> the VCO to cut PD/CP noise on the input side.
+        Injection acts <em>directly on the VCO phase trajectory</em>. §10.</li>
+    <li>It is <b>not a bare injection-locked oscillator</b>. Without the PLL, PVT drift walks the VCO's
+        free-running frequency out of the narrow lock range and the locking simply fails. The PLL is
+        mandatory (paper Fig. 3(c)). §1, §13.</li>
+  </ul>
+</div>
+
+<h2>1. What subharmonic injection locking does</h2>
+<p>A free-running LC VCO oscillates at $f_0=14.4$ GHz, period $T_{\mathrm{vco}}=69.4$ ps. We take a
+clean reference at a <em>subrate</em> frequency $f_0/N=3.6$ GHz and, on each reference edge, fire a
+short current pulse into the tank — width ≈ half a VCO period, $34.7$ ps here (the paper's 20-GHz
+chips use ≈25-ps pulses for the same reason), on rising edges only to avoid duty-cycle-distortion DJ.
+Once every $N=4$ VCO cycles the pulse nudges the oscillator's zero crossing toward the clean reference
+edge. The oscillator keeps running the whole time — its phase is simply <em>pulled</em> a little at
+each pulse.</p>
+<p>Why does this lower phase noise? A free-running VCO accumulates timing error as a random walk
+(Wiener process, <a href="02-c2c-to-phase-noise.html">Page 2</a>): variance $\sigma_T^2$ added per
+cycle, with $\sigma_T=\sigma_{\mathrm{VCO,c2c}}/\sqrt2$. The accumulated timing error after a wait
+$\tau$ has RMS $\sqrt{D\tau}$, where $D=\sigma_T^2 f_0=\tfrac12\sigma_{\mathrm{VCO,c2c}}^2 f_0$ is the
+diffusion rate — the canonical $1/f^2$ phase-noise line in the frequency domain. Injection adds the
+one thing a free oscillator lacks: a <b>restoring force on phase</b>. Each pulse is derived from a
+low-noise reference, so the slowly accumulating phase error is periodically clawed back toward a clean
+edge — the random walk is repeatedly re-anchored before it can wander far. This is the same physics
+Adler and Razavi describe for injection locking, applied at a subharmonic and combined with a
+frequency-tracking loop.</p>
+
+<div class="note">
+  <span class="callout-t">WORKED EXAMPLE — how fast the free walk diverges, and how often we re-anchor</span>
+  <p style="margin:.2em 0 0">Diffusion rate at the canonical point:
+  $D=\tfrac12\sigma_{\mathrm{VCO,c2c}}^2 f_0=\tfrac12(30\,\mathrm{fs})^2\times14.4\times10^9
+  =6.48\times10^{-18}\ \mathrm{s^2/s}$. Free-running accumulated jitter $\sqrt{D\tau}$:</p>
+  <ul style="margin:.2em 0 0">
+    <li>over one injection period $\tau=1/f_{\mathrm{ref}}=277.8$ ps:
+        $\sqrt{6.48\times10^{-18}\times277.8\times10^{-12}}=42.4$ fs $=\sqrt{N}\,\sigma_T$ — exactly
+        the per-event noise $\sqrt{N}\sigma_T=\sqrt4\times21.2$ fs the discrete model of §5 uses;</li>
+    <li>over $\tau=1\ \mu$s: $2.55$ ps — already 3.7% of a VCO period, i.e. $13^\circ$ of phase
+        wander accumulated every microsecond;</li>
+    <li>over $\tau=1$ ms: $80.5$ ps — <b>more than a full VCO period</b> (69.4 ps): the free oscillator
+        has lost track of which cycle it is on.</li>
+  </ul>
+  <p style="margin:.3em 0 0">Injection re-anchors the walk every 277.8 ps, when only ≈42 fs of error
+  has accrued. That cadence — correct before the error grows — is the whole game.</p>
+</div>
+
+<div class="key">
+  <span class="callout-t">Why subrate, and why a PLL underneath</span>
+  A PLL exists to make a high $f_0$ from a low $f_{\mathrm{ref}}$, so the injection must be
+  <b>subharmonic</b> ($N&gt;1$) — fundamental injection needs a source already at $f_0$, which a
+  synthesizer does not have. But an LC tank's lock range is narrow: $f_L=90.7$ MHz here (§4), only
+  <b>0.63%</b> of $f_0$ — a mere ±1% PVT drift of the free-running frequency (±144 MHz) overshoots the
+  entire one-sided lock range by ×1.6. Left alone, the VCO wanders off the $N$-th harmonic of the
+  injection and locking collapses; the paper measures real lock ranges 3–5× <em>below</em> the Eq.-7
+  theory, which makes the margin even thinner. The PLL continuously parks the VCO's free-running
+  frequency on $N f_{\mathrm{ref}}$ so the injection always lands inside its lock range.
+  <b>Injection suppresses the noise; the PLL guarantees the frequency and the PVT robustness.</b> A bare
+  injection-locked oscillator is never practical as a standalone frequency synthesizer.
+</div>
+
+<h2>2. The noise-shaping phenomenon (paper §II-A, Eq. 5)</h2>
+<p>First, the in-band floor. Inside the lock range the output's zero crossings track the injected
+edge, so output and injection share the same <em>timing</em> error: $x_{\mathrm{out}}=x_{\mathrm{inj}}$.
+Converting timing to phase at each signal's own frequency,
+$\phi_{\mathrm{out}}=2\pi f_0\,x$ while $\phi_{\mathrm{inj}}=2\pi f_{\mathrm{ref}}\,x$, hence
+$\phi_{\mathrm{out}}=(f_0/f_{\mathrm{ref}})\,\phi_{\mathrm{inj}}=N\phi_{\mathrm{inj}}$. Power spectral
+densities go as the square: the floor is the injection-source profile <b>raised by
+$20\log_{10}N$ dB</b> — at our $N=4$ that is only $+12.0$ dB, one of the quiet advantages of a low
+subharmonic ratio. Crucially, this floor replaces <em>both</em> the VCO noise <em>and</em> the
+PFD/CP/divider noise a normal loop would admit (the paper notes the PFD and CP noise “also gets
+suppressed by the injection locking”). The paper models the output spectrum as three regions (good
+regime $f_{\mathrm{BW}}\le f_L$):</p>
+$$ S_{\phi,\mathrm{out}}(f)\approx
+\begin{cases}
+S_{\phi,\mathrm{inj}}(f)+20\log_{10}N & f&lt;f_{\mathrm{BW}} & \text{(I: flat suppressed floor)}\\[3pt]
+\text{log-linear ramp to }S_{\phi,\mathrm{VCO}} & f_{\mathrm{BW}}&lt;f&lt;f_{L} & \text{(II: injection fades)}\\[3pt]
+S_{\phi,\mathrm{VCO}}(f) & f&gt;f_{L} & \text{(III: free-running VCO)}
+\end{cases}\tag{5}$$
+<p>The physics of the upper corner is the paper's footnote 4: a phase-noise component at offset $f_m$
+is a phase wander at rate $f_m$. For $f_m&gt;f_L$ the wander is too fast — the injection, arriving at a
+finite rate with a finite pull, has no chance to correct it within a wander period, so the VCO's own
+noise re-emerges. <b>The effective VCO-noise corner is $\max(f_{\mathrm{BW}},f_L)=f_L$ in a good
+design</b> — the lock range, not the loop bandwidth. At the canonical point Region II spans
+$2$ MHz → $90.7$ MHz: a factor of $45$ in frequency that the loop alone could never cover.</p>
+
+<div class="note">
+  <span class="callout-t">WORKED EXAMPLE — placing the free-running line that Regions II–III ride on</span>
+  <p style="margin:.2em 0 0">White-FM noise only (real VCOs add a $1/f^3$ flicker region below the
+  flicker corner — not modeled here). From SPEC §2,
+  $S_{\phi,\mathrm{VCO}}(f)=(2\pi f_0)^2 D/(2\pi f)^2 = f_0^2 D/f^2$ in rad²/Hz, and the SSB phase
+  noise is $L(f)=10\log_{10}\!\big(S_{\phi}/2\big)$. With $D=6.48\times10^{-18}$:</p>
+  <ul style="margin:.2em 0 0">
+    <li>at $f=1$ MHz: $S_\phi=(14.4\times10^9)^2\times6.48\times10^{-18}/(10^6)^2
+        =1.34\times10^{-9}$ rad²/Hz → $L=10\log_{10}(6.7\times10^{-10})=-91.7$ dBc/Hz;</li>
+    <li>at $f=f_L=90.7$ MHz (the Region II/III boundary): $-91.7-20\log_{10}(90.7)= -130.9$ dBc/Hz.</li>
+  </ul>
+  <p style="margin:.3em 0 0">Both values are exactly what <code>PLL.phaseNoise</code> draws in
+  Fig.&nbsp;8.1: the $-20$ dB/dec line through $-91.7$ dBc/Hz at 1 MHz, intercepted by the injection
+  high-pass at 90.7 MHz.</p>
+</div>
+
+<div class="paper">
+  <span class="callout-t">Measured accuracy of Eq. (5)</span>
+  On the paper's testing vehicle the three-region model predicts the integrated RMS jitter
+  (100&nbsp;Hz–1&nbsp;GHz) with a maximum error of 8%. With subharmonic injection the measured jitter is
+  ≈360&nbsp;fs versus 575&nbsp;fs for the free-running profile over the same interval — injection locking alone
+  cuts the jitter by ≥37%, before the PLL's in-band help is even counted.
+</div>
+
+<div id="injPN" class="chart tall"></div>
+<p class="figcap"><b>Fig. 8.1 — the three regions, from the engine.</b> Output phase noise of the
+injection-locked PLL (pink) vs a conventional PLL (grey) and the free-running VCO (dashed), from
+<code>PLL.phaseNoise('injpll')</code> and <code>PLL.phaseNoise('conv')</code>. Region I is the flat
+suppressed floor ($S_{\phi,\mathrm{inj}}{+}20\log_{10}N$, $+12$ dB at $N{=}4$); the injection holds
+VCO noise down all the way to the lock range $f_L\approx90.7$ MHz, $45\times$ past the loop bandwidth
+$f_{\mathrm{BW}}=2$ MHz; beyond $f_L$ the free-running $1/f^2$ line returns. The diamond marks the
+injection spur at the $f_{\mathrm{ref}}=3.6$-GHz offset (engine default −46 dBc, calibrated to the
+paper's chip-A measurement — §12).</p>
+
+<h2>3. Why injection beats simply raising the loop bandwidth</h2>
+<p><a href="03-conventional-pll.html">Page 3</a> showed the high-frequency trap: the VCO contribution
+$\sigma_{\mathrm{PLL,VCO}}=0.141\sqrt{f_0/f_{\mathrm{BW}}}\;\sigma_{\mathrm{VCO,c2c}}$ falls only as
+$f_{\mathrm{BW}}^{-1/2}$, while widening the loop admits more input-referred noise
+($\sigma_{\mathrm{in}}\propto\sqrt{f_{\mathrm{BW}}}$, multiplied by $N$) and burns stability margin
+against the $f_{\mathrm{BW}}\lesssim f_{\mathrm{ref}}/20$ limit. At our canonical point that cap is
+$180$ MHz — generously above $f_L$, so at $N=4$ stability is <em>not</em> what stops you. Input noise
+is. Injection extends the VCO-suppression corner to $f_L\gg f_{\mathrm{BW}}$ <b>without touching the
+loop</b>: no extra PFD/CP noise admitted (inside $f_L$ that noise is suppressed too), no stability
+margin spent, and the loop bandwidth stays wherever frequency tracking wants it. (Page 9's
+<a href="09-fir-fractional-n.html">FIR fractional-N PLL</a> takes the opposite route: it removes the
+ΔΣ cap so the loop itself can run at $f_{\mathrm{REF}}/4$.)</p>
+
+<div class="note">
+  <span class="callout-t">WORKED EXAMPLE — try to buy the same corner with bandwidth</span>
+  <p style="margin:.2em 0 0">Suppose a conventional loop tried to place its corner at the injection's
+  $f_L=90.7$ MHz (legal here, since $90.7&lt;180$ MHz). The VCO residual would indeed match the
+  injection-locked PLL: $K=0.141\sqrt{14.4\times10^9/90.7\times10^6}=1.78$, i.e. $53.3$ fs. But the
+  input-referred noise scales as $\sigma_{\mathrm{in}}=60\,\mathrm{fs}\times\sqrt{f_{\mathrm{BW}}/2\,\mathrm{MHz}}
+  =60\times\sqrt{45.4}=404$ fs, so the total is $\sqrt{53.3^2+404^2}\approx408$ fs — worse than doing
+  nothing clever. The engine's true conventional optimum is $f_{\mathrm{BW,opt}}=11.6$ MHz
+  (analytic $\sqrt{A/B}$ gives 12.0 MHz) at $\sigma_{\mathrm{total,min}}=207.6$ fs
+  (<code>PLL.optimumBW('conv')</code>). The injection-locked PLL gets the $53.3$-fs VCO residual with
+  $f_{\mathrm{BW}}$ still at 2 MHz, and totals $59.4$ fs at its optimum (§10, Page 17) —
+  <b>3.5× below the best conventional loop</b>, using the same VCO and the same reference.</p>
+</div>
+
+<h2>4. Lock range (paper Eqs. 6–7)</h2>
+<p>Define the tank's oscillation and injection currents $I_{\mathrm{osc}}$, $I_{\mathrm{inj}}$ and
+quality factor $Q$. Fundamental (full-rate) injection has the Adler/Razavi lock range</p>
+$$ \omega_L = \frac{\omega_0}{2Q}\,
+   \frac{I_{\mathrm{inj}}/I_{\mathrm{osc}}}{\sqrt{1-(I_{\mathrm{inj}}/I_{\mathrm{osc}})^2}}. \tag{6}$$
+<p>For subharmonic injection once every $N$ cycles the <em>effective</em> injected current is
+$I_{\mathrm{inj}}/N$ — the pulse is present only one cycle in $N$ — so</p>
+$$ \omega_L = \frac{\omega_0}{2Q}\,
+   \frac{I_{\mathrm{inj}}/(N I_{\mathrm{osc}})}{\sqrt{1-(I_{\mathrm{inj}}/(N I_{\mathrm{osc}}))^2}}. \tag{7}$$
+<p>Two consequences drive every design choice. First, <b>the lock range shrinks as $N$ grows</b>
+($\omega_L\propto1/N$ for small ratios) — the key limit on high-$N$ single-step designs. Second, the
+lock condition for a static frequency offset $\Delta\omega=\omega_0-N\omega_{\mathrm{inj,src}}$ is
+simply $|\Delta\omega|&lt;\omega_L$: an Adler fixed point exists only inside the range.</p>
+
+<div class="note">
+  <span class="callout-t">WORKED EXAMPLE — Eq. 7 at the canonical point</span>
+  <p style="margin:.2em 0 0">$\omega_0=2\pi\times14.4\times10^9=9.05\times10^{10}$ rad/s, so
+  $\omega_0/2Q=4.52\times10^9$ rad/s. Effective ratio
+  $I_{\mathrm{inj}}/(N I_{\mathrm{osc}})=0.5/4=0.125$; the Adler factor
+  $0.125/\sqrt{1-0.125^2}=0.125/0.992=0.126$. Hence
+  $\omega_L=4.52\times10^9\times0.126=5.70\times10^8$ rad/s, i.e.
+  $f_L=\omega_L/2\pi=\mathbf{90.7}$ <b>MHz</b> — the number every chart on this page pins. The
+  per-pulse strength that §5 needs follows immediately:
+  $a_{\mathrm{inj}}=2\pi f_L/f_{\mathrm{ref}}=\omega_L/f_{\mathrm{ref}}
+  =5.70\times10^8/3.6\times10^9=\mathbf{0.158}$.</p>
+</div>
+
+<div class="paper">
+  <span class="callout-t">Measured vs theoretical lock range</span>
+  Measured lock ranges run <b>3–5× below Eq. 7</b> (substrate pulling, internal noise, temperature
+  drift). With $Q\approx10$, the paper's chips present lock ranges of ≈<b>25 MHz at 20 GHz</b>
+  (chip A, N=20) and ≈<b>60 MHz at 5 GHz</b>. The engine uses Eq. 7 with
+  $I_{\mathrm{inj}}/I_{\mathrm{osc}}=0.5$, $Q=10$ — plugging the chip-A numbers ($f_0=20$ GHz, N=20)
+  into the same formula reproduces the 25-MHz measurement, which is the calibration — but the 3–5×
+  margin is exactly why the PLL's PVT tracking (§13) is not optional.
+</div>
+
+<div id="lockRange" class="chart"></div>
+<p class="figcap"><b>Fig. 8.2 — lock range vs injection strength.</b> $f_L$ vs
+$I_{\mathrm{inj}}/I_{\mathrm{osc}}$ from <code>PLL.lockRangeVsStrength</code> (Eqs. 6–7). Fundamental
+injection (grey) gives a wide range — 416 MHz at $I_{\mathrm{inj}}/I_{\mathrm{osc}}=0.5$; subharmonic
+injection at $N=4$ (pink) is ≈4.6× narrower (slightly more than $N$, because at $r=0.5$ the
+fundamental's $1/\sqrt{1-r^2}$ enhancement is no longer negligible). The open marker is the canonical
+point ($I_{\mathrm{inj}}/I_{\mathrm{osc}}=0.5$, $f_L=90.7$ MHz).</p>
+
+<h2>5. Injection strength → noise suppression</h2>
+<p>The stronger the injection, the wider the lock range and the deeper and wider the noise
+suppression. The discrete (per-pulse) view makes this quantitative with three assumptions: sample once
+per injection event (rate $f_{\mathrm{ref}}$); between events the walk accrues variance $N\sigma_T^2$
+(the §1 worked example); each event pulls the error back by a fraction $a_{\mathrm{inj}}$. That is the
+linear recursion $x_{k+1}=(1-a_{\mathrm{inj}})x_k+\eta_k$ — an AR(1) process with pole
+$1-a_{\mathrm{inj}}$. Take the variance of both sides in steady state
+($\mathrm{Var}[x_{k+1}]=\mathrm{Var}[x_k]=\sigma^2$, noise independent of state):</p>
+$$ \sigma^2=(1-a_{\mathrm{inj}})^2\sigma^2+N\sigma_T^2
+   \;\Rightarrow\;
+   \sigma^2\big[1-(1-a_{\mathrm{inj}})^2\big]=N\sigma_T^2,
+   \qquad 1-(1-a_{\mathrm{inj}})^2=a_{\mathrm{inj}}(2-a_{\mathrm{inj}}), $$
+<p>which is SPEC §3.3:</p>
+$$ \sigma_{\mathrm{PLL,VCO,inj}}^2 \approx \frac{N\,\sigma_T^2}{a_{\mathrm{inj}}(2-a_{\mathrm{inj}})}
+   \quad\Longleftrightarrow\quad
+   f_L\approx\frac{a_{\mathrm{inj}}}{2\pi}\,f_{\mathrm{ref}}
+   \quad(\text{AR-pole bandwidth at event rate}), $$
+<p>so $a_{\mathrm{inj}}=2\pi f_L/f_{\mathrm{ref}}$ ties the per-pulse strength to the physical lock
+range of Eq. 7. Stronger injection ⇒ larger $a_{\mathrm{inj}}$ ⇒ wider $f_L$ ⇒ smaller residual VCO
+jitter. As $a_{\mathrm{inj}}\to1$ the residual approaches $\sigma_T\sqrt N$ — close to, but still
+above, the ideal MDLL reset value $\sqrt{(N+1)/2}\,\sigma_T$. <b>Injection pulling is a soft reset: it
+approaches the hard-reset floor but never reaches it.</b></p>
+
+<div class="note">
+  <span class="callout-t">WORKED EXAMPLE — the AR(1) numbers at the canonical point</span>
+  <p style="margin:.2em 0 0">With $\sigma_T=30/\sqrt2=21.2$ fs, $N=4$, and the §4 strength
+  $a_{\mathrm{inj}}=0.158$: $a_{\mathrm{inj}}(2-a_{\mathrm{inj}})=0.158\times1.842=0.292$, so
+  $\sigma=21.2\times\sqrt{4/0.292}=21.2\times3.70=\mathbf{78.6}$ <b>fs</b> — a discrete-model ratio of
+  $78.6/30=2.62$ to the free-running c2c jitter. At the strong-injection limit
+  $a_{\mathrm{inj}}\to1$: $\sigma=\sqrt4\times21.2=\mathbf{42.4}$ <b>fs</b>, vs the ideal MDLL reset
+  $\sqrt{(4{+}1)/2}\times21.2=\mathbf{33.5}$ <b>fs</b>. At $N=4$ a maximally strong injection lands
+  only 27% above a perfect reset; the gap $\sqrt{2N/(N{+}1)}$ grows toward $\sqrt2$ (41%) at large
+  $N$ — 38% already at the paper's chip-A ratio of 20. Low $N$ flatters the soft pull.</p>
+</div>
+
+<p>Run the discrete model yourself — linearized AR(1) and the full nonlinear sine pull of Eq. A4
+(§8.3), against the closed form:</p>
+<pre><code>import numpy as np
+# Discrete injection pulling: AR(1) vs nonlinear sine pull (SPEC Eq. A4)
+rng = np.random.default_rng(1)
+f0, fref, N = 14.4e9, 3.6e9, 4
+sig_c2c = 30e-15
+sig_T   = sig_c2c/np.sqrt(2)                  # 21.21 fs per-period jitter
+fL      = 90.71e6                             # lock range, Eq. 7
+alpha   = 2*np.pi*fL/fref                     # 0.1583 per-pulse pull
+Tvco    = 1/f0                                # 69.44 ps
+M   = 600_000                                 # injection events (2.4e6 VCO cycles)
+eta = rng.normal(0.0, np.sqrt(N)*sig_T, M)    # noise accrued between events
+xl = xs = 0.0; acc_l = acc_s = 0.0
+for k in range(M):                            # pull on last state, then new noise
+    xl = (1-alpha)*xl + eta[k]                            # linearized AR(1)
+    xs -= alpha*(Tvco/(2*np.pi))*np.sin(2*np.pi*xs/Tvco)  # SPEC Eq. A4 pull
+    xs += eta[k]
+    acc_l += xl*xl; acc_s += xs*xs
+closed = sig_T*np.sqrt(N/(alpha*(2-alpha)))   # SPEC 3.3 closed form
+Kc     = np.sqrt(f0/(16*np.pi*fL))            # continuous master formula
+print(f"alpha = {alpha:.4f}")                 # 0.1583
+print(f"closed form  : {closed*1e15:6.1f} fs")          #  78.6 fs
+print(f"MC linear    : {np.sqrt(acc_l/M)*1e15:6.1f} fs")#  78.5 fs
+print(f"MC sine pull : {np.sqrt(acc_s/M)*1e15:6.1f} fs")#  78.5 fs
+print(f"continuous   : {Kc*sig_c2c*1e15:6.1f} fs"
+      f"  (gap 2/sqrt(2-a) = {2/np.sqrt(2-alpha):.3f})") #  53.3 fs, 1.474
+print(f"a-&gt;1 limit sqrt(N)*sig_T = {np.sqrt(N)*sig_T*1e15:.1f} fs ;"
+      f"  ideal MDLL reset = {np.sqrt((N+1)/2)*sig_T*1e15:.1f} fs")  # 42.4 / 33.5
+</code></pre>
+
+<div id="jvs" class="chart"></div>
+<p class="figcap"><b>Fig. 8.3 — residual VCO jitter vs per-pulse strength.</b> Both
+$\sigma_{\mathrm{PLL,VCO,inj}}$ (fs, solid) and the ratio
+$\sigma_{\mathrm{PLL,VCO,inj}}/\sigma_{\mathrm{VCO,c2c}}$ (dotted) vs $a_{\mathrm{inj}}$, from
+<code>PLL.jitterVsStrength</code> (the AR(1) closed form, Monte-Carlo-verified — see the note in §8).
+The open marker is the canonical point ($a_{\mathrm{inj}}=0.158$, $78.6$ fs). The curve falls steeply
+with strength and flattens toward the $a_{\mathrm{inj}}\to1$ limit $\sigma_T\sqrt N=42$ fs (upper
+dotted line), which still sits above the ideal MDLL hard-reset floor
+$\sqrt{(N+1)/2}\,\sigma_T=34$ fs (lower dashed line): the soft pull never becomes a reset.</p>
+
+<h2>6. The subharmonic ratio $N$</h2>
+<p>$N$ hurts twice. First, the lock range falls as $1/N$ (Eq. 7), so the suppression band $f_L$
+narrows. Second, the suppressed floor sits $20\log_{10}N$ dB above the injection source, so a larger
+$N$ raises the floor. Our canonical $N=4$ sits squarely in the friendly regime: $f_L=90.7$ MHz and a
+floor lift of only $20\log_{10}4=12.0$ dB. This is not luck — it is precisely the low-ratio operating
+style the paper argues for.</p>
+
+<div class="paper">
+  <span class="callout-t">What high N costs — the paper's own design choices</span>
+  Chip A multiplies by N=20 total. At that ratio the effective injected current is
+  $I_{\mathrm{inj}}/20$, Eq. 7 collapses the lock range to the measured ≈25 MHz at 20 GHz, and the
+  in-band floor sits $20\log_{10}20\approx26$ dB above the reference — both far harsher than our
+  $N{=}4$ point. The paper finds stable, well-behaved single-step locking only for frequency ratios
+  below ≈10 — and half that for single-edge injection, since single-edge halves the effective
+  injection current. So it <b>cascades</b>: chip A locks ×5 then ×4 instead of ×20 in one shot
+  (the front low-speed PLL is cheap — extending the cascade down to a 250-MHz reference would add only
+  ≈12% power), and chip B uses double-edge locking to reach ×8 in a single step.
+</div>
+
+<h2>7. Subharmonic vs fundamental injection locking</h2>
+<div class="tablewrap"><table>
+<thead><tr><th>Aspect</th><th>Fundamental injection</th><th>Subharmonic injection (this paper)</th></tr></thead>
+<tbody>
+<tr><td>Injection frequency</td><td>$f_0$ (same as the oscillator)</td><td>$f_0/N$, one pulse every $N$ cycles</td></tr>
+<tr><td>Effective current</td><td>$I_{\mathrm{inj}}$ (Eq. 6)</td><td>$I_{\mathrm{inj}}/N$ (Eq. 7)</td></tr>
+<tr><td>Lock range</td><td>wide (416 MHz at our point)</td><td>≈$N\times$ narrower (90.7 MHz at $N{=}4$)</td></tr>
+<tr><td>In-band floor</td><td>injection-source level</td><td>injection source $+\,20\log_{10}N$ dB ($+12$ dB at $N{=}4$)</td></tr>
+<tr><td>Correction cadence</td><td>every cycle</td><td>every $N$th cycle — $N\sigma_T^2$ accrues between pulls (42 fs RMS here)</td></tr>
+<tr><td>Use in a synthesizer</td><td>no — needs a source already at $f_0$</td><td><b>yes</b> — multiplies a low-frequency reference</td></tr>
+</tbody></table></div>
+
+<h2>8. The math model</h2>
+<h3>8.1 Adler / injection-pulling phase model</h3>
+<p>Let $\theta$ be the VCO phase relative to the injected (sub)harmonic. Where does the Adler equation
+come from? Superpose the injected current on the tank current: when the injection leads the oscillation
+by $\theta$, the resultant current vector is rotated by $\psi$ with
+$\tan\psi=I_{\mathrm{inj}}\sin\theta/(I_{\mathrm{osc}}+I_{\mathrm{inj}}\cos\theta)$. The tank must
+supply the compensating phase shift, and an LC tank near resonance converts phase to frequency at the
+slope $d\phi/d\omega=-2Q/\omega_0$ — so the instantaneous frequency is pulled by
+$(\omega_0/2Q)\tan\psi\approx(\omega_0/2Q)(I_{\mathrm{inj}}/I_{\mathrm{osc}})\sin\theta$ for small
+ratios (keeping the exact vector geometry yields the $\sqrt{\;}$ factor of Eq. 6). Adding the static
+free-run offset $\Delta\omega$ and the VCO's own phase noise $n_\phi(t)$:</p>
+$$ \frac{d\theta}{dt} = \Delta\omega - \omega_L\sin\theta + n_\phi(t). \tag{A1}$$
+<p>A locked fixed point requires $d\theta/dt=0$, i.e. $\sin\theta_0=\Delta\omega/\omega_L$ — solvable
+exactly when $|\Delta\omega|&lt;\omega_L$, which <em>is</em> the lock condition. Small-signal about
+$\theta_0$ (with $\tilde\theta=\theta-\theta_0$, $\sin\theta\approx\sin\theta_0+
+\cos\theta_0\,\tilde\theta$):</p>
+$$ \frac{d\tilde\theta}{dt}\approx -\,\omega_L\cos\theta_0\,\tilde\theta + n_\phi(t)
+   \;\Rightarrow\; \text{restoring corner }\omega_{\mathrm{inj}}=\omega_L\cos\theta_0. \tag{A2}$$
+<p>So injection supplies an <b>extra restoring force</b> of strength $\omega_{\mathrm{inj}}$ on the
+VCO phase — a first-order high-pass on VCO noise:</p>
+$$ H_{\mathrm{VCO,inj}}(s)\approx \frac{s}{s+\omega_{\mathrm{inj}}},\qquad
+   \omega_{\mathrm{inj}}=\omega_L\cos\theta_0. \tag{A3}$$
+<p>$\omega_{\mathrm{inj}}$ is <b>not</b> the loop bandwidth: it is set by injection strength, pulse
+shape, tank $Q$, the phase alignment $\theta_0$, and the subharmonic ratio (through Eq. 7).</p>
+
+<div class="note">
+  <span class="callout-t">WORKED EXAMPLE — a PVT offset eats the suppression corner</span>
+  <p style="margin:.2em 0 0">Let the free-running frequency sit $\Delta f=70$ MHz off the harmonic
+  (inside $f_L=90.7$ MHz, so the lock holds). The static phase parks at
+  $\theta_0=\sin^{-1}(70/90.7)=\sin^{-1}(0.772)=50.5^\circ$, and the restoring corner shrinks to
+  $\omega_{\mathrm{inj}}/2\pi=f_L\cos\theta_0=90.7\times0.64=\mathbf{57.7}$ <b>MHz</b> — the offset
+  cost 36% of the suppression bandwidth <em>before</em> unlocking anything. This is the quantitative
+  reason the PLL must keep $\Delta\omega$ near zero (§13), not merely inside the range.</p>
+</div>
+
+<div id="adlerTraj" class="chart"></div>
+<p class="figcap"><b>Fig. 8.4 — Adler trajectories: lock acquisition, offset, beat, pseudo-lock.</b>
+Phase-error trajectories $\theta(t)$ from <code>PLL.adlerSim</code> integrating Eq. A1.
+<span style="color:#7ee0c0">Locked</span> ($\Delta f{=}0$, started at $\theta{=}57^\circ$) shows the
+acquisition transient settling to $\theta_0{=}0$;
+<span style="color:#6fd3ff">offset</span> ($\Delta f{=}70$ MHz $&lt;f_L$) settles to
+$\theta_0{=}\sin^{-1}(\Delta f/f_L){=}50.5^\circ$;
+<span style="color:#ffcc66">unlocked</span> ($\Delta f{=}120$ MHz $&gt;f_L$) has no fixed point and runs
+as a beat note at $\sqrt{\Delta f^2-f_L^2}=78.6$ MHz; <span style="color:#ff6b6b">pseudo-lock</span>
+wanders back and forth as the resonance sweeps across the lock range (§12; wander period compressed
+for visibility — the real $T_{\mathrm{cyc}}$ is ≈2 µs).</p>
+
+<p>Integrate Eq. A1 yourself — twenty lines:</p>
+<pre><code>import numpy as np
+# Adler equation (SPEC Eq. A1): lock vs beat at the canonical point
+f0, Q, Ir, N = 14.4e9, 10, 0.50, 4
+w0 = 2*np.pi*f0
+r  = Ir/N                                  # subharmonic effective ratio, Eq. 7
+wL = w0/(2*Q)*r/np.sqrt(1 - r*r)           # 5.70e8 rad/s
+fL = wL/(2*np.pi)
+print(f"f_L = {fL/1e6:.2f} MHz   (Eq. 7)")           # 90.71 MHz
+dt, n = 1e-11, 20000                       # Euler, 200 ns total
+for df in (70e6, 120e6):
+    th, dw = 0.0, 2*np.pi*df
+    for _ in range(n):
+        th += (dw - wL*np.sin(th))*dt      # Eq. A1, noiseless
+    if df &lt; fL:
+        print(f"df = {df/1e6:3.0f} MHz: settles to {np.degrees(th):6.2f} deg ;"
+              f"  asin(df/fL) = {np.degrees(np.arcsin(df/fL)):.2f} deg")
+    else:
+        fbeat = np.sqrt(df**2 - fL**2)     # average beat frequency
+        print(f"df = {df/1e6:3.0f} MHz: no fixed point, {th/(2*np.pi):5.1f} cycles"
+              f" slipped in 200 ns (f_beat = {fbeat/1e6:.1f} MHz)")
+# prints: 50.50 deg = asin prediction;  15.4 cycles, f_beat = 78.6 MHz
+</code></pre>
+
+<h3>8.2 Maximum tolerable phase error (paper Eq. 8) and acquisition</h3>
+<p>When the PLL has already fixed the output phase and an independent injection edge arrives, the two
+locking forces “fight.” The tank absorbs a finite phase offset by shifting its resonance frequency —
+even though $\omega_0$ is exactly $N\times$ the injection frequency. The largest sustainable offset is
+bounded by</p>
+$$ |\phi_{\max}| = \tan^{-1}\!\Big(\frac{I_{\mathrm{inj}}/N}{I_{\mathrm{osc}}}\Big)\text{-class bound}
+   \;\Longrightarrow\; \text{paper: a stable region of }\approx\pm105^\circ. \tag{8}$$
+<p>Within that ±105° window the paper's measured RMS jitter stays flat (≈360 fs on its testing
+vehicle); outside it the jitter explodes. This window is also why a <em>fixed</em> injection delay
+survives PVT with no servo DLL (§13). Acquisition is two-step: the loop first does ordinary “coarse”
+phase locking, then the injection performs “fine” tuning of the tank resonance; because the residual
+PFD error is then tiny, the available correction current is &lt;1% of peak (0.78% on the paper's
+testing circuit) and settling takes ≥100× longer than a regular PLL — a long tail of a few µs,
+irrelevant when no frequency hopping is required.</p>
+
+<h3>8.3 Discrete (per-pulse) recursion — what the simulator integrates</h3>
+<p>Sampling Eq. A1 once per injection (every $N$ cycles), the output timing error $x_k$ obeys
+(SPEC Eq. A4)</p>
+$$ x_{k+1}=x_k+\eta_k-\alpha_{\mathrm{inj}}\sin\!\Big(\frac{2\pi x_k}{T_{\mathrm{vco}}}\Big),
+   \qquad \eta_k\sim\mathcal N(0,N\sigma_T^2). \tag{A4}$$
+<p>In timing units the engine's per-event pull is
+$\alpha_{\mathrm{inj}}\,(T_{\mathrm{vco}}/2\pi)\sin(2\pi x_k/T_{\mathrm{vco}})$; for
+$x\ll T_{\mathrm{vco}}$ this linearizes to $x_{k+1}=(1-a_{\mathrm{inj}})x_k+\eta_k$ with
+$a_{\mathrm{inj}}=2\pi\alpha_{\mathrm{inj}}/T_{\mathrm{vco}}$ — exactly the AR(1) of §5, and the
+linearization is comfortably valid here: the steady-state error (≈79 fs) is one thousandth of
+$T_{\mathrm{vco}}=69.4$ ps. The sine is the physics of pulling: the restoring force weakens as the
+error approaches half a VCO period — 34.7 ps at our $f_0$ — and a large enough hit causes a cycle
+slip. This is the <b>soft, nonlinear pull</b> — contrast the MDLL's hard $x_{k+1}=0$ reset.</p>
+
+<h3>8.4 Combined PLL + injection model and the residual transfer</h3>
+<p>Three uncorrelated sources reach the output (SPEC §7):</p>
+$$ \phi_{\mathrm{out}} = H_{\mathrm{res,injPLL}}(s)\,\phi_{\mathrm{VCO}}
+   + H_{\mathrm{ref,inj}}(s)\,\phi_{\mathrm{inj}}
+   + H_{\mathrm{in}}(s)\,\phi_{\mathrm{in}}. $$
+<p>The PLL high-pass and the injection high-pass <b>cascade</b> in the VCO path — they are
+multiplicative, the dominant corner wins, they do <em>not</em> add:</p>
+$$ H_{\mathrm{res,injPLL}}(s)\approx \underbrace{\frac{1}{1+L(s)}}_{\text{PLL, corner }\omega_{\mathrm{BW}}}
+   \cdot \underbrace{\frac{s}{s+\omega_{\mathrm{inj}}}}_{\text{injection, corner }\omega_{\mathrm{inj}}}
+   \xrightarrow{\ \omega_{\mathrm{inj}}\gg\omega_{\mathrm{BW}}\ } \frac{s}{s+\omega_{\mathrm{inj}}},$$
+$$ H_{\mathrm{ref,inj}}(s)\approx N\,\frac{\omega_{\mathrm{inj}}}{s+\omega_{\mathrm{inj}}}
+   \ (\text{injection-source noise, }\times N,\ \text{low-pass}),\qquad
+   H_{\mathrm{in}}(s)\approx N\,\frac{L(s)}{1+L(s)}\ (\text{also suppressed inside }f_L).$$
+<p>At our point $\omega_{\mathrm{inj}}/\omega_{\mathrm{BW}}=45$, so dropping the PLL factor in the VCO
+path overstates the variance by only $f_{\mathrm{BW}}/f_L\approx2\%$ (≈1% in σ). Now integrate the residual against the free-running timing-jitter PSD
+$S_{x,\mathrm{VCO}}(f)=D/(2\pi f)^2$, assuming white FM noise only and $\theta_0=0$ (no skew —
+otherwise replace $f_L$ by $f_L\cos\theta_0$), with the standard integral
+$\int_0^\infty\!df/(f^2+f_L^2)=\pi/2f_L$:</p>
+$$ \sigma_{\mathrm{PLL,VCO,inj}}^2=\int_0^\infty\frac{f^2}{f^2+f_L^2}\cdot\frac{D}{(2\pi f)^2}\,df
+   =\frac{D}{4\pi^2}\int_0^\infty\frac{df}{f^2+f_L^2}
+   =\frac{D}{4\pi^2}\cdot\frac{\pi}{2f_L}
+   =\frac{D}{8\pi f_L}=\frac{\sigma_{\mathrm{VCO,c2c}}^2\,f_0}{16\pi f_L}, $$
+$$ \Rightarrow\; \boxed{\ \sigma_{\mathrm{PLL,VCO,inj}}=K_{\mathrm{inj}}\,\sigma_{\mathrm{VCO,c2c}}\ },\qquad
+   K_{\mathrm{inj}}=\frac{1}{\sqrt{16\pi}}\sqrt{\frac{f_0}{f_L}},\qquad
+   f_L=\frac{\alpha_{\mathrm{inj}}}{2\pi}\,f_{\mathrm{ref}}\;\;(\text{the §3.3 AR-pole mapping}). $$
+<p>(Equivalent-corner bookkeeping: forcing this continuous form to reproduce the <em>exact</em> AR(1)
+variance of §5 defines $f_{c,\mathrm{AR}}=\dfrac{\alpha_{\mathrm{inj}}(2-\alpha_{\mathrm{inj}})}{8\pi}\,f_{\mathrm{ref}}
+=f_L\cdot\dfrac{2-\alpha_{\mathrm{inj}}}{4}$ — 41.8 MHz here, below $f_L$ — which is precisely the
+documented $2/\sqrt{2-\alpha_{\mathrm{inj}}}=1.47$ O(1) gap between this continuous
+$K_{\mathrm{inj}}$ and the discrete AR model, SPEC §3.3.)</p>
+
+<div class="note">
+  <span class="callout-t">WORKED EXAMPLE — $K_{\mathrm{inj}}$ at the canonical point, three ways</span>
+  <ul style="margin:.2em 0 0">
+    <li><b>Master formula:</b> $K_{\mathrm{inj}}=0.141\sqrt{14.4\times10^9/90.7\times10^6}
+        =0.141\sqrt{159}=0.141\times12.6=\mathbf{1.78}$, so
+        $\sigma_{\mathrm{PLL,VCO,inj}}=1.78\times30=\mathbf{53.3}$ <b>fs</b>.</li>
+    <li><b>Direct integral:</b> $\sigma^2=D/(8\pi f_L)=6.48\times10^{-18}/(8\pi\times90.7\times10^6)
+        =6.48\times10^{-18}/2.28\times10^9=2.84\times10^{-27}\ \mathrm{s^2}$ →
+        $\sigma=53.3$ fs. Same number — the snippet below reproduces it numerically.</li>
+    <li><b>Against conventional:</b> $K_{\mathrm{conv}}=0.141\sqrt{14.4\times10^9/2\times10^6}
+        =0.141\times84.85=11.97$ (σ = 359 fs); so the injection corner buys
+        $K_{\mathrm{inj}}/K_{\mathrm{conv}}=\mathbf{0.148}$ — a <b>6.7×</b> reduction of the VCO
+        contribution at the same loop bandwidth, the fifth-lowest of the thirteen architectures
+        (only the two fractional-N PLLs' $K=0.564$ — FIR and DTC — the cascaded PLL's $K=0.892$, and the MDLL's $K=1.00$ are lower at $N{=}4$).</li>
+  </ul>
+  <p style="margin:.3em 0 0">The discrete AR(1) at the same lock range gives
+  $K=\sqrt{N/(2a_{\mathrm{inj}}(2-a_{\mathrm{inj}}))}=2.62$ (78.6 fs) — a fixed factor
+  $2/\sqrt{2-a_{\mathrm{inj}}}=1.47$ above the continuous form. Same $\sqrt{f_0/f_L}$ scaling, O(1)
+  constant apart: the documented continuous-HP vs discrete-AR gap (SPEC §3.3), verified below. The
+  site's fixed-bandwidth tables quote the continuous $K_{\mathrm{inj}}=1.78$ for all thirteen architectures
+  consistently.</p>
+</div>
+
+<pre><code>import numpy as np
+# K_inj from the high-pass integral vs the closed form
+f0, fL  = 14.4e9, 90.71e6
+sig_c2c = 30e-15
+D  = 0.5*sig_c2c**2*f0                     # diffusion rate, 6.48e-18 s^2/s
+f  = np.logspace(2, 11, 400001)            # 100 Hz .. 100 GHz
+Sx = D/(2*np.pi*f)**2                      # free-running timing-jitter PSD
+H2 = f**2/(f**2 + fL**2)                   # |H_VCO,inj|^2, theta0 = 0
+var = np.trapezoid(H2*Sx, f)               # (np.trapz on NumPy &lt; 2)
+print(f"numerical : sigma = {np.sqrt(var)*1e15:.2f} fs, K = {np.sqrt(var)/sig_c2c:.3f}")
+print(f"closed    : sigma = {np.sqrt(D/(8*np.pi*fL))*1e15:.2f} fs,"
+      f" K = 0.141*sqrt(f0/fL) = {np.sqrt(f0/(16*np.pi*fL)):.3f}")
+print(f"vs conventional K = {np.sqrt(f0/(16*np.pi*2e6)):.2f} at f_BW = 2 MHz")
+# prints: 53.30 fs / K = 1.777 (both), conventional K = 11.97
+</code></pre>
+
+<div class="key">
+  <span class="callout-t">Everything $K_{\mathrm{inj}}$ depends on — why it is NOT a pure geometric constant</span>
+  <p style="margin:.2em 0 .3em">$K_{\mathrm{conv}}=0.141\sqrt{f_0/f_{\mathrm{BW}}}$ is a pure geometric
+  constant of the loop bandwidth. $K_{\mathrm{inj}}=0.141\sqrt{f_0/f_L}$ rides on the <b>lock range</b>,
+  and through it on essentially every physical knob of the injection:</p>
+  <ul style="margin:.2em 0 0">
+    <li><b>PLL loop bandwidth</b> $f_{\mathrm{BW}}$ — the cascaded $1/(1{+}L)$ factor (dominated once $\omega_{\mathrm{inj}}\gg\omega_{\mathrm{BW}}$ — a factor 45 here — but the cascade is still there);</li>
+    <li><b>lock range</b> $f_L$ and <b>injection strength</b> $I_{\mathrm{inj}}/I_{\mathrm{osc}}$, $\alpha_{\mathrm{inj}}$ (Eq. 7, tank $Q$);</li>
+    <li><b>update rate</b> $f_{\mathrm{ref}}$ — the AR(1) event rate, $f_L\approx(a_{\mathrm{inj}}/2\pi)f_{\mathrm{ref}}$;</li>
+    <li><b>subharmonic ratio</b> $N$ — through Eq. 7 ($\omega_L\propto1/N$) and the $+20\log_{10}N$ floor;</li>
+    <li><b>pulse width</b> — sets the effective injected charge and the DJ (§12);</li>
+    <li><b>phase error / alignment</b> $\theta_0$ — $\omega_{\mathrm{inj}}=\omega_L\cos\theta_0$ shrinks with skew (36% lost at $\theta_0=50.5^\circ$, §8.1);</li>
+    <li><b>injection-source jitter</b> $\sigma_{\mathrm{inj}}$ — the in-band floor
+        $N\sigma_{\mathrm{inj}}=4\times3=12$ fs at the canonical point (§12);</li>
+    <li><b>free-running VCO noise</b> $\sigma_{\mathrm{VCO,c2c}}$ — the multiplicand of the master formula, and the small-jitter validity of A4's linearization;</li>
+    <li><b>PVT offset</b> $\Delta\omega$ — $\theta_0=\sin^{-1}(\Delta\omega/\omega_L)$, and the hard gate $|\Delta\omega|&lt;\omega_L$;</li>
+    <li><b>pseudo-locking condition</b> — if the required $\phi$ exceeds $\phi_{\max}$ the suppression is destroyed outright (§12).</li>
+  </ul>
+  <p style="margin:.3em 0 0">Unlike $K_{\mathrm{conv}}$, $K_{\mathrm{inj}}$ is <b>floored from below</b>
+  by injection-source noise and <b>destroyed</b> by $|\Delta\omega|&gt;\omega_L$. It is not a clean
+  constant — it is a function. That is exactly why the optimum-bandwidth answer on
+  <a href="17-optimum-bandwidth.html">Page 17</a> cannot collapse to $K\sigma_{\mathrm{c2c}}$.</p>
+</div>
+
+<div class="note">
+  <span class="callout-t">Monte-Carlo verification (test/verify-model.js)</span>
+  <p style="margin:.2em 0 .3em">Every closed form above is checked against an independent Monte-Carlo:
+  a Box–Muller-over-mulberry32 RNG separate from the engine's, 4 seeds, ≈2.2×10⁸ simulated 14.4-GHz VCO
+  cycles, worst seed-to-seed statistical standard error 0.62% (requirement &lt;5%). The AR(1) closed form
+  $\sigma^2=N\sigma_T^2/(\alpha(2-\alpha))$ matches the Monte-Carlo with a worst-case deviation of
+  0.08%, and the full nonlinear sine pull (Eq. A4) is indistinguishable from the linearized AR(1) in
+  the small-jitter regime (ratios 0.999–1.002):</p>
+  <div class="tablewrap"><table>
+  <thead><tr><th>$\alpha$ ($f_L=\alpha f_{\mathrm{ref}}/2\pi$)</th><th>AR(1) closed form</th><th>Monte-Carlo</th><th>MC / closed</th></tr></thead>
+  <tbody>
+  <tr><td>0.1 (57.3 MHz)</td><td>97.3 fs</td><td>97.3 fs</td><td>1.000</td></tr>
+  <tr><td>0.3 (171.9 MHz)</td><td>59.4 fs</td><td>59.4 fs</td><td>0.999</td></tr>
+  <tr><td>0.6 (343.8 MHz)</td><td>46.3 fs</td><td>46.3 fs</td><td>0.999</td></tr>
+  <tr><td>0.9 (515.7 MHz)</td><td>42.6 fs</td><td>42.6 fs</td><td>0.999</td></tr>
+  </tbody></table></div>
+  <p style="margin:.3em 0 0">The continuous master form $K_{\mathrm{inj}}=0.141\sqrt{f_0/f_L}$ sits a
+  fixed, analytic O(1) factor <em>below</em> the exact per-event simulation: measured
+  1.450–1.906 vs the predicted $2/\sqrt{2-\alpha}=1.451$–$1.907$ across $\alpha=0.1$–$0.9$ — precisely
+  the documented continuous-HP-vs-discrete-AR constant gap of SPEC §3.3, inside the factor-2 envelope.
+  The ideal MDLL reset $\sqrt{(N+1)/2}\,\sigma_T$ used as the $\alpha\to1$ contrast verifies to 0.1%
+  (33.5 fs at $N{=}4$); the engine's $\tfrac12\sqrt N$ form sits the documented
+  $\sqrt{(N+1)/N}=1.118$ below it — the known ≈12% low-$N$ bias (SPEC §3.2 note). Result:
+  <b>PASS, zero violations</b> — this page's model is a simulation-verified approximation, not a hand
+  wave.</p>
+</div>
+
+<h2>9. Injection pulling vs MDLL reset — same goal, different math</h2>
+<div id="injRW" class="chart tall"></div>
+<p class="figcap"><b>Fig. 8.5 — one noise realization, five treatments.</b> The same VCO random walk
+(identical noise draw) processed five ways by <code>PLL.rwInjectionSim</code>:
+<span style="color:#9fb0c0">free-running</span> (diffuses without bound),
+<span style="color:#6b7a8a">conventional PLL</span> (per-cycle leaky integrator, corner
+$f_{\mathrm{BW}}$), <span style="color:#ffcc66">injection only</span> (sine pull every $N{=}4$ cycles,
+no frequency loop — works only while $\Delta\omega$ stays inside the lock range),
+<span style="color:#ff7eb6">PLL + injection</span> (the real architecture), and the ideal
+<span style="color:#7ee0c0">MDLL reset</span>. Injection pulls the walk down toward — but never all the
+way to — the hard-reset floor. RMS values in the legend are this realization's
+<code>rms</code> readouts (finite-length, single seed; the ensemble closed forms are in §5/§8).</p>
+<div class="readout" id="injRWreadout">computing RMS values…</div>
+
+<div class="tablewrap"><table>
+<thead><tr><th>Item</th><th><span class="chip c-injpll"></span>Injection-Locked PLL</th><th><span class="chip c-mdll"></span>MDLL</th></tr></thead>
+<tbody>
+<tr><td>Correction mechanism</td><td>Periodic injection pulling / phase correction of the running oscillator</td><td>Reference-edge replacement / phase realignment</td></tr>
+<tr><td>Oscillator behavior</td><td>Oscillator keeps running; phase is pulled by injected pulses</td><td>Every $N$th edge is replaced/reset by a clean reference-derived edge</td></tr>
+<tr><td>Noise suppression</td><td>Injection locking suppresses VCO phase noise inside the lock range $f_L$</td><td>VCO random walk is truncated every reset interval ($f_{\mathrm{ref}}$)</td></tr>
+<tr><td>Need a PLL loop?</td><td><b>Yes</b> — for frequency accuracy and PVT tracking (lock range is narrow)</td><td>DLL/edge-selection plus calibration; loop only tracks slow drift</td></tr>
+<tr><td>Main limitation</td><td>lock range, pseudo-locking, injection spur, injection-source noise</td><td>mux mismatch, edge-replacement spur, reset-timing DJ</td></tr>
+<tr><td>Best use case</td><td>high-frequency (LC) low-jitter clock with a clean subrate reference</td><td>ring-VCO clock multiplication with a periodic clean edge</td></tr>
+<tr><td>Math model</td><td>Adler pulling + PLL loop: AR(1), soft, $a_{\mathrm{inj}}&lt;1$</td><td>ideal reset $x_{k+1}=0$ (hard), $\sigma^2=\tfrac{N+1}{2}\sigma_T^2$</td></tr>
+</tbody></table></div>
+<p>Four statements to keep straight. (1) The <b>MDLL truncates the accumulated random walk</b> — a hard
+reset to a clean edge. (2) The <b>injection-locked PLL pulls the phase down inside a lock range</b> — a
+finite correction per event. (3) <b>Both bound the accumulated VCO error</b> once per reference period,
+but the mathematics differs: reset truncation ($\sigma^2=\tfrac{N+1}{2}\sigma_T^2$ → 33.5 fs at $N{=}4$)
+versus the AR(1) steady state ($\sigma^2=N\sigma_T^2/(a_{\mathrm{inj}}(2-a_{\mathrm{inj}}))$ → 78.6 fs
+at our $a_{\mathrm{inj}}=0.158$). (4) <b>Injection locking must NOT be modeled as an ideal reset</b>:
+the soft pull leaves a residual that only approaches $\sigma_T\sqrt N=42.4$ fs as
+$a_{\mathrm{inj}}\to1$ — still 27% above the reset floor, as Fig. 8.3 and the Monte-Carlo note show.
+In the site's fixed-bandwidth $K$ table the two end up as the lowest integer-$N$ pair —
+$K_{\mathrm{mdll}}=1.00$ vs $K_{\mathrm{inj}}=1.78$ at $N{=}4$; only the two fractional-N PLLs'
+$K=0.564$ — the <a href="09-fir-fractional-n.html">FIR fractional-N PLL</a> and the
+<a href="10-dtc-fractional-n.html">DTC fractional-N PLL</a> — sit below them, because the FIR (or the DTC's
+time-domain cancellation) removes the ΔΣ cap so the loop itself can run at $f_{\mathrm{REF}}/4$ — and the ≈1.78× gap is nearly
+$N$-independent, since $K_{\mathrm{mdll}}=\tfrac12\sqrt N$ grows with $N$ directly while
+$K_{\mathrm{inj}}$ grows as $\sqrt N$ too, through the Eq.-7 shrinkage $f_L\propto1/N$: raising
+$N$ never lets the soft pull overtake the reset. The full MDLL story is <a href="07-mdll.html">Page 7</a>.</p>
+
+<h2>10. Injection-Locked PLL vs SSPLL</h2>
+<div class="tablewrap"><table>
+<thead><tr><th>Item</th><th><span class="chip c-injpll"></span>Injection-Locked PLL</th><th><span class="chip c-sspll"></span>SSPLL</th></tr></thead>
+<tbody>
+<tr><td>Main operation</td><td>Inject subharmonic reference pulses into the VCO tank</td><td>Directly sample the VCO waveform with the reference</td></tr>
+<tr><td>Main benefit</td><td>Suppress VCO phase noise through injection locking</td><td>Reduce PD/CP/divider (input-side) noise contribution</td></tr>
+<tr><td>VCO-noise effect</td><td>Directly suppresses VCO phase noise up to $f_L$</td><td>Does not change the VCO transfer at fixed bandwidth</td></tr>
+<tr><td>Major issue</td><td>lock range, pseudo-locking, injection spur</td><td>sampling/aliasing spur, reference spur, needs pulser</td></tr>
+<tr><td>Frequency accuracy</td><td>PLL loop tracks frequency and PVT under the injection</td><td>PLL loop tracks frequency</td></tr>
+</tbody></table></div>
+<div class="note"><span class="callout-t">The four questions, answered</span>
+<ul style="margin:.3em 0 0">
+<li><b>(a) Is SSPLL's main advantage input-side noise reduction?</b> Yes. SSPLL removes divider noise
+and stops PD/CP noise being multiplied by $N^2$; at fixed bandwidth its VCO transfer — and therefore
+$K_{\mathrm{sspll}}=K_{\mathrm{conv}}=11.97$ — is unchanged (<a href="04-sspll.html">Page 4</a>).</li>
+<li><b>(b) Does the injection-locked PLL act directly on VCO phase noise?</b> Yes — injection pulling
+is a restoring force on the VCO phase itself, $H_{\mathrm{VCO,inj}}=s/(s+\omega_{\mathrm{inj}})$.</li>
+<li><b>(c) At fixed bandwidth, who lowers the VCO contribution more directly?</b> The injection-locked
+PLL: $K_{\mathrm{inj}}=0.141\sqrt{f_0/f_L}=1.78$ vs $K_{\mathrm{sspll}}=11.97$ — a 6.7× gap, because
+the injection corner $f_L\gg f_{\mathrm{BW}}$ while SSPLL leaves the VCO corner at $f_{\mathrm{BW}}$.</li>
+<li><b>(d) Why do their optima differ at optimum bandwidth?</b> SSPLL re-optimizes on the
+<em>input-noise axis</em>: lower input noise moves the VCO/input crossover up, so its optimum loop
+bandwidth rises — the engine puts $f_{\mathrm{BW,opt}}=29.5$ MHz, $\sigma_{\mathrm{total,min}}=132.6$ fs
+(<code>PLL.optimumBW('sspll')</code>). The injection-locked PLL's VCO suppression rides on $f_L$,
+<em>not</em> $f_{\mathrm{BW}}$ — its bandwidth sweep has no interior minimum at all (the VCO term is
+BW-independent), so the optimum loop bandwidth stays low while $\alpha_{\mathrm{inj}}$ is optimized
+separately, totalling 59.4 fs. Two knobs, two different optimizers
+(<a href="17-optimum-bandwidth.html">Page 17</a>).</li>
+</ul></div>
+
+<h2>11. Injection-Locked PLL vs Fast Phase-Error Correction</h2>
+<div class="tablewrap"><table>
+<thead><tr><th>Item</th><th><span class="chip c-injpll"></span>Injection-Locked PLL</th><th><span class="chip c-fpec"></span>Fast Phase-Error Correction PLL</th></tr></thead>
+<tbody>
+<tr><td>Correction source</td><td>External, reference-derived subharmonic injection pulses</td><td>Loop-internal / switched-filter fast phase correction</td></tr>
+<tr><td>Correction target</td><td>The oscillator's phase trajectory / zero crossings, directly</td><td>The detected phase error, via the loop's correction mechanism</td></tr>
+<tr><td>Bandwidth concept</td><td>Injection lock range $f_L$ (suppression) + PLL bandwidth (tracking)</td><td>$(1+\beta_{\mathrm{fpec}})f_{\mathrm{BW}}$ — a widened <em>loop</em> bandwidth</td></tr>
+<tr><td>Penalty</td><td>injection spur, pseudo-locking, lock range, source noise</td><td>correction transient, switched-loop-filter artifact/glitch</td></tr>
+<tr><td>Mathematical model</td><td>Adler pulling (Eq. A1) + PLL loop, AR(1) residual</td><td>correction residue / switched-loop-filter model</td></tr>
+</tbody></table></div>
+<p>The decisive distinction: FPEC's correction is <b>loop-driven</b> — an internal mechanism reacts to
+a detected phase error and transiently widens the effective loop bandwidth, so its suppression corner
+$(1+\beta_{\mathrm{fpec}})f_{\mathrm{BW}}=10$ MHz is still a <em>loop</em> quantity tied to
+$f_{\mathrm{BW}}$ (<a href="06-fpec.html">Page 6</a>). The injection-locked PLL's suppression
+bandwidth is <b>not the loop bandwidth at all</b>: it is $f_L=90.7$ MHz — nine times wider here — set
+by the lock range and injection strength. The oscillator itself is being pulled by externally
+injected, reference-derived pulses, and the corner is limited by Eq. 7, not by loop stability. In $K$:
+$K_{\mathrm{fpec}}=5.35$ vs $K_{\mathrm{inj}}=1.78$ at the canonical point.</p>
+
+<h2>12. Pseudo-locking, spurs, and deterministic jitter</h2>
+<p>What if the steady-state phase the loop demands exceeds $\phi_{\max}$ — the fully destructive case,
+$\phi=180^\circ$, where the injected pulse lands on the valley of the oscillation? The loop still
+settles at the correct <em>average frequency</em>, but the injection arrives at a phase it can never
+correct: locking fails even though the frequencies are aligned. The tank's resonance then wanders back
+and forth across the lock range, frequency-modulating the output and spraying discrete tones around
+the carrier — <b>pseudo-locking</b>. In this state the phase noise is <b>not</b> suppressed: the
+output is worse than an ordinary PLL, decorated with cyclic tones spaced $1/T_{\mathrm{cyc}}$, where
+(paper Eq. 9) the cyclic period is the time the loop capacitor takes to charge/discharge across the
+lock-range control-voltage swing:</p>
+$$ T_{\mathrm{cyc}}\approx \frac{2\,C_p\,\Delta V_{\mathrm{ctrl}}}{I_{\mathrm{eff}}},\qquad
+   \Delta V_{\mathrm{ctrl}}=\frac{2 f_L}{K_{\mathrm{VCO}}}. \tag{9}$$
+
+<div class="note">
+  <span class="callout-t">WORKED EXAMPLE — Eq. 9 with the engine's loop constants</span>
+  <p style="margin:.2em 0 0">The engine models the loop filter as a single capacitor $C_p=50$ pF with
+  $K_{\mathrm{VCO}}=0.9$ GHz/V and an effective pseudo-lock pump current $I_{\mathrm{eff}}=10\ \mu$A
+  (a small fraction of the 0.4-mA peak, because the PFD error is nearly zero — §8.2). Then
+  $\Delta V_{\mathrm{ctrl}}=2\times90.7\times10^6/0.9\times10^9=0.20$ V and
+  $T_{\mathrm{cyc}}=2\times50\times10^{-12}\times0.20/10^{-5}=\mathbf{2.0}\ \mu\mathbf{s}$ →
+  tone spacing $1/T_{\mathrm{cyc}}=\mathbf{0.50}$ <b>MHz</b>. The wide lock range at $N{=}4$
+  <em>slows</em> the wander (larger $\Delta V_{\mathrm{ctrl}}$ to traverse) and tightens the tone
+  spacing compared to a narrow-range design.</p>
+</div>
+
+<div class="paper">
+  <span class="callout-t">Pseudo-locking, measured</span>
+  On chip A (lock range ≈25 MHz) the paper measures pseudo-lock tones spaced ≈1.8 MHz
+  ($T_{\mathrm{cyc}}\approx0.55\ \mu$s) — 13% below its Eq.-9 estimate, reasonable for a model that
+  reduces the loop filter to one capacitor. Peak heights differ tone-to-tone because the charging and
+  discharging currents mismatch over the large control-voltage swing (paper Fig. 14(c)).
+</div>
+
+<p>Beyond pseudo-locking, three deterministic mechanisms matter:</p>
+<ul>
+<li><b>Injection / reference spur</b> at the $f_{\mathrm{ref}}$ offset — 3.6 GHz out here, far out of
+band, hence negligible for integrated jitter in single-frequency wireline but real for spur-limited
+specs. The engine's default level −46 dBc is the paper's chip-A measurement (at its 1-GHz offset);
+chip B reaches −55 dBc (2.5-GHz offset).</li>
+<li><b>Deterministic jitter</b> from injection pulse width, timing skew, and amplitude mismatch. The
+pulse is ≈half a VCO period wide — 34.7 ps at our 14.4 GHz (the paper's 20-GHz chips: ≈25 ps) — and
+fires on <b>rising edges only</b> to avoid duty-cycle-distortion DJ. Timing skew sets $\theta_0\ne0$,
+which <em>shrinks</em> $\omega_{\mathrm{inj}}=\omega_L\cos\theta_0$ — weaker suppression — and adds a
+static phase offset.</li>
+<li><b>Injection-path noise enters the output.</b> Inside $f_L$ the floor is
+$S_{\phi,\mathrm{inj}}+20\log_{10}N$: the injection/reference source <em>is</em> the output noise
+floor and must be clean. In jitter terms the floor is $N\sigma_{\mathrm{inj}}=4\times3=12$ fs at the
+canonical point — already 23% of the 53.3-fs VCO residual. A noisy pulser or reference buffer is
+amplified by $N$; there is no filtering to hide behind.</li>
+</ul>
+
+<div id="spurDJ" class="chart"></div>
+<p class="figcap"><b>Fig. 8.6 — what skew does to the suppression corner and the DJ.</b> Sweeping the
+injection timing skew $\theta_0$ through <code>PLL.spurModel</code>: the effective corner
+$f_{\mathrm{inj,eff}}=\omega_{\mathrm{inj}}/2\pi=f_L\cos\theta_0$ (pink) collapses from 90.7 MHz as
+the skew grows — Eq. A3 made visible — while the deterministic jitter (orange, engine's pulse-width +
+skew model) climbs. Static numbers from the same model at the canonical point are in the readout
+below.</p>
+<div class="readout" id="spurReadout">computing spur model…</div>
+
+<h2>13. PVT tolerance — the deciding property</h2>
+<p>A bare injection-locked oscillator fails under PVT: its lock range is 0.63% of $f_0$ here to begin
+with, drifts, and measures 3–5× below theory (§4) — while the free-running frequency drifts by
+percents. With the PLL parking the free-running frequency on $Nf_{\mathrm{ref}}$, the offset
+$\Delta\omega$ that the injection must absorb stays near zero, which both keeps the lock alive and
+keeps $\theta_0$ — and with it the suppression corner $\omega_L\cos\theta_0$ — at full strength
+(§8.1's worked example shows 36% of the corner lost at $\Delta f=70$ MHz). The paper demonstrates the
+payoff: the noise shaping is nearly identical across a wide range of loop bandwidths and supply
+voltages (even at a frequency ratio of 8); supply noise below 100 MHz is rejected by 7–22 dB; and a
+<em>fixed</em> injection delay needs no servo DLL over PVT — inside the ±105° window of Eq. 8 the
+jitter is flat, so chip A's integrated jitter drifts &lt;25 fs over temperature and supply corners
+(−20→50 °C, 1.3–1.5 V) and the testing vehicle drifts &lt;69 fs over −20→65 °C. The robustness
+<em>is</em> the PLL's contribution — which is exactly why this is an injection-locked <em>PLL</em>,
+not an injection-locked oscillator. (Calibrated ILCM variants that actively track the free-running
+frequency are surveyed on <a href="18-modern-digital-landscape.html">Page 18</a>.)</p>
+
+<div class="key">
+  <span class="callout-t">Final-answer card — Injection-Locked PLL (SPEC §11)</span>
+  <ul style="margin:.3em 0 0">
+  <li><b>Fixed-BW VCO ratio:</b> $K_{\mathrm{inj}}=\dfrac{1}{\sqrt{16\pi}}\sqrt{\dfrac{f_0}{f_L}}$
+      with $f_L=\dfrac{\alpha_{\mathrm{inj}}}{2\pi}f_{\mathrm{ref}}$ (the §3.3 AR-pole mapping;
+      exact-AR equivalent corner $f_L(2-\alpha_{\mathrm{inj}})/4$) —
+      <b>1.78</b> at the canonical point ($f_L=90.7$ MHz), 0.148× conventional, fifth-lowest of the thirteen
+      behind the two fractional-N PLLs' 0.564 (FIR and DTC), the cascaded PLL's 0.892, and the MDLL's 1.00 at $N{=}4$.</li>
+  <li><b>Optimum-BW total:</b> $\sigma_{\mathrm{total,min,injPLL}} = F_{\mathrm{injPLL}}
+      (\sigma_{\mathrm{VCO,c2c}},\sigma_{\mathrm{in}},\sigma_{\mathrm{inj}},f_{\mathrm{out}},
+      f_{\mathrm{ref}},N,\omega_{\mathrm{inj}},\Delta\omega)$ — floored by
+      $N\sigma_{\mathrm{inj}}=12$ fs and the spur, gated by $|\Delta\omega|&lt;\omega_L$; cannot be
+      reduced to $K\sigma_{\mathrm{c2c}}$. Engine: 59.4 fs — the lowest of the thirteen; even the two
+      fractional-N PLLs, the fixed-BW champions at $K=0.564$, total ≈67.5 fs (FIR) and ≈67.7 fs (DTC) here
+      (<a href="17-optimum-bandwidth.html">Page 17</a>).</li>
+  <li><b>Mechanism:</b> <span class="tag good">direct VCO reduction</span> (injection pulling), <em>plus</em>
+      input-side suppression inside $f_L$.</li>
+  <li><b>Main penalty:</b> lock range, PVT sensitivity, pseudo-locking, injection spur,
+      injection-source noise.</li>
+  <li><b>Best for:</b> VCO-noise-dominant high-frequency (LC) clock generation with a clean subrate
+      reference to inject, small/known $\Delta\omega$, CDR. Cascade for high $N$.</li>
+  </ul>
+</div>
+
+<p style="margin-top:1.6em">Drive every one of these effects yourself in the
+<a href="19-simulator.html">interactive simulator</a>, then see where the injection-locked PLL lands
+against the other twelve architectures at <a href="16-fixed-bandwidth.html">fixed bandwidth</a> and
+<a href="17-optimum-bandwidth.html">optimum bandwidth</a> — the fixed-BW VCO ordering is
+FIR-FracN ≈ DTC-FracN &lt; Cascaded &lt; MDLL &lt; ILCM &lt; InjPLL ≪ FPEC ≲ AFPLL ≪ SSPLL ≈ OSPLL ≈ ADPLL ≈ BangBang ≈ Conventional. Every equation
+on this page, and the full engine, is collected in the <a href="20-appendix.html">appendix</a>.</p>
+
+<!-- ===== shared script stack (identical on every page) ===== -->
+<script src="vendor/plotly/plotly.min.js" charset="utf-8"></script>
+<script defer src="vendor/katex/katex.min.js"></script>
+<script defer src="vendor/katex/contrib/auto-render.min.js"></script>
+<script src="js/pll-core.js"></script>
+<script src="js/charts.js"></script>
+<script src="js/nav.js"></script>
+<script defer src="js/katex-setup.js"></script>
+<!-- PAGE SCRIPT -->
+<script>
+/* page-specific chart drawing. Runs after nav.js has restructured the body.
+   Chart divs keep their ids. Use PLL.* (engine) + PLLCharts.* (theme).
+   All numeric labels are COMPUTED from the engine so they can never drift. */
+(function () {
+  var C = PLL.COLORS, P = PLL.defaults;
+  var fL = PLL.fL({}), fBW = P.fBW, N = P.N;
+  var fLM = fL / 1e6;                        // 90.7 MHz at the canonical point
+  var aIn = PLL.aInj({});                    // 0.158
+  var sigT = P.sigmaC2C / Math.SQRT2;        // 21.2 fs
+  function lg(v) { return Math.log10(v); }   // shapes/annotations on log axes take log10 coords
+
+  // Fig 8.1 — phase noise: injpll vs conv vs free-running, three regions + injection spur
+  (function () {
+    var inj = PLL.phaseNoise('injpll', {}), cv = PLL.phaseNoise('conv', {});
+    var traces = [
+      { x: inj.f, y: inj.free, name: 'free-running VCO', mode: 'lines',
+        line: { color: C.conv, width: 1.5, dash: 'dash' } },
+      { x: cv.f, y: cv.L, name: 'Conventional PLL', mode: 'lines', line: { color: C.conv, width: 2 } },
+      { x: inj.f, y: inj.L, name: 'Injection-Locked PLL', mode: 'lines', line: { color: C.injpll, width: 2.6 } }
+    ];
+    if (inj.spurs && inj.spurs.length) {
+      traces.push({
+        x: inj.spurs.map(function (s) { return s.f; }),
+        y: inj.spurs.map(function (s) { return s.dBc; }),
+        mode: 'markers+text', name: 'injection spur',
+        marker: { color: C.sspll, size: 10, symbol: 'diamond' },
+        text: inj.spurs.map(function (s) { return s.dBc.toFixed(0) + ' dBc '; }),
+        textposition: 'middle left', textfont: { color: C.sspll, size: 11 }
+      });
+    }
+    PLLCharts.plot('injPN', traces, {
+      x: { type: 'log', title: 'Offset frequency (Hz)' },
+      y: { title: 'L(f)  (dBc/Hz)' }, legendH: true,
+      shapes: [PLLCharts.vline(lg(fBW), C.conv), PLLCharts.vline(lg(fL), C.injpll, 'dash')],
+      annotations: [PLLCharts.ann(lg(fBW), 0.06, ' f_BW = ' + (fBW / 1e6).toFixed(0) + ' MHz', C.conv),
+                    PLLCharts.ann(lg(fL), 0.06, ' f_L = ' + fLM.toFixed(0) + ' MHz', C.injpll),
+                    PLLCharts.ann(lg(3e4), 0.93, 'Region I', C.injpll),
+                    PLLCharts.ann(lg(1.4e7), 0.93, 'II', PLLCharts.DIM),
+                    PLLCharts.ann(lg(7e8), 0.93, 'III (free VCO)', C.conv)]
+    });
+  })();
+
+  // Fig 8.2 — lock range vs injection strength (Eqs. 6-7), fundamental vs subharmonic
+  (function () {
+    var d = PLL.lockRangeVsStrength({});
+    var r0 = P.IinjOverIosc;
+    PLLCharts.plot('lockRange', [
+      { x: d.r, y: d.fL_fund.map(function (v) { return v / 1e6; }), name: 'fundamental (N=1), Eq. 6',
+        mode: 'lines', line: { color: C.conv, width: 2 } },
+      { x: d.r, y: d.fL_sub.map(function (v) { return v / 1e6; }), name: 'subharmonic (N=' + N + '), Eq. 7',
+        mode: 'lines', line: { color: C.injpll, width: 2.6 } },
+      { x: [r0], y: [fLM], mode: 'markers+text', name: 'canonical point (Q=' + P.Q + ')',
+        marker: { color: C.injpll, size: 9, symbol: 'circle-open', line: { width: 2 } },
+        text: ['  f_L = ' + fLM.toFixed(0) + ' MHz'], textposition: 'top left',
+        textfont: { color: C.injpll, size: 11 } }
+    ], { x: { title: 'Injection strength  I_inj / I_osc' },
+         y: { title: 'Lock range  f_L (MHz)', type: 'log' }, legendH: true });
+  })();
+
+  // Fig 8.3 — sigma and sigma/sigma_c2c vs a_inj, with the a->1 and ideal-reset floors
+  (function () {
+    var d = PLL.jitterVsStrength({});
+    var sFs = d.sigma.map(function (v) { return v * 1e15; });
+    var arLimit = Math.sqrt(N) * sigT * 1e15;            // a_inj -> 1 AR(1) limit
+    var mdllFs = Math.sqrt((N + 1) / 2) * sigT * 1e15;   // ideal MDLL reset
+    var sCanon = sigT * Math.sqrt(N / (aIn * (2 - aIn))) * 1e15;  // canonical a_inj
+    PLLCharts.plot('jvs', [
+      { x: d.a, y: sFs, mode: 'lines', name: 'σ_PLL,VCO,inj (fs)',
+        line: { color: C.injpll, width: 2.6 } },
+      { x: d.a, y: d.ratio, mode: 'lines', name: 'ratio σ / σ_c2c',
+        line: { color: C.fpec, width: 1.8, dash: 'dot' } },
+      { x: [aIn], y: [sCanon], mode: 'markers+text', name: 'canonical a_inj',
+        marker: { color: C.injpll, size: 9, symbol: 'circle-open', line: { width: 2 } },
+        text: ['  a_inj = ' + aIn.toFixed(3) + ' → ' + sCanon.toFixed(0) + ' fs'],
+        textposition: 'top right', textfont: { color: C.injpll, size: 11 } }
+    ], {
+      x: { title: 'Per-pulse injection strength  a_inj' },
+      y: { title: 'σ (fs)   ·   σ/σ_c2c', type: 'log' }, legendH: true,
+      shapes: [
+        { type: 'line', xref: 'paper', x0: 0, x1: 1, y0: lg(arLimit), y1: lg(arLimit),
+          line: { color: C.mdll, width: 1.2, dash: 'dot' } },
+        { type: 'line', xref: 'paper', x0: 0, x1: 1, y0: lg(mdllFs), y1: lg(mdllFs),
+          line: { color: C.mdll, width: 1.2, dash: 'dash' } }
+      ],
+      annotations: [
+        { x: 0.45, y: lg(arLimit) + 0.09, xref: 'x', yref: 'y', showarrow: false,
+          text: 'a_inj→1 limit  σ_T√N = ' + arLimit.toFixed(0) + ' fs',
+          font: { color: C.mdll, size: 11 } },
+        { x: 0.45, y: lg(mdllFs) - 0.10, xref: 'x', yref: 'y', showarrow: false,
+          text: 'ideal MDLL reset  ' + mdllFs.toFixed(0) + ' fs', font: { color: C.mdll, size: 11 } }
+      ]
+    });
+  })();
+
+  // Fig 8.4 — Adler trajectories: acquisition / offset / unlocked beat / pseudo-lock
+  (function () {
+    function deg(s) { return s.theta.map(function (v) { return v * 180 / Math.PI; }); }
+    function ns(s) { return s.t.map(function (v) { return v * 1e9; }); }
+    var dfOff = 70e6, dfUn = 120e6;                       // < f_L locks at 50.5°, > f_L beats
+    var lk = PLL.adlerSim({ dFreq: 0, theta0: 1.0 });
+    var of = PLL.adlerSim({ dFreq: dfOff });
+    var un = PLL.adlerSim({ dFreq: dfUn });
+    var ps = PLL.adlerSim({ pseudoMode: true });
+    PLLCharts.plot('adlerTraj', [
+      { x: ns(lk), y: deg(lk), name: 'locked, acquiring (Δf=0)', mode: 'lines', line: { color: C.mdll, width: 2 } },
+      { x: ns(of), y: deg(of), name: 'offset (Δf=' + (dfOff / 1e6) + ' MHz < f_L)', mode: 'lines', line: { color: C.fpec, width: 2 } },
+      { x: ns(un), y: deg(un), name: 'unlocked (Δf=' + (dfUn / 1e6) + ' MHz > f_L)', mode: 'lines', line: { color: '#ffcc66', width: 2 } },
+      { x: ns(ps), y: deg(ps), name: 'pseudo-lock', mode: 'lines', line: { color: '#ff6b6b', width: 2 } }
+    ], { x: { title: 'time (ns)' }, y: { title: 'phase error θ (deg)' }, legendH: true });
+  })();
+
+  // Fig 8.5 — same random walk, five treatments, with RMS readouts
+  (function () {
+    var d = PLL.rwInjectionSim({});
+    PLLCharts.plot('injRW', [
+      { x: d.t, y: d.series.none, name: 'free-running (' + d.rms.none.toFixed(2) + ' ps)',
+        mode: 'lines', line: { color: C.conv, width: 1.3, dash: 'dot' } },
+      { x: d.t, y: d.series.conv, name: 'conventional PLL (' + d.rms.conv.toFixed(2) + ')',
+        mode: 'lines', line: { color: '#6b7a8a', width: 1.5 } },
+      { x: d.t, y: d.series.inj, name: 'injection only (' + d.rms.inj.toFixed(2) + ')',
+        mode: 'lines', line: { color: '#ffcc66', width: 1.5 } },
+      { x: d.t, y: d.series.pllInj, name: 'PLL + injection (' + d.rms.pllInj.toFixed(2) + ')',
+        mode: 'lines', line: { color: C.injpll, width: 2.2 } },
+      { x: d.t, y: d.series.mdll, name: 'ideal MDLL reset (' + d.rms.mdll.toFixed(2) + ')',
+        mode: 'lines', line: { color: C.mdll, width: 1.7 } }
+    ], { x: { title: 'VCO cycle  (injection every N = ' + N + ')' },
+         y: { title: 'timing error  x(k)  (ps)' }, legendH: true });
+    var ro = document.getElementById('injRWreadout');
+    if (ro) {
+      ro.innerHTML =
+        "<div class='r'><b>" + d.rms.none.toFixed(3) + " ps</b><span>free-running RMS (PLL.rwInjectionSim().rms.none)</span></div>" +
+        "<div class='r'><b>" + d.rms.conv.toFixed(3) + " ps</b><span>conventional PLL RMS (.rms.conv)</span></div>" +
+        "<div class='r'><b>" + d.rms.inj.toFixed(3) + " ps</b><span>injection only RMS (.rms.inj)</span></div>" +
+        "<div class='r'><b>" + d.rms.pllInj.toFixed(3) + " ps</b><span>PLL + injection RMS (.rms.pllInj)</span></div>" +
+        "<div class='r'><b>" + d.rms.mdll.toFixed(3) + " ps</b><span>ideal MDLL reset RMS (.rms.mdll)</span></div>";
+    }
+  })();
+
+  // Fig 8.6 — spur / DJ model: effective corner and DJ vs injection timing skew
+  (function () {
+    var sm0 = PLL.spurModel({});
+    var degs = [], fEff = [], dj = [];
+    for (var i = 0; i <= 60; i++) {
+      var th = 1.30 * i / 60;                          // skew 0 -> ~74 deg
+      var s = PLL.spurModel({ thetaSkew: th });
+      degs.push(s.theta0_deg); fEff.push(s.wInjEff_Hz / 1e6); dj.push(s.djic_ps);
+    }
+    PLLCharts.plot('spurDJ', [
+      { x: degs, y: fEff, mode: 'lines', name: 'effective corner  f_L·cosθ0  (MHz)',
+        line: { color: C.injpll, width: 2.4 } },
+      { x: degs, y: dj, mode: 'lines', name: 'deterministic jitter  (ps)',
+        line: { color: C.sspll, width: 2, dash: 'dot' } }
+    ], { x: { title: 'injection timing skew  θ0  (deg)' },
+         y: { title: 'f_inj,eff (MHz)   ·   DJ (ps)' }, legendH: true });
+    var ro = document.getElementById('spurReadout');
+    if (ro) {
+      ro.innerHTML =
+        "<div class='r'><b>" + sm0.refSpur_dBc.toFixed(0) + " dBc</b><span>injection/reference spur (PLL.spurModel().refSpur_dBc; paper chip A measurement)</span></div>" +
+        "<div class='r'><b>" + (sm0.pseudoToneSpacing_Hz / 1e6).toFixed(2) + " MHz</b><span>pseudo-lock tone spacing 1/T_cyc at f_L = " + fLM.toFixed(0) + " MHz (paper chip A: ≈1.8 MHz at its 25-MHz lock range)</span></div>" +
+        "<div class='r'><b>" + (sm0.Tcyc_s * 1e6).toFixed(2) + " µs</b><span>cyclic period T_cyc, paper Eq. 9 (chip A: ≈0.55 µs)</span></div>" +
+        "<div class='r'><b>" + (sm0.wInjEff_Hz / 1e6).toFixed(1) + " MHz</b><span>ω_inj/2π at θ0 = 0 (= f_L)</span></div>";
+    }
+  })();
+})();
+</script>
+</body>
+</html>

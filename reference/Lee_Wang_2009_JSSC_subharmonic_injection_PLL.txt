@@ -1,0 +1,1132 @@
+
+========== PAGE 1 ==========
+IEEE JOURNAL OF SOLID-STATE CIRCUITS, VOL. 44, NO. 5, MAY 2009
+1539
+Study of Subharmonically Injection-Locked PLLs
+Jri Lee, Member, IEEE, and Huaide Wang
+Abstract—A complete
+analysis on subharmonically
+injec-
+tion-locked PLLs develops fundamental theory for subharmonic
+locking phenomenon. It explains the noise shaping phenomenon,
+locking range and behavior, PVT tolerance, and pseudo locking
+issue. All of the analyses are veriﬁed by real chip measurements.
+Two 20-GHz PLLs based on the proposed theory are designed
+and fabricated in 90-nm CMOS technology to demonstrate the
+superiority and robustness of this technique. The ﬁrst chip aims
+at low-noise/low-power/high-divide-ratio design, achieving 149-fs
+rms jitter (integrated from 100 Hz to 1 GHz) while consuming
+38 mW from a 1.3-V supply. The second prototype shoots for the
+lowest noise performance, presenting 85-fs rms jitter (the same
+integration interval) with a power dissipation of 105 mW. The
+jitter generation (from 50 kHz to 80 MHz) measures 48 fs, which
+is at least twice as small as that of any other known circuits.
+Index Terms—Injection locking, phase-locked loop (PLL), phase
+noise, rms jitter, subharmonic locking.
+I. INTRODUCTION
+H
+IGH-SPEED, low-noise clocks prove essential in many
+applications such as communication, data conversion,
+and instrumental electronics. Over the years, the phase-locked
+loops (PLLs) have been serving as key components in different
+systems, and they have evolved from simple feedback loops to
+sophisticated architectures (e.g., integer-
+, fractional-
+, and
+all-digital). In some applications such as optical transceivers
+and Ethernet systems, PLLs usually need to provide high-speed
+clocks with low noise (jitter) at low power, making the in-
+teger-
+structure a great candidate due to its simplicity. For a
+typical PLL, it is well-known that the input noise (including the
+noise from the reference and the phase and frequency detector)
+and the VCO noise are shaped by a low-pass and a high-pass
+transfer function, respectively, when they are presented at the
+output. Generally speaking, an optimal noise performance can
+be obtained by properly selecting the loop bandwidth. For
+example, if the input noise is assumed ﬂat (which is not exactly
+true in reality), the optimal bandwidth of the loop can be chosen
+as the intersection of VCO phase noise and
+-times input
+noise [1].
+The above approach, however, suffers from an intrinsic limi-
+tation. As the VCO frequency increases, its noise begins to dom-
+inate and becomes more difﬁcult to suppress. To quantify this
+issue, let us consider two similar PLLs (with different VCOs
+inside), running at two frequencies
+and
+, respectively.
+Assuming
+and identical quality factor
+for the
+resonators, we recognize that the two VCO phase noise lines are
+Manuscript received September 11, 2008; revised January 20, 2009. Current
+version published May 01, 2009.
+The authors are with the Electrical Engineering Department, National Taiwan
+University, Taipei 10617, Taiwan (e-mail: jrilee@cc.ee.ntu.edu.tw).
+Digital Object Identiﬁer 10.1109/JSSC.2009.2016701
+vertically separated by
+dB [2].1 As shown in Fig. 1,
+we also assume the two loop bandwidths are
+and
+,
+and the corresponding VCO phase noise at these points are
+and
+, respectively. Suppose VCO phase noise is the only
+noise to be considered, the PLL output spectrum can be readily
+available through multiplying the VCO phase noise by the high-
+pass transfer function
+. That is, the output phase
+noise remains ﬂat as
+until
+, and rolls off at
+a rate of
+20 dB/dec beyond the loop bandwidth. On the other
+hand, the rms jitter is given by integrating the phase noise [3], [4]
+(1)
+which can also be normalized to one clock period
+(2)
+Now, if the two PLLs in Fig. 1 are designed to present the same
+jitter performance (i.e., identical normalized jitter2), we must
+have
+(3)
+Here, only the in-band noise (the shadow area) is considered for
+simplicity. We also assume the loop damping factors are so high
+that the transfer curve can be modeled as a ﬁrst-order function.
+Since
+, we
+obtain
+(4)
+from (3). That is, if we migrate from one standard to another
+that operates at a frequency
+-times higher, the loop bandwidth
+needs to be raised up by a factor of
+in order to maintain the
+same VCO noise contribution. This requirement is difﬁcult to
+achieve because 1) some standards pre-deﬁne the bandwidths
+mandatorily; 2) even with no restriction posed, the loop band-
+width still needs to be kept below approximately one twentieth
+of the reference frequency in order to ensure stability [5]; 3) a
+high loop bandwidth allows more noise from the phase and fre-
+quency detector (PFD) and the charge pump (CP) to come into
+the output. Nonetheless, at high frequencies, it gets more and
+1Here we assume the two oscillators consume equal power. In fact, circuit op-
+timization may lead to different optimal powers for different VCO frequencies.
+The tank Q would vary as well.
+2It is indeed the case for OC-48 and OC-192. Both standards deﬁne the jitter
+generation as 0.01 UI.
+0018-9200/$25.00 © 2009 IEEE
+Authorized licensed use limited to: IEEE Xplore. Downloaded on May 6, 2009 at 06:24 from IEEE Xplore.  Restrictions apply.
+
+========== PAGE 2 ==========
+1540
+IEEE JOURNAL OF SOLID-STATE CIRCUITS, VOL. 44, NO. 5, MAY 2009
+Fig. 1. VCO phase noise shaping with different loop bandwidths.
+more difﬁcult to reduce the noise (or equivalently, jitter) solely
+by adjusting the loop bandwidth.
+An alternative approach to suppress the jitter is to incorpo-
+rate a multiplying delay-locked loop (MDLL) [6], [7]. It re-
+places every
+th edge of the clock (usually generated by a ring
+oscillator) with a clean reference edge, resetting the accumu-
+lated VCO phase error periodically. While looking attractive,
+this technique still suffers from deterministic jitter due to the
+ﬁnite mismatch between the regular and the corrected cycles.
+The operation speed is also limited, since it may require deli-
+cate timing control and sophisticated digital calibration to im-
+prove the performance. The output frequency of recently pub-
+lished MDLLs spreads from several hundred megahertz to sev-
+eral gigahertz [8]–[10].
+Our study demonstrates that the injection locking technique
+tends to provide an excellent solution to the foregoing difﬁ-
+culties. Indeed, the VCO phase noise can be dramatically re-
+duced by injection locking [11], [12], since the low-noise source
+would periodically correct the VCO zero crossings. Note that
+this technique can hardly be applied to a simple VCO without
+a companion phase-locked loop (which ensures the frequency
+accuracy), since the locking may fail due to the narrow lock
+range and PVT variations [12], [13]. Meanwhile, the funda-
+mental injection does not ﬁt in with general-purpose applica-
+tions. We need to operate the injection locking in subrate since
+the purpose of a PLL is to generate a high-frequency output from
+a low-frequency reference. The subharmonic injection locking
+has been proposed for years, and recently a few related works
+have been presented [6], [14]. Unfortunately, a complete anal-
+ysis along with physical veriﬁcation of important properties is
+still missing.
+In this paper, we present the study of subharmonically in-
+jection-locked PLLs and validate our predictions with three
+circuits. The properties of subharmonic locking on a PLL will
+be thoroughly examined by means of the testing chip from our
+previous work of [13]. Based on injection-locking technique
+and originally designed as a burst-mode CDR, this chip is per-
+fectly suitable for such a study because it can also be operated
+as a subharmonically injection-locked PLL. With the locking
+behavior fully understood, we have designed and fabricated
+two additional 20-GHz clock generators in 90-nm CMOS tech-
+nology. Targeting both low jitter and low power, chip A realizes
+the subharmonic injection locking in two steps with specially
+designed building blocks. Multiplying the 1-GHz reference to
+the 20-GHz output, this cascade architecture achieves phase
+noise of
+113 dBc/Hz at 1-MHz offset and 149-fs rms jitter
+while consuming only 38 mW from a 1.3-V supply. Designed
+to achieve the lowest jitter, chip B multiplies the 2.5-GHz
+reference by a factor of 8 to obtain the 20-GHz output. It in-
+corporates single-step subharmonic injection in both reference
+edges, providing phase noise of
+123 dBc/Hz at 1-MHz offset
+and 85-fs rms jitter with 105-mW power consumption. To the
+best of the authors’ knowledge, the measured jitters of these
+two prototypes are better than that of any other PLLs ever
+published with similar operation frequency.
+This paper is organized as follows. Section II describes the
+subharmonic locking phenomenon, providing theoretical anal-
+ysis and physical validation of the properties. Sections III and
+IV present the designs of the two 20-GHz clock generators, in-
+cluding the circuit structures and building blocks. Section V
+summarizes the results of the two PLLs.
+II. SUBHARMONICALLY INJECTION-LOCKED PLLS
+Injection locking technique has been widely used in the de-
+sign of quadrature oscillators and dividers. As a modiﬁcation,
+subharmonic injection can be used to suppress the phase noise
+of PLLs. Unfortunately, scientists and engineers thus far have
+neither paid enough attention to it nor recognized its powerful
+potential. We analyze the properties of subharmonically injec-
+tion-locked PLLs and demonstrate the operation in this section.
+To verify our analysis, we reuse our previous design (which
+is an injection-locked burst-mode CDR) in [13] as a testing ve-
+hicle. For convenience, we redraw the circuit in Fig. 2(a). It
+consists of a 20-GHz PLL, which employs a divider chain with
+total modulus of 64. In addition to the normal phase locking,
+the
+can also be injection-locked to the edges of an in-
+dependent source
+. Rather than injecting a random data,
+Authorized licensed use limited to: IEEE Xplore. Downloaded on May 6, 2009 at 06:24 from IEEE Xplore.  Restrictions apply.
+
+========== PAGE 3 ==========
+LEE AND WANG: STUDY OF SUBHARMONICALLY INJECTION-LOCKED PLLs
+1541
+Fig. 2. (a) Redraw of the circuit in [13], (b) the timing diagram.
+Fig. 3. Illustration of subharmonic locking: (a) typical PLL, (b) subharmonically injection-locked VCO, (c) subharmonically injection-locked PLL with !
+<
+! , (d) subharmonically injection-locked PLL with !
+> ! .
+here we apply a subrate signal as
+with different frequen-
+cies
+to investigate the properties of injec-
+tion-locked PLLs. A constant delay of 25 ps and an XOR gate
+are employed to generate pulses
+on occurrence of
+transitions, leading to a double-edge injection periodically ap-
+pearing every
+cycles [Fig. 2(b)]. The design details of the
+blocks can be found in [13], and all the following results are ob-
+tained from measurement.
+A. Noise-Shaping Phenomenon
+Let us ﬁrst consider a typical phase-locked loop as shown in
+Fig. 3(a). It is well-known that the in-band phase noise of it
+is shaped from the free-running line of the VCO to a
+relatively ﬂat response at moderate offset frequencies, and the
+turning point is roughly given by the loop bandwidth
+. If
+the oscillator is under fundamental injection locking, it can be
+shown [12], [15] that the phase noise within the lock range
+will be suppressed to that of the injection signal. It is thus de-
+ducible that for a subharmonic locking with a frequency ratio
+,
+the phase noise inside the lock range
+would be constrained
+to
+, where
+denotes the phase noise of the
+subrate injection signal
+. Fig. 3(b) illustrates this phenom-
+enon. Certainly such a noise reduction only occurs when
+is an
+integer. Since usually the lock range of an LC-tank VCO is not
+only small but sensitive to PVT variations, we must provide a
+proper control voltage such that the VCO natural frequency can
+always track the desired multiple of the injection frequency
+.
+This task is accomplished by combining the injection locking
+technique with a PLL, as shown in Fig. 3(c) and (d). Here, we
+have two situations: if
+, the whole in-band noise
+is drawn down to
+dB , leading to a signif-
+icant jitter reduction [Fig. 3(c)]. With the help of the PLL, the
+noise suppression can always be maintained around the optimal
+position.3 If
+, on the contrary, the noise shaping
+becomes less effective because the turning point
+is not
+covered within the range of suppression [Fig. 3(d)]. It is intu-
+itive that the spectrum degenerates to that of an ordinary PLL
+3It is instinctive to say that the VCO natural frequency is exactly a multiple
+of !
+. However, as will be shown in the following subsection, this statement
+is not entirely true.
+Authorized licensed use limited to: IEEE Xplore. Downloaded on May 6, 2009 at 06:24 from IEEE Xplore.  Restrictions apply.
+
+========== PAGE 4 ==========
+1542
+IEEE JOURNAL OF SOLID-STATE CIRCUITS, VOL. 44, NO. 5, MAY 2009
+Fig. 4. Prediction of phase noise of injection-locked PLL.
+if
+. Note that the noise suppression technique could
+never be practical for a standalone injection-locked oscillator
+without frequency-tracking PLL [e.g., Fig. 3(b)] because the
+PVT variations would cause substantial performance degrada-
+tion or simply fail the locking.
+The case in Fig. 3(c) is somewhat over-simpliﬁed because the
+and
+lines need not intersect at
+. The
+former may be higher than the latter by a few dB at
+in re-
+ality. On the other hand, it is obvious that the phase noise would
+tightly follow
+for the offset frequencies higher than
+,
+since the subharmonic injection has little inﬂuence on it.4 Be-
+tween
+and
+, the spectrum deviates from the governance
+of
+and approaches
+with a gradual and smooth tran-
+sition. It should not be surprising because the inﬂuence from
+injection locking fades out as the offset frequency goes up. As
+a result, we model the phase noise in this region as a straight
+line (in log scale), as illustrated in Fig. 4. Overall speaking, the
+phase noise of a subharmonically injection-locked PLL is given
+by (5), shown at the bottom of the page. The rms jitter is thus
+readily available through the integration of (5).
+To prove the above analysis, we measure the output spectrum
+of the circuit in Fig. 2(a) for different
+and plot the results
+in Fig. 5. Here, the phase noise of
+(bold line) is shown
+in company with that of the injection signal
+. The output
+phase noise without the injection (i.e.,
+) is also depicted
+as a reference. It can be shown that the phase noise closely fol-
+lows the
+line within the lock range and grad-
+ually returns back to
+beyond
+. Due to limitation of the
+spectrum analyzer, the phase noise measurement is restricted to
+1-GHz offset. Nonetheless, we can still observe the output phase
+noise merging into
+at around 1 GHz in the case
+,
+and see a clear trend for
+and
+. The noise shaping
+manifests itself for
+, and it gets degraded as
+increases.
+Note that this testing circuit uses double-edge injection. In the
+4The effect of the phase noise at a certain offset frequency !
+is equivalent
+to a periodic phase wandering with a rate of !
+. So at the offset frequencies
+higher than !
+, the injection locking has no chance to correct the phase.
+cases with single-edge injection, we may further restrict the fre-
+quency ratio. As will be shown in Section III, cascading can be
+applied to solve this issue. For large
+(e.g.,
+), the
+output phase noise degenerates to
+as expected, because
+the injection appears so sparse that the noise proﬁle is barely
+affected.
+To further quantify the accuracy of our analysis, we depict
+the error between the measured and calculated [from (5)] rms
+jitters in Fig. 6. Here, the integration interval is from 100 Hz
+to 1 GHz. The prediction of (5) presents sufﬁcient accuracy
+with maximum error of 8%. As a comparison, the measured rms
+jitter under subharmonic locking is about 360 fs,5 whereas that
+without subharmonic injection (integration of
+over the
+same range) yields an rms jitter of 575 fs. The injection locking
+technique reduces the jitter by at least 37% for
+.
+B. Lock Range
+The lock range affects the noise shaping of an injec-
+tion-locked PLL signiﬁcantly. It is worth noting that the lock
+range
+degrades as
+increases. Actually, if we deﬁne the
+oscillation and injection currents of the LC-tank VCO as
+and
+as shown in Fig. 7, the lock range of fundamental
+(full-rate) injection is given by [11], [12]
+(6)
+where
+represents the quality factor of the tank. Note that both
+and
+come from averaging of large signals.
+In subharmonic injection,
+needs to be modiﬁed as
+if the injection occurs once every
+cycles.
+It is because the effective current becomes
+in magnitude.
+The lock range therefore becomes
+(7)
+The above analysis only deals with the case of a standalone
+VCO. To obtain the actual lock range of the circuit in Fig. 2(a),
+we short the
+to ground through
+and capture it as a func-
+tion of
+. Note that the effective injection current here becomes
+. In this testing vehicle, however, the lock range is ex-
+pected to be much smaller due to the following reasons. First, the
+reference PLL is always on during testing, so
+may pull
+signiﬁcantly through substrate coupling because they are
+5This value is higher than the measured results of chip A and chip B, because
+the injection source (MP1803A) we use for this testing chip is more noisy.
+for
+(Region I)
+for
+(Region II)
+for
+(Region III).
+(5)
+Authorized licensed use limited to: IEEE Xplore. Downloaded on May 6, 2009 at 06:24 from IEEE Xplore.  Restrictions apply.
+
+========== PAGE 5 ==========
+LEE AND WANG: STUDY OF SUBHARMONICALLY INJECTION-LOCKED PLLs
+1543
+Fig. 5. Phase noise for different frequency ratios.
+Fig. 6. Error between the measured and calculated jitters.
+Fig. 7. Injection-locked oscillator.
+located close to each other. Second, the internal noise of the cir-
+cuit and possible temperature drifting would affect the locking
+behavior as well. Fig. 8 plots the calculated and the measured
+Fig. 8. Measured and calculated lock range of the testing chip.
+results. Using in situ evaluation method [16], the quality factor
+here is estimated to be 10. It is clearly shown that the mea-
+sured lock range is 3–5 times smaller than the prediction from
+the over-simpliﬁed model. Nonetheless, we analyze the phase
+noise shaping based on the measured lock range.
+C. Tolerance to PVT Variations
+As
+demonstrated
+in
+the
+above
+analysis,
+the
+subhar-
+monic-locking PLLs achieve similar in-band phase noise
+performance as
+. It implies that a very stable clock
+generator can be achieved, given that a clean reference clock
+is applicable. Fig. 9 demonstrates the output spectra under
+different conditions with and without the subharmonic locking.
+Authorized licensed use limited to: IEEE Xplore. Downloaded on May 6, 2009 at 06:24 from IEEE Xplore.  Restrictions apply.
+
+========== PAGE 6 ==========
+1544
+IEEE JOURNAL OF SOLID-STATE CIRCUITS, VOL. 44, NO. 5, MAY 2009
+Fig. 9. Phase noise with different loop bandwidth.
+Fig. 10. Phase noise with different supply noise.
+Here, we change the supply voltage to create different loop
+bandwidths for the reference PLL in Fig. 2(a). It can be shown
+that even with a ratio of 8, the noise shaping presents almost
+identical results for different cases. That is, the PLL can be
+designed in a more relaxed way since it can tolerate a much
+wider range for variations. Note that the PVT deviation of
+has negligible impact on the overall performance due to the
+injection locking mechanism.
+The injection locking technique also rejects the supply noise,
+if the locking can be maintained throughout the perturbation.
+To demonstrate this property, we provide a sinusoidal distur-
+bance of 50 mV
+with different frequencies onto the
+of the
+testing circuit. Fig. 10 shows the noise suppression of two cases.
+The coupled supply variation has little inﬂuence on the overall
+output phase noise if injection locking is imposed. Measurement
+suggests that, for
+, supply noise at any frequency below
+100 MHz is substantially rejected. Fig. 11 depicts the supply
+noise reduction owing to subharmonic injection locking under
+different supply noise frequencies. For different
+, we observe
+7
+22 dB suppression. Here, we conduct the test by using an
+arbitrary waveform generator (AFG 3252) to create the modu-
+lated supply. The available modulation frequency is limited to
+100 MHz. Simulation reveals that the circuit can reject noise of
+much higher frequencies.
+D. Locking Behavior
+One issue hidden behind the beauty of the injection-locked
+PLLs is the pulling between the two locking forces, namely,
+Fig. 11. Supply noise suppression for different cases.
+the phase locking (from the reference PLL) and the injection
+locking (from the injection signal). Let’s revisit the circuit in
+Fig. 2(a) again, and assume the injection clock
+comes in
+after the reference PLL has already reached a steady locking.
+At this moment, the phase of
+is exclusively determined
+by the phase of
+. As an independent
+arrives, ﬁnite
+phase error may exist between
+and
+, i.e.,
+need
+not coincide with the already existing
+. In other words,
+the two forces “ﬁght” each other and probably pull the output
+phase. Such a conﬂict may lead to quite a few uncertainties. Up
+to this point, quite a few questions arise. How much phase error
+Authorized licensed use limited to: IEEE Xplore. Downloaded on May 6, 2009 at 06:24 from IEEE Xplore.  Restrictions apply.
+
+========== PAGE 7 ==========
+LEE AND WANG: STUDY OF SUBHARMONICALLY INJECTION-LOCKED PLLs
+1545
+Fig. 12. Locking behavior analysis.
+Fig. 13. (a) Measured rms jitter as a function of phase difference. (b) Simulated locking behavior. (c) Measured rms jitter under temperature variation.
+can it tolerate after all? What happens if the injection signal
+is totally (180 ) out of phase with the intrinsic
+? Does
+such a destructive injection still suppress the phase noise? Or it
+simply destroys the loop locking?
+To answer these questions, we must go back to the injection
+locking theories [11], [12], [17]. Surprisingly, if ﬁnite phase
+error exists between the regular phase locking and the injection
+locking, the LC tank of the VCO would create a shift on res-
+onance frequency to accommodate the non-zero phase differ-
+ence, even though
+is exactly a multiple of
+. Following
+the analysis in [12], we redraw the equivalent half circuit of an
+injection-locked oscillator in Fig. 12. Indeed, for a subharmoni-
+cally injection-locked PLL, the VCO core current
+(in phase
+with
+) and
+(in phase with
+) can be separated
+by an angle
+. Suppose in the absence of injection, the VCO
+steadily oscillates at
+. The LC tank would also resonate at
+without any phase shift. As the injection comes in, how-
+ever, the resonance frequency will no longer stay in
+, but
+shift to some point
+as illustrated in Fig. 12. From the deriva-
+tion in [12], we realize that the created phase
+is the angle
+between
+and
+(the total current driving the tank), and
+(the angle between
+and
+) reaches a maximum as
+and
+form a right angle. That is, at steady state, an injec-
+tion-locked PLL would automatically adjust the phase relation-
+ship to maintain the stability and accomplish the noise suppres-
+sion. The maximum tolerable phase error is therefore given by
+(8)
+In our testing circuit, for example, we set
+and
+, obtaining
+. That is, the maximum toler-
+able range for phase offset is about
+. This effect
+can be easily veriﬁed as follows. Gradually adjusting
+in
+Fig. 2(a), we observe the change of the output spectrum. The
+recorded jitter for different
+is shown in Fig. 13(a). As ex-
+pected, the rms jitter stays low ( 360 fs) for approximately
+210 , and goes up dramatically outside the stable region. It fully
+validates the prediction of (8).
+It is instructive to investigate the acquisition of locking. In
+the beginning, the phase difference between the two inputs of
+the PFD is very large. The reference PLL tries to neutralize this
+error through the normal phase locking process, regardless of
+the existence of injection signal. After this “coarse” locking is
+achieved, the injection then conducts the “ﬁne” phase tuning,
+i.e., shifting the resonance frequency of the LC tank to create a
+proper . Note that the two PFD inputs are now roughly aligned,
+so the ﬁne tuning would take a much longer time. It is because
+the phase difference for the 20-GHz
+ps is
+Authorized licensed use limited to: IEEE Xplore. Downloaded on May 6, 2009 at 06:24 from IEEE Xplore.  Restrictions apply.
+
+========== PAGE 8 ==========
+1546
+IEEE JOURNAL OF SOLID-STATE CIRCUITS, VOL. 44, NO. 5, MAY 2009
+Fig. 14. (a) Timing diagram of fully destructive case. (b) Variation of VCO resonance frequency during pseudo lock and the corresponding control voltage. (c) The
+measured spectrum under pseudo-lock mode.
+very small with respect to the 312.5-MHz reference
+ns in Fig. 2(a), making the available current from the V/I
+converter very small.6 In our testing circuit, for example, the
+maximum pumping current coming from the V/I converter is
+only 0.78% (25 ps
+3.2 ns) as large as its peak value. As a re-
+sult, the loop presents a settling time at least 100 times longer
+than a regular PLL. Fig. 13(b) plots the simulated locking be-
+havior. It can be clearly shown that the ﬁne phase adjustment
+for injection locking draws a long tail
+s . Note that in
+many applications that require no frequency hopping, the long
+settling time is not a concern.
+The above analysis implies that a proper delay
+must
+be maintained over the PVT variations. One would think of
+placing another delay-locked loop (DLL) around
+to do so.
+However, such a solution is plausive because (1) judging from
+Fig. 13(a), the jitter performance is very constant within the tol-
+erable range of 210 ; (2) adding another DLL may induce more
+noise and consume more power and area, let along the possible
+instability issue. To evaluate the robustness of the loop, we apply
+a ﬁxed
+in Fig. 2 and measure the rms jitter under different
+conditions. As depicted in Fig. 13(c), for a temperature varia-
+tion from
+C
+65 C, the rms jitter deviates no more than
+69 fs. Thus, a simple ﬁxed delay (at most with manual tuning
+capability) is well sufﬁcient in most applications.
+E. Pseudo Locking Phenomenon
+What happens if the desired
+exceeds
+? Imagine a fully
+destructive case as shown in Fig. 14(a), where the positive pulse
+aligns with the valley of
+.7 In such a case, the re-
+6Here, we use a linear PFD in the reference PLL.
+7Here we assume CK
+has been pre-determined by the reference PLL.
+quired
+is 180 . From (8), we realize that the only possible
+way to sustain the loop stability is to set
+, which
+is difﬁcult to achieve in subrate injection. As a result, the loop
+could never ﬁnd a solution to satisfy the phase relationship, and
+the resonance frequency of the VCO would wander back and
+forth across the lock range. The output frequency is therefore
+modulated, creating multiple tones around the carrier. Note that
+it is the case even though the two inputs (
+and
+) are
+perfectly lined up in frequency. Called “pseudo locking”, this
+state can never reach a real locking either in phase or frequency.
+To further explain this phenomenon, we illustrate the cir-
+cuit behavior in detail in Fig. 14(b). Suppose the resonance fre-
+quency of the tank,
+, locates at position
+initially. At-
+tempting to correct the residual phase, the loop pushes it toward
+one end of the lock range (i.e., position
+) by lifting the con-
+trol voltage. Since the desired
+can never be achieved, the VCO
+becomes out of lock momentarily at some frequency slightly
+higher than
+. The PFD soon accumulates enough
+phase errors, changing the polarity of the pumping current and
+moving
+to position
+. Note that the progress from
+to
+is relatively fast: if
+, it takes only 25 cycles
+of
+to create a 90
+phase difference. Subsequently, the
+loop continues to adjust the phase by lowering
+until it hits
+the other end of the lock range
+, which is position
+.
+Again, the VCO stays in free run temporarily and the resonance
+frequency goes back to position
+afterwards. The process re-
+peats itself if the situation continues. Note that throughout the
+durations of
+and
+, the VCO is prone to in-
+jection locking and the output frequency is very close to
+.
+Utilizing the control voltage variation, it is possible to estimate
+the cyclic period
+of the circulation. Neglecting the sharp
+transitions of
+and
+, we recognize that
+Authorized licensed use limited to: IEEE Xplore. Downloaded on May 6, 2009 at 06:24 from IEEE Xplore.  Restrictions apply.
+
+========== PAGE 9 ==========
+LEE AND WANG: STUDY OF SUBHARMONICALLY INJECTION-LOCKED PLLs
+1547
+Fig. 15. (a) Chip A architecture. (b) Important waveforms.
+is primarily determined by time for the loop capacitor
+[in
+Fig. 2(a)] to charge or discharge. The pumping current under
+pseudolocking, however, is hard to determine, because it de-
+pends on many other factors. Simulation shows that the effective
+current
+is about 20% to 40% of the peak current. Overall, we
+calculate
+as
+(9)
+In the testing chip, we have
+A,
+Grad/sec V, and
+pF, resulting in
+s. With
+the periodic modulation imposed on the control voltage, the
+output spectrum reveals multiple tones around the desired fre-
+quency with a spacing of
+. Fig. 14(c) shows the measured
+output spectrum under pseudo-locking operation. The spacing
+between adjacent tones is approximately 1.8 MHz, which is
+13% lower of the estimation from (9). Such an error is reason-
+able for our over-simpliﬁed calculation. For example, the loop
+ﬁlter here is modeled as a big capacitor. The actual charging and
+discharging currents are subject to mismatch as well, because
+experiences a large swing here. It also causes the different
+heights for the peaks in Fig. 14(c). Nonetheless, (9) still quanti-
+ﬁes this issue with moderate accuracy.
+With the behavior of subharmonic locking fully understood,
+we are ready to build such circuits. Here, two 20-GHz PLLs are
+presented. The ﬁrst circuit (chip A) is designed to provide a high
+divide ratio of 20 with lowest power consumption, achieving
+very low phase noise by two-step locking. The second design
+utilizes the double-edge locking technique [13] to accomplish
+the 8
+subharmonic injection in one step, targeting the best
+phase noise performance. We describe the circuit details in the
+following sections.
+Fig. 16. Pulse generator for (a) 20-GHz VCO and (b) 5-GHz VCO.
+III. CIRCUIT IMPLEMENTATION OF CHIP A
+The analysis in Section II implies that a stable and well-be-
+haved subharmonic locking can be achieved, given that the fre-
+quency ratio
+is less than 10. If we use single-edge injection
+to lower the power, the maximum
+will be cut by half because
+the effective injection current is reduced by the same amount.
+To develop general-purpose PLLs which may have much higher
+divide ratios, we must realize the injection locking in multiple
+steps. Here we propose a two-step architecture demonstrating
+great performance.
+A. Architecture
+Chip A design is shown in Fig. 15(a), where two sub-PLLs
+performing x5 and x4 functions are incorporated in cascade. The
+Authorized licensed use limited to: IEEE Xplore. Downloaded on May 6, 2009 at 06:24 from IEEE Xplore.  Restrictions apply.
+
+========== PAGE 10 ==========
+1548
+IEEE JOURNAL OF SOLID-STATE CIRCUITS, VOL. 44, NO. 5, MAY 2009
+Fig. 17. (a) VCO topology and device dimensions. (b) 20-GHz divider.
+20-GHz VCO in
+is subharmonically injection-locked to
+the 5-GHz output from
+, which is also injection-locked to
+the 1-GHz reference. Two pulse generators are responsible for
+creating injection signals whenever an input rising edge arrives.
+Fig. 15(b) illustrates the waveforms of important nodes. Since
+equivalently gets realigned to a clean edge once every 4
+cycles, the output phase noise is expected to follow the reference
+proﬁle plus 26 dB offset within the effective range. In order to
+avoid the possible deterministic jitter coming from duty-cycle
+distortion, we employ injection on rising edges only.8 Note that
+two ﬁxed delays
+and
+are placed in front of
+and
+, respectively, providing proper delays to achieve in-phase
+injections. As already demonstrated in Section II, these delays
+can tolerate large PVT variations, and a ﬁxed design is more than
+enough here. To minimize the power consumption, all dividers
+except the 20-GHz one in
+are realized as true single-phase
+clocked (TSPC) topology with the device sizes properly scaled.
+The loop ﬁlters are integrated on chip, and the pumping currents
+and VCO gains for
+and
+are (0.2 mA, 0.9 GHz/V)
+and (0.4 mA, 1 GHz/V), respectively. Note that the cascade
+structure can be extended to more stages to accommodate larger
+multiplication factors, because the power and area penalty (i.e.,
+adding low-speed PLLs) would be relatively low. For example,
+if we reduced the reference frequency to 250 MHz and add one
+more PLL stage in front, the power consumption would increase
+by only 12%! The low-power blocks are introduced in the fol-
+lowing subsection.
+B. Building Blocks
+Pulse Generator: A simple injection can be accomplished
+by passing the rising (or falling) edges of a reference into the
+VCO directly [6]. Such a design requires a control logic or a
+8According to simulation results, we do not expect any duty-cycle distortion
+to occur.
+gating circuit to ensure the injection occurs only in the vicinity
+of the edges. To avoid complex design at high speed, we em-
+ploy a pulse generator for the injection. Similar to that in [13],
+it creates pulses whose width is nominally equal to half the VCO
+clock period. The key point here is that the pulses are produced
+only on occurrence of the rising edges of the reference. Gen-
+erating a 25-ps pulse with low power is not trivial, since CML
+buffers are usually power hungry. Fig. 16(a) and (b) illustrate the
+proposed low-power pulse generators, delivering subharmonic
+injection to the 20-GHz and 5-GHz VCOs, respectively. In the
+high-speed approach, we combine CMOS and nMOS logics,
+creating an injection signal of approximately 600 mV while con-
+suming only 1.15 mW. The device sizes are properly chosen as
+labeled in Fig. 16(a), where the second inverter is half as large
+as the ﬁrst one to sharpen the transitions and to narrow down the
+pulsewidth to approximately 25 ps. The speed requirement for
+pulse generator 1 is much more relaxed, so the CMOS logic can
+be used thoroughly in Fig. 16(b).
+VCOs, Buffers, and Dividers: The VCO design is shown
+in Fig. 17(a). Here, coupling pair
+receives the
+single-ended pulses at the gate of
+, and injects a corre-
+sponding current into the LC tank. The device dimensions of
+and
+pairs as well as the bias circuit
+,
+,
+and
+deﬁne the injection strength. The two VCOs have the
+same topology but different device sizes and bias currents in
+order to optimize the performance. The quality factor
+of the
+inductor here is estimated to be 10 (20 GHz) and 5 (5 GHz),
+respectively. While operated under subharmonic injection, the
+and
+present approximately 25-MHz and 60-MHz
+lock ranges, respectively, with a ﬁxed control voltage. To save
+power, the generated 20-GHz clock is directly fed into the ﬁrst
+divider stage without a buffer between. Fig. 17(b) reveals the
+20-GHz divider design, which is the typical static topology with
+a class-AB CML ﬂip-ﬂop [16]. The VCO core [
+pairs in
+Fig. 17(a)] establishes a natural biasing for the gate-controlled
+Authorized licensed use limited to: IEEE Xplore. Downloaded on May 6, 2009 at 06:24 from IEEE Xplore.  Restrictions apply.
+
+========== PAGE 11 ==========
+LEE AND WANG: STUDY OF SUBHARMONICALLY INJECTION-LOCKED PLLs
+1549
+Fig. 18. (a) Divider operation range. (b) TSPC divider. (c) CML-to-CMOS converter. (d) 5 circuit.
+Fig. 19. (a) Chip B architecture. (b) Variable delay cell T .
+switches
+[Fig. 17(b)], allowing direct dc-coupling
+between
+and the 20-GHz divider. Such an arrangement
+needs no extra bias and saves power. Simulation shows that
+the instantaneous high currents boost the divider operation
+frequency up to 36 GHz without using inductors.
+Beyond the ﬁrst stage, it is possible to use TSPC dividers
+to minimize the power consumption. Indeed, the advantages
+of using differential circuits (e.g., immunity to supply distur-
+bance/noise) becomes less important because of the injection
+locking. To further justify our observation, we depict the power
+efﬁciency of static dividers based on CML and TSPC logics in
+Fig. 18(a). Judging from the simulation in 90-nm CMOS tech-
+nology, the TSPC divider dissipates at least 7 times less power
+than the CML one at 10 GHz. The divider circuit together with
+detailed parameters is illustrated in Fig. 18(b).
+It is worth noting that the CML from the 20-GHz divider
+output ( 600 mV) must be converted to rail-to-rail signal be-
+fore applied to the subsequent TSPC dividers. The converter de-
+sign is shown in Fig. 18(c), where the inverter
+is self-bi-
+ased at the high-gain region. In contrast to the current steering
+topology used in [18], such a structure ensures proper operation
+up to 13 GHz with very low power dissipation. The
+5 circuit
+in
+follows the design in [19] and is shown in Fig. 18(d),
+where the ﬂip-ﬂop here is also realized as a TSPC structure.
+Since the noise from the PFD and the CP also gets suppressed
+by the injection locking, we use fundamental type IV PFD and
+single-ended CP (similar to that in [20]) to simplify the design
+and minimize the power.
+IV. CIRCUIT IMPLEMENTATION OF CHIP B
+As shown in Fig. 19(a), chip B is a modiﬁed version of
+Fig. 2(a) which realizes 8
+clock multiplication in one step.
+Here, we optimize the key blocks (i.e., VCO, dividers, PFD,
+CP, and loop ﬁlter) so as to achieve the lowest phase noise. With
+a non-distorted input available, the double-edge injection by
+means of the XOR gate is also preserved. In this chip, a delay
+line with wide tunable range
+is employed for testing
+[Fig. 19(b)]. It consists of three identical cells, which adjust the
+Authorized licensed use limited to: IEEE Xplore. Downloaded on May 6, 2009 at 06:24 from IEEE Xplore.  Restrictions apply.
+
+========== PAGE 12 ==========
+1550
+IEEE JOURNAL OF SOLID-STATE CIRCUITS, VOL. 44, NO. 5, MAY 2009
+Fig. 20. (a) Chip micrograph. (b) Testing setup.
+Fig. 21. (a) Phase noise plots of chip A. (b) Measured spectrum of its 20-GHz output.
+delay by changing the tail currents of the main
+and
+the hysteresis
+branches. The delay control voltages
+and
+are created through an approach similar to the
+controller design in [21], forming a tuning range of 0
+0.5 mA
+with opposite directions. pMOS resistors
+and
+are intro-
+duced to enlarge the variable range. As will be demonstrated in
+Section V, a ﬁxed
+in real products is sufﬁcient for typical
+PVT variations.
+V. EXPERIMENTAL RESULTS
+The two 20-GHz PLLs have been fabricated in 90-nm CMOS
+technology and tested on chip-on-board assemblies. Fig. 20(a)
+shows the die photos, which measure
+mm
+(chip
+A) and
+mm
+(chip B) including pads. The testing
+Fig. 22. RMS jitter of the 20-GHz output of chip A under supply and temper-
+ature variations.
+Authorized licensed use limited to: IEEE Xplore. Downloaded on May 6, 2009 at 06:24 from IEEE Xplore.  Restrictions apply.
+
+========== PAGE 13 ==========
+LEE AND WANG: STUDY OF SUBHARMONICALLY INJECTION-LOCKED PLLs
+1551
+Fig. 23. Measured output spectrum and input/output phase noise of chip B.
+setup is depicted in Fig. 20(b). The reference clock also serves
+as a trigger signal in time-domain measurements. Here, a
+low-noise signal generator SMA100A provides the reference
+input. For 1-GHz and 2.5-GHz outputs, it presents phase noise
+of
+144.6 dBc/Hz and
+141.9 dBc/Hz, respectively, at 1-MHz
+offset. The temperature measurement is conducted by means of
+a commercial thermal controller (BL-730) with large tunable
+range
+30 C
+100 C . We describe the testing results of
+the two prototypes as follows.
+A. Chip A
+The 20-GHz and 5-GHz VCOs in chip A present tuning range
+of 940 MHz and 700 MHz, respectively, revealing a total oper-
+ation of 940 MHz. It consumes 38 mW from a 1.3-V supply,
+of which 12 mW dissipates in
+, 23 mW in
+, and
+2.5 mW in pulse generators. Fig. 21(a) shows the phase noise
+plots of the two outputs (5 GHz and 20 GHz) of chip A with
+and without the subharmonic injection. The subharmonic in-
+jection inevitably induces reference spurs at 1-GHz offset of
+46 dBc for 20 GHz output [Fig. 21(b)]. These out-of-band
+spurs have negligible inﬂuence on the overall jitter performance
+for most wireline applications, since only the noise integrated
+over the band of interest is concerned. It can be clearly shown
+that the phase noise curves follow the input proﬁle closely, ex-
+cept a slight deviation in the vicinity of 1-kHz offset. Possible
+reason for such an imperfection may lie in the internal noise be-
+tween the two PLL stages. The integrated rms jitter from 100 Hz
+to 1 GHz for the 20-GHz output is 148.9 fs. Attributed to the
+rolling-off tail at high frequencies, this value is even better than
+the predicted jitter (172 fs) by 13.8%. The reference jitter is also
+measured as 172 fs.
+To demonstrate the immunity against PVT variations,
+we
+record
+the
+rms
+jitter
+from
+phase-noise
+integration
+(100 Hz
+1 GHz) and plot it as a function of tempera-
+ture and supply voltage (Fig. 22). The maximum jitter deviation
+( 20 C
+50 C, 1.3 V
+1.5 V) is less than 25 fs, revealing a
+very consistent result as predicted. Note that during the testing
+of Fig. 22, no manual adjustment on
+and
+is required,
+displaying the robustness of the ﬁxed-delay architecture.
+Fig. 24. Supply and temperature testing for chip B.
+B. Chip B
+Chip B achieves an operation range of 0.5 GHz while dissi-
+pating 105 mW from a 1.5-V supply. The phase noise plot of the
+20-GHz output is shown in Fig. 23, suggesting a close following
+to the reference proﬁle. The spectrum reveals
+55-dBc refer-
+ence spurs at 2.5-GHz offset. Again, it will not be an issue for
+single-frequency communications. The integrated output jitter
+reads 84.8 fs (1.5-V supply, 25 C), superior to that of the ref-
+erence (which is 93.6 fs) by 9.4%. The single-stage injection
+suppresses the noise tightly and nicely. We conduct the same
+supply and temperature testing for chip B and plot the result in
+Fig. 24. The maximum degradation of the rms jitter over vari-
+ations of 70 C and 0.3 V is only 52 fs. Note that the 84.8-fs
+rms jitter is measured by probing, whereas the plot in Fig. 24 is
+obtained from a chip-on-board testing module.
+Table I summaries the performance of these two works and
+some prior arts designed for similar output frequency. Our cir-
+cuits achieve the best jitter performance with much lower power
+consumption. Note that the rms jitter of a commercially avail-
+able signal generator (Agilent 83752A) running at 20 GHz is
+measured to be 674.8 fs. Fig. 25 characterizes the performance
+(jitter generation and power consumption) of a few representa-
+tive PLLs published over the past decade.
+Authorized licensed use limited to: IEEE Xplore. Downloaded on May 6, 2009 at 06:24 from IEEE Xplore.  Restrictions apply.
+
+========== PAGE 14 ==========
+1552
+IEEE JOURNAL OF SOLID-STATE CIRCUITS, VOL. 44, NO. 5, MAY 2009
+TABLE I
+PERFORMANCE SUMMARY
+Direct measurement in time domain.
+Calculated from the phase noise plots.
+Fig. 25. Performance comparison between these two works and the classic
+PLLs.
+VI. CONCLUSION
+A powerful technique substantially reducing the phase noise
+of general PLLs has been proposed and veriﬁed. Two 20-GHz
+subharmonically injection-locked PLLs, targeting different pur-
+poses, have been designed in 90-nm CMOS technology based
+on the proposed analysis. Achieving 149-fs and 85-fs rms jitters
+with very low power consumption, these two prototypes out-
+stand themselves among the existing PLL solutions. It provides
+promising potential for ultra low-noise designs in communica-
+tions and instrumental electronics.
+REFERENCES
+[1] H. Tao et al., “40–43-Gb/s OC-768 16:1 MUX/CMU chipset with
+SFI-5 compliance,” IEEE J. Solid-State Circuits, vol. 38, no. 12, pp.
+2169–2180, Dec. 2003.
+[2] D. B. Leeson, “Simple model of a feedback oscillator noise spectrum,”
+Proc. IEEE, vol. 54, no. 2, pp. 329–330, Feb. 1966.
+[3] K. Kundert, “Predicting the phase noise and jitter of PLL-based
+frequency synthesizers,” [Online]. Available: http://www.designers-
+guide.org
+[4] “Clock jitter and phase noise conversion,” Maxim IC, Sunnyvale, CA
+[Online]. Available: http://www.maxim-ic.com/ appnotes.cfm/an_pk/
+3359
+[5] F. Gardner, “Charge-pump phase lock loop,” IEEE Trans. Commun.
+Electron., vol. 28, no. 11, pp. 1949–1858, Nov. 1980.
+[6] S. Ye et al., “A multiple-crystal interface PLL with VCO realignment
+to reduce phase noise,” IEEE J. Solid-State Circuits, vol. 37, no. 12,
+pp. 1795–1803, Dec. 2002.
+[7] R. Farjad-Rad et al., “A low-power multiplying DLL for low-jitter
+multigigahertz clock generation in highly integrated digital chips,”
+IEEE J. Solid-State Circuits, vol. 37, no. 12, pp. 1804–1812, Dec. 2002.
+[8] R. Farjad-Rad, “A 33-mW 8-Gb/s CMOS clock multiplier and CDR
+for highly integrated I/Os,” IEEE J. Solid-State Circuits, vol. 39, no. 9,
+pp. 1553–1561, Sep. 2004.
+[9] K. Hsiao and T. Lee, “A fully integrated 36 MHz to 230 MHz multi-
+plying DLL with adaptive current tuning,” in Symp. VLSI Circuits Dig.
+Tech. Papers, Jun. 2007, pp. 230–231.
+[10] B. Helal et al., “A low jitter 1.6 GHz multiplying DLL utilizing a
+scrambling time-to-digital converter and digital correlation,” in Symp.
+VLSI Circuits Dig. Tech. Papers, Jun. 2007, pp. 166–167.
+[11] R. Adler, “A study of locking phenomena in oscillators,” Proc. IEEE,
+vol. 61, no. 10, pp. 1380–1385, Oct. 1973.
+[12] B. Razavi, “A study of injection locking and pulling in oscillators,”
+IEEE J. Solid-State Circuits, vol. 39, no. 9, pp. 1415–1424, Sep. 2004.
+[13] J. Lee and M. Liu, “A 20-Gb/s burst-mode clock and data recovery
+circuit using injection-locking technique,” IEEE J. Solid-State Circuits,
+vol. 43, no. 3, pp. 619–630, Mar. 2008.
+[14] S. Kudszus et al., “Subharmonically injection locked 94 GHz MMIC
+HEMT oscillator using coplanar technology,” in IEEE MTT-S Int. Mi-
+crowave Symp. Dig., Jun. 1998, vol. 3, pp. 1585–1588.
+[15] K. Kurokawa, “Noise in synchronized oscillators,” IEEE Trans. Mi-
+crow. Theory Tech., vol. MTT-16, pp. 234–240, Apr. 1968.
+[16] J. Lee and B. Razavi, “A 40-Gb/s clock and data recovery circuit in
+0.18-um CMOS technology,” IEEE J. Solid-State Circuits, vol. 38, no.
+12, pp. 2181–2190, Dec. 2003.
+[17] A. Mirzaei et al., “The quadrature LC oscillator: A complete portrait
+based on injection locking,” IEEE J. Solid-State Circuits, vol. 42, no.
+9, pp. 1916–1932, Sep. 2007.
+[18] M. Kossel et al., “A multiphase PLL for 10 Gb/s links in SOI CMOS
+technology,” in IEEE Radio Frequency Intergrated Circuit Symp.
+(RFIC) Dig. Papers, Jun. 2004, pp. 207–210.
+[19] E. Tournier et al., “High-speed dual-modulus prescaler architecture
+for programmable digital frequency dividers,” IEE Electron. Lett., pp.
+1433–1434, Nov. 2001.
+[20] B. H. Klepser et al., “A 10-GHz SiGe BiCMOS phase-locked-loop fre-
+quency synthesizer,” IEEE J. Solid-State Circuits, vol. 37, no. 3, pp.
+328–335, Sep. 2002.
+[21] J. Lee and H. Wang, “A 20-Gb/s broadband transmitter with auto-con-
+ﬁguration technique,” in IEEE Int. Solid-State Circuits Conf. (ISSCC)
+Dig. Tech. Papers, Feb. 2007, pp. 444–445.
+[22] J. Kim et al., “A 20-GHz phase-locked loop for 40-Gb/s serializing
+transmitter in 0.13-m CMOS,” IEEE J. Solid-State Circuits, vol. 41,
+no. 4, pp. 899–908, Apr. 2006.
+Authorized licensed use limited to: IEEE Xplore. Downloaded on May 6, 2009 at 06:24 from IEEE Xplore.  Restrictions apply.
+
+========== PAGE 15 ==========
+LEE AND WANG: STUDY OF SUBHARMONICALLY INJECTION-LOCKED PLLs
+1553
+[23] M. Meghelli et al., “A 0.18- m SiGe BiCMOS receiver and transmitter
+chipset for SONET OC-768 transmission systems,” IEEE J. Solid-State
+Circuits, vol. 38, no. 12, pp. 2147–2154, Dec. 2003.
+[24] H. Cong et al., “A 10-Gb/s 16:1 multiplexer and 10-GHz clock syn-
+thesizer in 0.25-m SiGe BiCMOS,” IEEE J. Solid-State Circuits, vol.
+36, no. 12, pp. 1946–1953, Sep. 2001.
+[25] R. Beek et al., “A 2.5-10-GHz clock multiplier unit with 0.22-ps RMS
+jitter in standard 0.18-m CMOS,” IEEE J. Solid-State Circuits, vol.
+39, no. 11, pp. 1862–1872, Nov. 2004.
+[26] U. Singh et al., “A 34 Gb/s distributed 2:1 MUX and CMU using
+0.18 m CMOS,” IEEE J. Solid-State Circuits, vol. 41, no. 9, pp.
+2067–2076, Sep. 2006.
+[27] L. Cho et al., “A 1.2-V 37-38.5-GHz eight-phase clock generator in
+0.13-m CMOS technology,” IEEE J. Solid-State Circuits, vol. 42, no.
+6, pp. 1261–1270, Jun. 2007.
+Jri Lee (S’03–M’04) received the B.Sc. degree in
+electrical engineering from National Taiwan Univer-
+sity (NTU), Taipei, Taiwan, in 1995, and the M.S.
+and Ph.D. degrees in electrical engineering from
+the University of California, Los Angeles (UCLA),
+both in 2003. His current research interests include
+high-speed
+wireless
+and
+wireline
+transceivers,
+phase-locked loops, and data converters.
+After two years of military service (1995–1997),
+he was with Academia Sinica, Taipei, Taiwan, from
+1997 to 1998, and subsequently with Intel Corpora-
+tion from 2000 to 2002. He joined National Taiwan University (NTU) since
+2004, where he is currently an Associate Professor of electrical engineering.
+Prof. Lee is currently serving on the Technical Program Committees of the
+IEEE International Solid-State Circuits Conference (ISSCC), Symposium on
+VLSI Circuits, and Asian Solid-State Circuits Conference (A-SSCC). He re-
+ceived the Beatrice Winner Award for Editorial Excellence at the 2007 ISSCC,
+the Takuo Sugano Award for Outstanding Far-East Paper at the 2008 ISSCC,
+and the NTU Outstanding Teaching Award in 2007 and 2008.
+Huaide Wang was born in Taipei, Taiwan, in 1984.
+He received the B.S. degree in electrical engineering
+from National Taiwan University, Taipei, in 2006. He
+is currently pursuing the Ph.D. degree in the Graduate
+Institute of Electrical Engineering, National Taiwan
+University. His research interests are PLLs and high-
+speed transceivers for wireline communication.
+Authorized licensed use limited to: IEEE Xplore. Downloaded on May 6, 2009 at 06:24 from IEEE Xplore.  Restrictions apply.

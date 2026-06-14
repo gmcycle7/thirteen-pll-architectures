@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Cascaded / two-stage (split-N) PLL deep dive at the canonical 14.4-GHz, N=4 point: split N=N1·N2 so the output loop references the intermediate frequency f_int=N1·f_ref, raising its VCO-suppression corner to f_int/20=360 MHz. K=0.892 (26.8 fs, third-lowest of thirteen), the N²/(N1²+N2²) reference-noise reduction that grows with N, and the honest modest-at-N=4 optimum of 179 fs.">
+<link rel="icon" href="favicon.svg">
+<title>Cascaded / Two-Stage PLL Deep Dive — split-N | Thirteen PLL Architectures</title>
+<link rel="stylesheet" href="vendor/katex/katex.min.css">
+<link rel="stylesheet" href="css/site.css">
+</head>
+<body data-page="14">
+
+<!-- CONTENT -->
+<div class="crumb">Page 14 · Architecture 12 of 13 · the split-N system technique</div>
+<h1>Cascaded / Two-Stage PLL<br><span style="font-size:.62em;color:var(--ink-dim)">Split the multiplication across two loops to break the single-stage $f_0/f_c$ tradeoff</span></h1>
+<p class="subtitle">Every one of the first eleven architectures performs the whole multiplication
+$N=f_0/f_{\mathrm{ref}}$ in <em>one</em> loop, and every one of them is limited by the same fact: the
+output VCO is suppressed only up to that loop's bandwidth, which is capped by the <em>low</em>
+reference at $f_{\mathrm{BW}}\le f_{\mathrm{ref}}/20$. This architecture changes the system, not the
+loop. It <b>splits $N=N_1N_2$ across two cascaded loops</b>: stage 1 makes an intermediate frequency
+$f_{\mathrm{int}}=N_1 f_{\mathrm{ref}}$, and stage 2 multiplies <em>that</em> up to $f_0$ — so the
+output loop references $f_{\mathrm{int}}$ (a high 7.2&nbsp;GHz at $N_1{=}2$, not the 3.6-GHz crystal),
+and its bandwidth cap rises by $\times N_1$ to $f_{\mathrm{int}}/20=360$&nbsp;MHz. The output VCO is
+suppressed up to that wider corner: $K_{\mathrm{casc}}=0.141\sqrt{40}=\mathbf{0.892}$, the
+<b>third-lowest</b> fixed-bandwidth $K$ of the thirteen, between the fractional-N pair (0.564) and the
+MDLL (1.00). It is the one genuinely new master-formula <em>mechanism</em> among the recent additions —
+and, as a high-$N$ technique, its second payoff (reference noise multiplied by $N_2$ not $N$) grows
+with the very $N$ this low-$N$ canonical point under-sells.</p>
+
+<div class="note">
+  <span class="callout-t">A system technique, not a single paper</span>
+  <p style="margin:.2em 0 0">Cascading is <b>classic synthesizer practice</b>, not the contribution of
+  one publication — multi-loop and two-step frequency synthesis appear throughout RF/mm-wave
+  transceiver and instrument design wherever a single $\times N$ would multiply the reference noise too
+  far. This page presents it as the standard system technique it is, scored on the same master formula
+  the whole site uses. The operating point is the site canonical one: $f_0=14.4$ GHz,
+  $f_{\mathrm{ref}}=3.6$ GHz, $N=f_0/f_{\mathrm{ref}}=4$, $f_{\mathrm{BW}}=2$ MHz,
+  $\sigma_{\mathrm{VCO,c2c}}=30$ fs — with the honest caveat, made explicit in §5 and §7, that $N=4$
+  is the smallest interesting case (it only splits as $2\times2$), so the reference-noise win is modest
+  here and the real motivation lives at high $N$.</p>
+</div>
+
+<h2>1. The single-stage tradeoff this architecture breaks</h2>
+<p>Return to the conventional master formula (<a href="03-conventional-pll.html">Page 3</a>). The output
+VCO sees a first-order high-pass with corner $f_c$, and the residual jitter is</p>
+$$ \sigma_{\mathrm{PLL,VCO,arch}}=K_{\mathrm{arch}}\,\sigma_{\mathrm{VCO,c2c}},\qquad
+   K_{\mathrm{arch}}=\frac{1}{\sqrt{16\pi}}\sqrt{\frac{f_0}{f_{c,\mathrm{arch}}}}\;. $$
+<p>For the conventional loop $f_{c,\mathrm{conv}}=f_{\mathrm{BW}}$, and $f_{\mathrm{BW}}$ is hemmed in
+by the sampled-loop stability rule $f_{\mathrm{BW}}\le f_{\mathrm{ref}}/20$. That rule is the binding
+constraint behind the whole site: the PFD updates once per reference period $T_{\mathrm{ref}}$, the
+sampled update behaves like a half-period delay, and keeping phase margin forces the crossover a factor
+of $\approx20$ below $f_{\mathrm{ref}}$. So the largest corner a single loop can buy is</p>
+$$ f_{c,\mathrm{max}} = \frac{f_{\mathrm{ref}}}{20}
+   = \frac{3.6\,\mathrm{GHz}}{20} = 180\ \mathrm{MHz}
+   \;\Longrightarrow\; K \ge 0.141\sqrt{\frac{14.4\times10^9}{180\times10^6}}
+   = 0.141\sqrt{80} = 1.26. $$
+<p>There is the tradeoff in one line. The corner is tied to the <em>reference</em>, the VCO noise is
+set by the <em>output</em> frequency $f_0$, and a single loop cannot decouple them: raising $f_0$ at
+fixed $f_{\mathrm{ref}}$ raises $N$, raises the input-noise multiplication $N^2$, and leaves the corner
+exactly where it was. Every architecture so far attacks the corner from <em>inside</em> one loop —
+feedforward multiplies it (AFPLL), a reset replaces it with $f_{\mathrm{ref}}$ (MDLL), injection
+replaces it with the lock range (injection-locked PLL), an FIR removes the ΔΣ cap so it can reach
+$f_{\mathrm{ref}}/4$ (fractional-N). Cascading attacks it from <em>outside</em>: it gives the output
+loop a <b>different, higher reference</b> to clock against.</p>
+
+<div class="key">
+  <span class="callout-t">The one idea — give the output loop a higher reference</span>
+  <p style="margin:.2em 0 0">The stability cap is $f_{\mathrm{ref}}/20$, a fraction of <em>whatever
+  the loop references</em>. So do not reference the crystal twice. Build an intermediate frequency
+  $f_{\mathrm{int}}=N_1 f_{\mathrm{ref}}$ with a first loop, and let the <em>output</em> loop reference
+  $f_{\mathrm{int}}$ instead. Its stability cap is now $f_{\mathrm{int}}/20 = N_1 f_{\mathrm{ref}}/20$ —
+  a factor $N_1$ wider — and the output VCO is suppressed up to that wider corner. One loop, one
+  reference, one cap; two loops, two references, the second cap $\times N_1$ higher. That is the entire
+  mechanism.</p>
+</div>
+
+<h2>2. The two-stage structure</h2>
+<p>The signal path is two integer-N loops in series, sharing the one clean crystal-class reference:</p>
+$$ f_{\mathrm{ref}}\ \xrightarrow{\ \text{stage 1: }\times N_1\ }\ f_{\mathrm{int}}=N_1 f_{\mathrm{ref}}\
+   \xrightarrow{\ \text{stage 2: }\times N_2\ }\ f_0 = N_2 f_{\mathrm{int}} = N_1 N_2\, f_{\mathrm{ref}}. $$
+<p>The total multiplication factors: $N = N_1 N_2$. At the canonical point $N=4$, so the only nontrivial
+split is the balanced $N_1=N_2=2$, giving</p>
+$$ f_{\mathrm{int}} = N_1 f_{\mathrm{ref}} = 2\times 3.6\ \mathrm{GHz} = 7.2\ \mathrm{GHz},
+   \qquad f_0 = N_2 f_{\mathrm{int}} = 2\times 7.2\ \mathrm{GHz} = 14.4\ \mathrm{GHz}. $$
+<p>Stage 1 is an ordinary PLL referenced to the 3.6-GHz crystal, multiplying by $N_1=2$ to a 7.2-GHz
+intermediate VCO. Stage 2 is an ordinary PLL too — but its <em>reference input is the 7.2-GHz output
+of stage 1</em>, and it multiplies by $N_2=2$ to the 14.4-GHz output. The two loops are independent
+control systems; what couples them is the noise flowing forward from the intermediate stage (the
+subject of §6) and, physically, supply/substrate coupling between two VCOs on one die (the subject of
+§7). The crucial accounting fact is which reference each loop's stability cap is a fraction of:</p>
+
+<div class="tablewrap"><table>
+<thead><tr><th>Stage</th><th>References…</th><th>Multiplies by</th><th>Output</th><th>Stability cap $f_{\mathrm{BW}}\le f_{\mathrm{ref,stage}}/20$</th></tr></thead>
+<tbody>
+<tr><td>Stage 1 (intermediate)</td><td>crystal $f_{\mathrm{ref}}=3.6$ GHz</td><td>$N_1=2$</td><td>$f_{\mathrm{int}}=7.2$ GHz</td><td>$3.6\,\mathrm{GHz}/20 = 180$ MHz</td></tr>
+<tr><td><b>Stage 2 (output)</b></td><td><b>$f_{\mathrm{int}}=7.2$ GHz</b></td><td>$N_2=2$</td><td>$f_0=14.4$ GHz</td><td><b>$7.2\,\mathrm{GHz}/20 = 360$ MHz</b></td></tr>
+<tr><td>Single-stage baseline</td><td>crystal $f_{\mathrm{ref}}=3.6$ GHz</td><td>$N=4$</td><td>$f_0=14.4$ GHz</td><td>$3.6\,\mathrm{GHz}/20 = 180$ MHz</td></tr>
+</tbody></table></div>
+<p>Read the last column. The output stage of the cascade references 7.2&nbsp;GHz, so its bandwidth cap
+is $360$&nbsp;MHz — exactly $\times N_1$ above the single-stage 180&nbsp;MHz, because $f_{\mathrm{int}}=N_1
+f_{\mathrm{ref}}$. The output VCO, sitting in stage 2, is suppressed up to that wider corner. <em>That</em>
+is where the low fixed-bandwidth $K$ comes from.</p>
+
+<h2>3. The corner argument — where $K=0.892$ comes from</h2>
+<p>The output VCO lives in stage 2, whose loop references $f_{\mathrm{int}}=N_1 f_{\mathrm{ref}}$. Its
+VCO-suppression corner is the stage-2 bandwidth, which the same $f_{\mathrm{ref,stage}}/20$ stability
+rule allows up to</p>
+$$ \boxed{\;f_{c,\mathrm{casc}} \;=\; \frac{f_{\mathrm{int}}}{20} \;=\; \frac{N_1 f_{\mathrm{ref}}}{20}
+   \;=\; \frac{2\times 3.6\,\mathrm{GHz}}{20} \;=\; 360\ \mathrm{MHz}\;} $$
+<p>— twice the single-stage 180-MHz cap, with no new physics in the loop: the output stage is a
+perfectly ordinary first-order-high-pass PLL, only referenced to a higher frequency. Drop this corner
+into the master formula. The constant is the same $1/\sqrt{16\pi}\approx0.141$ as every continuous-loop
+architecture, because the VCO still sees the identical $s/(s+\omega_c)$ high-pass (<a href="03-conventional-pll.html">Page
+3</a>, §3); only $f_c$ moved:</p>
+$$ K_{\mathrm{casc}} = \frac{1}{\sqrt{16\pi}}\sqrt{\frac{f_0}{N_1 f_{\mathrm{ref}}/20}}
+   = 0.141\sqrt{\frac{14.4\times10^9}{360\times10^6}}
+   = 0.141\sqrt{40} = 0.141\times 6.325 = \mathbf{0.892}, $$
+$$ \sigma_{\mathrm{PLL,VCO,casc}} = K_{\mathrm{casc}}\,\sigma_{\mathrm{VCO,c2c}}
+   = 0.892\times 30\ \mathrm{fs} = \mathbf{26.8}\ \mathrm{fs}. $$
+<p>Notice the argument under the root: $f_0/(N_1 f_{\mathrm{ref}}/20)=20 f_0/(N_1 f_{\mathrm{ref}})
+=20 N_2$ (using $f_0=N_1N_2 f_{\mathrm{ref}}$), so $K_{\mathrm{casc}}=0.141\sqrt{20 N_2}$ — it is set by
+the <em>second-stage</em> ratio $N_2$ alone, the multiplication the wide output loop has to clean up.
+The first stage handles its $N_1$ at a comfortable 180-MHz cap; the output stage handles only $N_2=2$,
+at the raised 360-MHz cap. Splitting the work is exactly what lets each stage stay near $K\sim1$.</p>
+
+<div class="note">
+  <span class="callout-t">WORKED EXAMPLE — $K_{\mathrm{casc}}$ three ways, and the single-stage it beats</span>
+  <ul style="margin:.2em 0 0">
+    <li><b>Corner ratio:</b> $f_0/f_{c,\mathrm{casc}} = 14.4\,\mathrm{GHz}/360\,\mathrm{MHz}=40$, so
+        $K=0.141\sqrt{40}=\mathbf{0.892}$, $\sigma=\mathbf{26.8}$ fs.</li>
+    <li><b>Via $N_2$:</b> $K=0.141\sqrt{20 N_2}=0.141\sqrt{20\times2}=0.141\sqrt{40}=0.892$ — the same
+        number, read as "the output loop only has to clean up $N_2=2$."</li>
+    <li><b>Vs the single-stage loop at its own cap:</b> a one-loop design referenced to 3.6&nbsp;GHz
+        tops out at $f_c=180$&nbsp;MHz, where $K=0.141\sqrt{14.4\times10^9/180\times10^6}=0.141\sqrt{80}=1.26$.
+        The cascade's $0.892$ is $\sqrt{180/360}=1/\sqrt2=0.707\times$ of that — a $\sqrt{N_1}$ improvement,
+        precisely the square root of the corner ratio. Against the <em>canonical</em> 2-MHz conventional
+        loop ($K_{\mathrm{conv}}=11.97$), $K_{\mathrm{casc}}/K_{\mathrm{conv}}=0.075$: a $13.4\times$
+        reduction of the VCO contribution.</li>
+  </ul>
+</div>
+
+<div id="cascCorner" class="chart"></div>
+<p class="figcap"><b>Fig. 14.1 — the raised corner, from the engine.</b> Output phase noise from
+<code>PLL.phaseNoise('casc',&nbsp;{})</code> against <code>PLL.phaseNoise('conv',&nbsp;{})</code> and the
+free-running VCO. The conventional loop (grey) hands the spectrum back to the free-running line (dashed)
+at the $f_{\mathrm{BW}}=2$-MHz corner; the cascade (orange) holds the output VCO down all the way to its
+$f_{\mathrm{int}}/20=360$-MHz corner — $180\times$ further out — because the output stage references the
+7.2-GHz intermediate, not the 3.6-GHz crystal. The two dotted verticals are the single-stage cap
+($f_{\mathrm{ref}}/20=180$ MHz, the orange dashed line marks the cascade's $f_{\mathrm{int}}/20=360$ MHz
+twice as far). Log–log.</p>
+
+<h2>4. The reference-noise argument — the classic high-N motivation</h2>
+<p>The corner argument is the headline at the canonical point, but it is not the historical reason
+cascading exists. That reason is <b>reference (and PFD/CP) noise multiplication</b>, and it is the
+argument that grows teeth as $N$ grows. Recall from <a href="03-conventional-pll.html">Page 3</a> that
+everything entering at a loop's input — reference phase noise, PFD, charge-pump, divider — is
+multiplied to the output by the loop's division ratio in phase, i.e. its <em>power</em> is multiplied
+by the ratio squared. In a single stage that ratio is the whole $N$:</p>
+$$ S_{\phi,\mathrm{out}}^{\mathrm{(ref)}}\Big|_{\text{single stage}} = N^2\, S_{\phi,\mathrm{ref}}
+   = (N_1 N_2)^2\, S_{\phi,\mathrm{ref}}. $$
+<p>Cascade the same multiplication and the reference noise no longer sees the full $N$. The crystal
+feeds <em>only stage 1</em>, which multiplies it by $N_1$; stage 2 references the intermediate, which
+multiplies <em>its</em> reference (the intermediate's noise) by $N_2$. Treating the two stages' added
+input noise as uncorrelated and referring everything to the output, the reference/PFD power lands as</p>
+$$ S_{\phi,\mathrm{out}}^{\mathrm{(ref)}}\Big|_{\text{cascaded}}
+   \;\approx\; (N_1^2 + N_2^2)\, S_{\phi,\mathrm{ref}}
+   \quad\text{instead of}\quad (N_1 N_2)^2\, S_{\phi,\mathrm{ref}}. $$
+<p>So the reference-noise term shrinks by the ratio of the two prefactors — the central result of this
+section:</p>
+$$ \boxed{\;\text{reduction} \;=\; \frac{N^2}{N_1^2+N_2^2} \;=\; \frac{(N_1 N_2)^2}{N_1^2+N_2^2}\;} $$
+<p>It is largest when the split is <em>balanced</em>. Holding $N=N_1 N_2$ fixed, $N_1^2+N_2^2$ is
+minimized at $N_1=N_2=\sqrt N$, where the reduction reaches its ceiling
+$N^2/(2N)=\boxed{N/2}$. That single fact — <b>a balanced cascade divides the reference-noise power by
+$N/2$</b> — is why cascade is a high-$N$ technique. Evaluate it:</p>
+
+<div class="note">
+  <span class="callout-t">WORKED EXAMPLE — the reduction at $N=4$, and why it needs high $N$</span>
+  <ul style="margin:.2em 0 0">
+    <li><b>$N=4$ (the canonical point), balanced $2\times2$:</b>
+        $\dfrac{N^2}{N_1^2+N_2^2}=\dfrac{16}{4+4}=\dfrac{16}{8}=\mathbf{2}\times$. Modest — a 3-dB
+        reference-noise win. This is the engine's <code>cascGin = 2</code>: it scales the input-noise
+        coefficient $B\to B/2$ in the optimum-BW model of §6.</li>
+    <li><b>$N=16$, balanced $4\times4$:</b> $\dfrac{256}{16+16}=\mathbf{8}\times$ (9 dB).</li>
+    <li><b>$N=64$, balanced $8\times8$:</b> $\dfrac{4096}{64+64}=\mathbf{32}\times$ (15 dB) — now the
+        cascade is removing a factor of 32 in reference-noise power that a single $\times 64$ loop would
+        carry. The balanced-split ceiling $N/2$ gives $64/2=32$, matching.</li>
+    <li><b>$N=256$, balanced $16\times16$:</b> $256/2=\mathbf{128}\times$ (21 dB).</li>
+  </ul>
+  <p style="margin:.4em 0 0">The pattern is the whole story: $N/2$ grows without bound, so the
+  reference-noise payoff is negligible at the low canonical $N=4$ and decisive in the high-$N$ RF/mm-wave
+  regime cascading was invented for. The corner win of §3 is the opposite — it is already strong at
+  $N=4$. The two arguments cover the two halves of the budget.</p>
+</div>
+
+<div id="cascNsweep" class="chart"></div>
+<p class="figcap"><b>Fig. 14.2 — why cascade is a high-N technique.</b> Reference-noise reduction
+$N^2/(N_1^2+N_2^2)$ versus total multiplication $N$, computed in the page script from the labelled
+formula for the <em>balanced</em> split $N_1=N_2=\sqrt N$ (the parametric optimum), with the canonical
+$N=4$ point and its $2\times2$ split marked. The dashed line is the balanced-split ceiling $N/2$ that
+the integer factor pairs ride. At $N=4$ the reduction is only $2\times$ (3 dB); by $N=64$ it is
+$32\times$ (15 dB). The corner win of §3 does not appear here — it is already in hand at $N=4$ — so this
+curve isolates the <em>second</em>, high-$N$, payoff. Log–log.</p>
+
+<h2>5. Run both arguments — the split-N tradeoff in thirty lines</h2>
+<p>One snippet computes the corner-driven $K$ for the canonical $2\times2$ split, then sweeps $N$ over
+balanced splits and prints the reference-noise reduction climbing from $2\times$ to large. Every printed
+number matches the engine and the worked examples above.</p>
+<pre><code>import numpy as np
+
+# Canonical point and the split-N machinery
+f0, fref, sig_c2c = 14.4e9, 3.6e9, 30e-15
+N        = round(f0/fref)                       # total multiplication, 4
+N1       = 2                                     # first-stage ratio (canonical split 2x2)
+N2       = N // N1                               # second-stage ratio, 2
+f_int    = N1*fref                               # intermediate frequency, 7.2 GHz
+fc_casc  = f_int/20                              # output-stage VCO-suppression corner = f_int/20
+K_casc   = np.sqrt(f0/fc_casc) / np.sqrt(16*np.pi)
+print(f"f_int        : {f_int/1e9:.1f} GHz   (= N1 * f_ref)")
+print(f"fc_casc      : {fc_casc/1e6:.0f} MHz  (= f_int/20 = N1 * f_ref/20, vs 180 MHz single-stage)")
+print(f"K_casc       : 0.141*sqrt(f0/fc) = 0.141*sqrt({f0/fc_casc:.0f}) = {K_casc:.3f}"
+      f"  -&gt; sigma = {K_casc*sig_c2c*1e15:.1f} fs")
+print(f"single-stage : K at f_ref/20 cap = {np.sqrt(f0/(fref/20))/np.sqrt(16*np.pi):.3f}"
+      f"  (cascade is sqrt(N1) = {np.sqrt(N1):.3f}x lower)")
+
+def balanced_split(M):                           # integer factor pair closest to sqrt(M)
+    n1 = max(d for d in range(1, int(M**0.5)+1) if M % d == 0)
+    return n1, M//n1
+
+print("\n N   split   N^2/(N1^2+N2^2)   ceiling N/2   ref-noise win")
+for M in [4, 9, 16, 25, 36, 64, 100, 256]:
+    n1, n2 = balanced_split(M)
+    red = M*M/(n1*n1 + n2*n2)                     # the labelled reduction formula
+    print(f"{M:4d}  {n1:2d}x{n2:&lt;2d}   {red:8.2f}        {M/2:7.1f}    {10*np.log10(red):5.1f} dB")
+# prints: f_int 7.2 GHz ; fc 360 MHz ; K_casc 0.892 -&gt; 26.8 fs ; single-stage 1.262 (sqrt2 = 1.414x lower)
+#   N=4  2x2  reduction 2.00 (3.0 dB)  ;  N=16 4x4  8.00 (9.0 dB)  ;  N=64 8x8 32.00 (15.1 dB)
+#   N=256 16x16 128.00 (21.1 dB) -- the reference-noise win grows as N/2: a HIGH-N technique
+</code></pre>
+<p>The corner block reproduces $K=0.892$ and the $\sqrt{N_1}$ edge over the single-stage cap to three
+digits; the sweep block prints the $N/2$ ceiling climbing past 100$\times$. Two arguments, one
+architecture: the corner already paying off at $N=4$, the reference-noise reduction waiting for high
+$N$.</p>
+
+<div class="warnbox">
+  <span class="callout-t">Read $K=0.892$ honestly — the corner is real, the rest waits for high $N$</span>
+  <p style="margin:.2em 0 0">The $360$-MHz corner exists at $N=4$ and is genuine: the output stage
+  really does reference 7.2&nbsp;GHz, so its $K$ really is $0.892$. But $N=4$ is the smallest case that
+  splits at all — only $2\times2$ — and the <em>reference-noise</em> payoff that historically justified
+  cascading is just $2\times$ here, a single uninteresting split away from the single-stage loop. Worse,
+  the cascade pays a price the single loop does not: a whole second VCO and loop, and the
+  <b>intermediate stage's own jitter</b> becomes a new output floor (§6). So at the canonical point the
+  cascade is a <em>great fixed-BW $K$</em> story but only a <em>modest optimum-BW</em> story
+  (179&nbsp;fs, §6). Both halves of the win — the corner and the reference-noise reduction — scale up
+  with $N$; the durable claim is "<b>split a high $N$ to keep each stage's reference high and its
+  multiplication small</b>," and the canonical $N=4$ is where that claim is at its weakest, not its
+  strongest.</p>
+</div>
+
+<h2>6. The optimum-bandwidth story — and the intermediate-stage floor</h2>
+<p>Fixed-bandwidth $K$ answers "how well is the VCO suppressed at a pinned 2-MHz loop"; a real design
+asks "with input noise back in the budget, what is the best total jitter at this architecture's own best
+bandwidth?" Per SPEC §10, write the output-stage VCO term $\sigma_{\mathrm{VCO}}^2=A/f_{\mathrm{BW}}$
+and the input term $\sigma_{\mathrm{in}}^2=B\,f_{\mathrm{BW}}$ ($\sigma_{\mathrm{in}}=60$ fs defined at
+the canonical 2-MHz bandwidth, so $B=\sigma_{\mathrm{in}}^2/2\,\mathrm{MHz}$). The cascade modifies two
+things relative to conventional. First, §4's reference-noise reduction lowers the input coefficient,
+$B\to B/G_{\mathrm{casc}}$ with the engine's $G_{\mathrm{casc}}=2$ at $N=4$. Second — and this is the
+honest cost — the <b>intermediate stage's output jitter</b> $\sigma_{\mathrm{int}}$ is a real source
+the wide stage-2 loop admits, and it sits as a bandwidth-independent floor:</p>
+$$ \sigma_{\mathrm{total}}^2(f_{\mathrm{BW}}) = \frac{A}{f_{\mathrm{BW}}}
+   + \frac{B}{G_{\mathrm{casc}}}\,f_{\mathrm{BW}} + \sigma_{\mathrm{int}}^2,
+   \qquad A=\frac{f_0\,\sigma_{\mathrm{VCO,c2c}}^2}{16\pi},\quad \sigma_{\mathrm{int}}=40\ \mathrm{fs}. $$
+<p>The floor $\sigma_{\mathrm{int}}=40$ fs is the engine's <code>cascInterJit</code> — the stage-1
+(7.2-GHz) loop's own residual jitter, fed forward through stage 2's wide loop to the output. Minimizing
+the first two terms (the floor is constant) gives the familiar geometric-mean optimum, now with the
+floor added in quadrature:</p>
+$$ f_{\mathrm{BW,opt}}=\sqrt{\frac{G_{\mathrm{casc}}\,A}{B}},\qquad
+   \sigma_{\mathrm{total,min}}=F_{\mathrm{casc}}
+   =\sqrt{\,2\sqrt{\frac{AB}{G_{\mathrm{casc}}}}+\sigma_{\mathrm{int}}^2\,}. $$
+
+<div class="note">
+  <span class="callout-t">WORKED EXAMPLE — the cascade optimum, by hand</span>
+  <p style="margin:.2em 0 0">$A=\tfrac{1}{16\pi}\times14.4\times10^9\times(30\,\mathrm{fs})^2
+  =2.58\times10^{-19}\ \mathrm{s^2\,Hz}$ and
+  $B=(60\,\mathrm{fs})^2/2\,\mathrm{MHz}=1.8\times10^{-33}\ \mathrm{s^2/Hz}$, with
+  $G_{\mathrm{casc}}=2$ so $B/G_{\mathrm{casc}}=9.0\times10^{-34}$. Then</p>
+  <ul style="margin:.2em 0 0">
+    <li>$f_{\mathrm{BW,opt}}=\sqrt{G_{\mathrm{casc}}A/B}=\sqrt{2\times2.58\times10^{-19}/1.8\times10^{-33}}
+        =\mathbf{16.9}$ <b>MHz</b> — well below the 360-MHz stage-2 cap, so the optimum is interior; the
+        engine's 80-point grid lands at 16.5&nbsp;MHz, the same point to grid resolution.</li>
+    <li>The geometric-mean part: $2\sqrt{AB/G_{\mathrm{casc}}}=3.05\times10^{-26}\ \mathrm{s^2}$
+        $\Rightarrow 174.5$ fs on its own; add the floor $(40\,\mathrm{fs})^2=1.6\times10^{-27}$ and
+        $\sigma_{\mathrm{total,min}}=\sqrt{3.21\times10^{-26}}=\mathbf{179.1}$ <b>fs</b> (engine: 179.1
+        fs). The 40-fs intermediate floor lifts the result only from 174.5 to 179.1 fs — a minority
+        contributor at $N=4$, but a <em>floor</em> that no extra bandwidth can remove.</li>
+  </ul>
+</div>
+
+<p>Now the honesty the §5 warnbox demanded, made quantitative. Put the cascade beside the conventional
+baseline and the architectures it sits among, all at their own engine optima
+(<code>PLL.optimumBW</code>, canonical defaults):</p>
+<div class="tablewrap"><table>
+<thead><tr><th>Architecture</th><th>$f_{\mathrm{BW,opt}}$ (engine)</th><th>$\sigma_{\mathrm{total,min}}$</th><th>verdict at optimum BW</th></tr></thead>
+<tbody>
+<tr><td><span class="chip c-ilcm"></span><b>Calibrated ILCM</b></td><td><b>1.8 MHz (floor)</b></td><td><b>45.9 fs</b></td><td><span class="tag good">champion</span></td></tr>
+<tr><td><span class="chip c-firfn"></span>FIR Fractional-N PLL</td><td>116.4 MHz</td><td>67.5 fs</td><td><span class="tag good">best class</span></td></tr>
+<tr><td><span class="chip c-dtcqnc"></span>DTC Fractional-N PLL</td><td>116.4 MHz</td><td>67.7 fs</td><td><span class="tag good">best class</span></td></tr>
+<tr><td><span class="chip c-ospll"></span>Reference-Oversampling PLL</td><td>41.8 MHz</td><td>111.5 fs</td><td><span class="tag good">input-side</span></td></tr>
+<tr><td><span class="chip c-adpll"></span>All-Digital PLL</td><td>33.2 MHz</td><td>123.4 fs</td><td><span class="tag mid">digital input-side</span></td></tr>
+<tr><td><span class="chip c-bbpll"></span>Bang-Bang PLL</td><td>20.8 MHz</td><td>158.2 fs</td><td><span class="tag mid">nonlinear input-side</span></td></tr>
+<tr><td><span class="chip c-casc"></span><b>Cascaded PLL</b></td><td><b>16.5 MHz</b></td><td><b>179.1 fs</b></td><td><span class="tag mid">modest at N=4</span></td></tr>
+<tr><td><span class="chip c-conv"></span>Conventional</td><td>11.6 MHz</td><td>207.6 fs</td><td><span class="tag bad">baseline</span></td></tr>
+</tbody></table></div>
+<p style="font-size:13px;color:var(--ink-dim);margin-top:-.6em">The full thirteen-architecture optimum
+ranking lives on <a href="17-optimum-bandwidth.html">Page 17</a>; the cascade's 179&nbsp;fs places it
+near the bottom of the field — better than conventional, worse than every input-side architecture and
+both fractional-N loops.</p>
+
+<div class="key">
+  <span class="callout-t">The contrast to teach: best-of-class fixed-BW $K$ ≠ optimum-BW winner</span>
+  <p style="margin:.2em 0 0">At <b>fixed 2-MHz bandwidth</b> the cascade has the third-lowest
+  VCO-noise ratio of all thirteen ($K=0.892$, 26.8 fs) — the raised corner is a real, $N{=}4$-strong win.
+  At <b>each architecture's own optimum</b> it finishes <em>near the back</em> (179&nbsp;fs), ahead of
+  only conventional. Two reasons, both structural. First, at $N=4$ the reference-noise reduction is only
+  $2\times$, so the input-side coefficient barely drops — and the input-side architectures (oversampling,
+  ADPLL, bang-bang) that <em>specialize</em> in lowering $B$ beat it. Second, the cascade carries a real
+  40-fs intermediate-stage floor that no bandwidth can remove. The fixed-BW table sells the corner; the
+  optimum-BW table charges for the second VCO. Both numbers are honest, and both improve with $N$: at
+  high $N$ the corner deepens (via $N_2$) and the reference-noise reduction climbs toward $N/2$,
+  pulling the optimum down with it. The canonical $N=4$ is simply the regime where the cascade looks
+  least impressive on the optimum axis.</p>
+</div>
+
+<div id="cascU" class="chart"></div>
+<p class="figcap"><b>Fig. 14.3 — the optimum-bandwidth U-curves, cascade vs conventional.</b> Total
+output jitter versus loop bandwidth from <code>PLL.totalJitterCurve('casc',&nbsp;{})</code> and
+<code>PLL.totalJitterCurve('conv',&nbsp;{})</code>. The falling VCO term (grey, $\propto f_{\mathrm{BW}}^{-1/2}$)
+and the rising input term (orange dotted, $\propto\sqrt{f_{\mathrm{BW}}}$, suppressed by
+$G_{\mathrm{casc}}=2$) cross at the cascade optimum — minimum 179.1&nbsp;fs at 16.5&nbsp;MHz (open
+marker). The horizontal dotted line is the 40-fs intermediate-stage floor that the cascade's total
+cannot dip below; the orange dashed vertical marks the stage-2 cap $f_{\mathrm{int}}/20=360$ MHz, far to
+the right of the interior optimum. The conventional total (grey dashed) bottoms out higher (207.6&nbsp;fs
+at 11.6&nbsp;MHz). Both axes log.</p>
+
+<h2>7. Standing among the thirteen — fixed bandwidth</h2>
+<p>At the canonical fixed comparison ($f_{\mathrm{BW}}=2$ MHz for the loop-defined architectures, each
+keeping its own suppression corner), the master formula ranks the thirteen by $f_{c,\mathrm{arch}}$
+alone — and the cascade's $360$-MHz corner lands it <b>third-lowest</b>, between the fractional-N pair
+and the MDLL:</p>
+<div class="tablewrap"><table>
+<thead><tr><th>Architecture</th><th>corner $f_{c,\mathrm{arch}}$</th><th>$K=\sigma_{\mathrm{PLL,VCO}}/\sigma_{\mathrm{VCO,c2c}}$</th><th>rel. to conv</th></tr></thead>
+<tbody>
+<tr><td><span class="chip c-firfn"></span>FIR / DTC Fractional-N</td><td>$f_{\mathrm{REF}}/4=900$ MHz</td><td><b>0.564</b></td><td>0.047</td></tr>
+<tr><td><span class="chip c-casc"></span><b>Cascaded PLL</b></td><td>$f_{\mathrm{int}}/20=360$ MHz</td><td><b>0.892</b></td><td><b>0.075</b></td></tr>
+<tr><td><span class="chip c-mdll"></span>MDLL</td><td>reset $\approx f_{\mathrm{ref}}=3.6$ GHz</td><td>1.00</td><td>0.084</td></tr>
+<tr><td><span class="chip c-ilcm"></span>Calibrated ILCM</td><td>$2f_L=181$ MHz</td><td>1.26</td><td>0.105</td></tr>
+<tr><td><span class="chip c-injpll"></span>Injection-Locked PLL</td><td>$f_L=90.7$ MHz</td><td>1.78</td><td>0.148</td></tr>
+<tr><td><span class="chip c-conv"></span>Conventional &amp; input-side family</td><td>$f_{\mathrm{BW}}=2$ MHz</td><td>11.97</td><td>1.00</td></tr>
+</tbody></table></div>
+<p>The ordering (SPEC §9): <b>FIR-FracN ≈ DTC-FracN &lt; Cascaded &lt; MDLL &lt; ILCM &lt; InjPLL ≪ FPEC ≲ AFPLL ≪
+SSPLL ≈ OSPLL ≈ ADPLL ≈ BangBang ≈ Conventional</b>. Two things are worth reading carefully off this
+table. The cascade beats the MDLL on $K$ <em>despite</em> the MDLL's far wider corner
+($f_{\mathrm{ref}}=3.6$ GHz vs $360$ MHz) — because the MDLL's discrete reset carries a different
+constant ($\tfrac12$ instead of $0.141$), so $K_{\mathrm{mdll}}=\tfrac12\sqrt N=1.00$ at $N=4$ rather
+than $0.141\sqrt{f_0/f_{\mathrm{ref}}}=0.282$. And the cascade loses to the fractional-N pair only
+because their FIR/DTC trick reaches a $900$-MHz corner ($f_{\mathrm{ref}}/4$, $2.5\times$ wider than the
+cascade's $360$ MHz). The cascade belongs to the same "raise the corner" family as those — but it does
+so by a system split rather than an in-loop noise-cancellation trick.</p>
+
+<div id="cascK" class="chart"></div>
+<p class="figcap"><b>Fig. 14.4 — fixed-bandwidth VCO-jitter ratio $K$, all thirteen architectures.</b>
+From <code>PLL.jitterRatioTable({})</code> at the canonical point. The cascade's 0.892 is the
+third-smallest, behind only the FIR and DTC fractional-N PLLs (0.564, tied) — its $f_{\mathrm{int}}/20
+=360$-MHz corner is $180\times$ the conventional loop's 2-MHz corner and twice the single-stage
+180-MHz cap. The MDLL's 1.00 is just above it: a wider corner, but a larger constant.</p>
+<div class="readout" id="cascReadout">computing engine values…</div>
+
+<h2>8. Penalties — what the second loop costs</h2>
+<ul>
+<li><b>Two VCOs and two loops.</b> The cascade duplicates the most expensive blocks: a second VCO (the
+intermediate 7.2-GHz oscillator), a second loop filter (the largest passive in each loop), a second
+charge pump and PFD. Area and power roughly double relative to the single loop the corner win is being
+compared against — the cascade buys its $K$ with silicon, not cleverness.</li>
+<li><b>The intermediate-stage jitter floor.</b> Stage 1 is a real PLL with its own VCO noise and its own
+input noise; its residual jitter $\sigma_{\mathrm{int}}\approx40$ fs is fed forward through stage 2's
+<em>wide</em> loop (which, by design, passes everything below 360&nbsp;MHz) straight to the output. This
+is the bandwidth-independent floor in §6's $F_{\mathrm{casc}}$ — the price of inserting a noisy
+intermediate node into the signal path, and the reason the optimum sits at 179&nbsp;fs rather than the
+174.5&nbsp;fs the geometric mean alone would give.</li>
+<li><b>Inter-loop coupling and spurs.</b> Two oscillators on one die pull each other through the supply
+and substrate; stage-1 reference spurs at $f_{\mathrm{ref}}$ and stage-2 spurs at $f_{\mathrm{int}}$
+can mix and fold, and the intermediate frequency itself is a strong on-chip tone that can leak to the
+output. Careful frequency planning (avoiding $f_{\mathrm{int}}$ landing on a harmful harmonic of $f_0$)
+and isolation are part of the design cost.</li>
+<li><b>Design complexity and the modest low-$N$ win.</b> Two loops must be stabilized, locked and
+sequenced; the acquisition of stage 2 cannot begin until stage 1 has produced a clean
+$f_{\mathrm{int}}$. And — the recurring honesty note — at the low canonical $N=4$ the reference-noise
+half of the payoff is only $2\times$, so a designer there must justify the doubled hardware on the
+corner win alone. The architecture earns its complexity at <em>high</em> $N$.</li>
+</ul>
+
+<div class="note">
+  <span class="callout-t">Where it shines — high-N RF / mm-wave synthesis</span>
+  <p style="margin:.2em 0 0">Take a 30-GHz mm-wave LO from a 100-MHz crystal: $N=300$. A single loop
+  multiplies the reference noise by $N^2=9\times10^4$ (a crushing $+49.5$ dB) and is capped at
+  $f_{\mathrm{ref}}/20=5$ MHz. Split it $N_1\approx N_2\approx17$ (a $17\times18$ cascade, $N=306$):
+  the reference-noise power drops by $N/2\approx150\times$ ($-21.8$ dB), and the output stage now
+  references $f_{\mathrm{int}}\approx1.7$ GHz, lifting its bandwidth cap from 5 MHz to $\approx85$ MHz —
+  a $17\times$ wider VCO-suppression corner. <b>Both halves of the cascade payoff are an order of
+  magnitude or more at $N=300$.</b> That regime — high multiplication from a low crystal, where the
+  single-step $\times N^2$ reference multiplication and the low corner both bite hard — is exactly where
+  two-step synthesis has been standard practice for decades. The canonical $N=4$ on this site is a
+  scaled-down teaching case; the architecture's home is high $N$.</p>
+</div>
+
+<h2>9. Final answer</h2>
+<div class="key">
+  <span class="callout-t">Final-answer card — Cascaded / Two-Stage PLL (SPEC §11)</span>
+  <ul style="margin:.3em 0 0">
+  <li><b>Fixed-BW VCO ratio:</b> $K_{\mathrm{casc}}=0.141\sqrt{f_0/(N_1 f_{\mathrm{ref}}/20)}
+      =0.141\sqrt{40}\approx\mathbf{0.892}$ at the canonical point ($N_1{=}2$, 26.8 fs) — the
+      <b>third-lowest</b> of the thirteen, between the fractional-N pair (0.564) and the MDLL (1.00),
+      0.075× conventional. The output stage references $f_{\mathrm{int}}=N_1 f_{\mathrm{ref}}=7.2$ GHz,
+      so its corner runs $\times N_1$ wider than the single-stage $f_{\mathrm{ref}}/20$.</li>
+  <li><b>Optimum-BW total:</b> $F_{\mathrm{casc}}=\sqrt{A/f_{\mathrm{BW}}
+      +(B/G_{\mathrm{casc}})f_{\mathrm{BW}}+\sigma_{\mathrm{int}}^2}$, minimized near 16.5 MHz at
+      <b>179 fs</b> (engine) — modest, near the back of the field: the reference-noise reduction
+      $N^2/(N_1^2{+}N_2^2)$ is only $2\times$ at $N{=}4$ and the 40-fs intermediate floor is a real
+      bandwidth-independent term. Both improve with $N$.</li>
+  <li><b>Mechanism:</b> <span class="tag good">direct VCO reduction</span> — it raises the
+      VCO-suppression corner via the higher intermediate reference, the one genuinely new master-formula
+      mechanism among the recent additions (a system split, not an in-loop trick).</li>
+  <li><b>Main penalty:</b> two VCOs and two loops (area, power), the intermediate-stage jitter floor,
+      inter-loop coupling/spurs, design complexity, and the modest reference-noise win at low $N$.</li>
+  <li><b>Best for:</b> <b>high-$N$ RF / mm-wave synthesis</b> where the single-step $\times N^2$
+      reference-noise multiplication dominates and the low $f_{\mathrm{ref}}/20$ corner strangles the
+      VCO — split $N=N_1 N_2$ so each stage keeps a high reference and a small multiplication. The
+      reference-noise reduction $N/2$ (balanced split) and the $\times N_1$ corner widening both grow
+      with $N$; the canonical $N=4$ under-sells both.</li>
+  </ul>
+</div>
+
+<p style="margin-top:1.6em">The cascade is the single-stage loop's structural improvement: see the
+<a href="03-conventional-pll.html">conventional PLL</a> it splits, and the other low-$K$
+"raise-the-corner" architectures — the <a href="09-fir-fractional-n.html">FIR</a> and
+<a href="10-dtc-fractional-n.html">DTC fractional-N</a> PLLs — that beat it with an in-loop ΔΣ trick.
+See where it lands against all twelve others at <a href="16-fixed-bandwidth.html">fixed bandwidth</a>
+(third-lowest $K$) and <a href="17-optimum-bandwidth.html">optimum bandwidth</a> (modest at $N=4$),
+split your own $N$ in the <a href="19-simulator.html">interactive simulator</a>, and find every equation
+and the full engine in the <a href="20-appendix.html">appendix</a>. The twelfth architecture leads to the
+thirteenth: the <a href="15-ilcm.html">calibrated ILCM</a> (Page 15) takes the injection-locked PLL's
+direct-VCO mechanism and engineers away its two practical limits — the reference spur and the PVT drift —
+to claim the lowest optimum-bandwidth jitter of all thirteen. With it the deep dives close, and the
+<a href="18-modern-digital-landscape.html">modern PLL landscape</a> survey maps the remaining
+full-rate-sampling variants onto these thirteen and asks what the master formula still misses.</p>
+
+<!-- ===== shared script stack (identical on every page) ===== -->
+<script src="vendor/plotly/plotly.min.js" charset="utf-8"></script>
+<script defer src="vendor/katex/katex.min.js"></script>
+<script defer src="vendor/katex/contrib/auto-render.min.js"></script>
+<script src="js/pll-core.js"></script>
+<script src="js/charts.js"></script>
+<script src="js/nav.js"></script>
+<script defer src="js/katex-setup.js"></script>
+<!-- PAGE SCRIPT -->
+<script>
+/* page-specific chart drawing. Runs after nav.js has restructured the body.
+   Chart divs keep their ids. Use PLL.* (engine) + PLLCharts.* (theme).
+   All numeric labels are COMPUTED from the engine so they can never drift. */
+(function () {
+  var C = PLL.COLORS, P = PLL.defaults, LBL = PLL.LABELS;
+  var fcC = PLL.fcArch('casc', {});             // 360 MHz = f_int/20 = N1*f_ref/20
+  var fInt = P.cascN1 * P.fref;                 // 7.2 GHz intermediate frequency
+  var capSingle = P.fref / 20;                  // 180 MHz single-stage stability cap
+  var fBW = P.fBW;                              // 2 MHz canonical loop
+  function lg(v) { return Math.log10(v); }      // log-axis shapes/annotations take log10 coords
+
+  // Fig 14.1 — the raised VCO-suppression corner: casc vs conv vs free-running
+  (function () {
+    var ca = PLL.phaseNoise('casc', {});
+    var cv = PLL.phaseNoise('conv', {});
+    PLLCharts.plot('cascCorner', [
+      { x: ca.f, y: ca.free, name: 'free-running VCO (1/f²)', mode: 'lines',
+        line: { color: C.conv, width: 1.5, dash: 'dash' } },
+      { x: cv.f, y: cv.L, name: 'Conventional PLL (f_c = 2 MHz)', mode: 'lines',
+        line: { color: C.conv, width: 2 } },
+      { x: ca.f, y: ca.L, name: 'Cascaded PLL (f_c = f_int/20 = 360 MHz)', mode: 'lines',
+        line: { color: C.casc, width: 2.6 } }
+    ], {
+      x: { type: 'log', title: 'Offset frequency (Hz)' },
+      y: { title: 'L(f)  (dBc/Hz)' }, legendH: true,
+      shapes: [PLLCharts.vline(lg(fBW), C.conv), PLLCharts.vline(lg(capSingle), PLLCharts.DIM),
+               PLLCharts.vline(lg(fcC), C.casc, 'dash')],
+      annotations: [PLLCharts.ann(lg(fBW), 0.06, ' f_BW = 2 MHz', C.conv),
+                    PLLCharts.ann(lg(capSingle), 0.20, ' single-stage cap f_ref/20 = 180 MHz', PLLCharts.DIM),
+                    PLLCharts.ann(lg(fcC), 0.06, ' f_int/20 = ' + (fcC / 1e6).toFixed(0) + ' MHz', C.casc)]
+    });
+  })();
+
+  // Fig 14.2 — reference-noise reduction N^2/(N1^2+N2^2) vs N (balanced split), parametric
+  (function () {
+    // balanced integer split: factor pair closest to sqrt(N)
+    function balancedSplit(M) {
+      var n1 = 1;
+      for (var d = 1; d * d <= M; d++) if (M % d === 0) n1 = d;
+      return [n1, M / n1];
+    }
+    var Ns = [4, 6, 8, 9, 12, 16, 20, 25, 30, 36, 49, 64, 81, 100, 144, 196, 256];
+    var x = [], y = [], txt = [];
+    Ns.forEach(function (M) {
+      var s = balancedSplit(M), red = (M * M) / (s[0] * s[0] + s[1] * s[1]);
+      x.push(M); y.push(red); txt.push(s[0] + '×' + s[1] + ' → ' + red.toFixed(1) + '×');
+    });
+    var ceilX = [], ceilY = [];
+    for (var M = 4; M <= 256; M *= 1.15) { ceilX.push(M); ceilY.push(M / 2); }
+    var redCanon = 16 / (4 + 4);                 // 2x at N=4
+    PLLCharts.plot('cascNsweep', [
+      { x: ceilX, y: ceilY, name: 'balanced-split ceiling  N/2', mode: 'lines',
+        line: { color: PLLCharts.DIM, width: 1.4, dash: 'dash' } },
+      { x: x, y: y, name: 'N²/(N1²+N2²), balanced split', mode: 'lines+markers',
+        line: { color: C.casc, width: 2.6 }, marker: { color: C.casc, size: 6 }, text: txt,
+        hovertemplate: '%{text}<extra></extra>' },
+      { x: [4], y: [redCanon], mode: 'markers+text', name: 'canonical N = 4 (2×2)',
+        marker: { color: C.casc, size: 11, symbol: 'circle-open', line: { width: 2 } },
+        text: ['  N = 4: 2×2 → 2×'], textposition: 'top left', textfont: { color: C.casc, size: 11 } }
+    ], {
+      x: { type: 'log', title: 'total multiplication  N = N1·N2' },
+      y: { type: 'log', title: 'reference-noise reduction  N²/(N1²+N2²)  (×)' }, legendH: true
+    });
+  })();
+
+  // Fig 14.3 — optimum-bandwidth U-curves: casc vs conv, with the intermediate floor
+  (function () {
+    var cc = PLL.totalJitterCurve('casc', {});
+    var cv = PLL.totalJitterCurve('conv', {});
+    var opt = PLL.optimumBW('casc', {});
+    var optC = PLL.optimumBW('conv', {});
+    var fl = Math.sqrt(cc.floor2) * 1e15;        // 40 fs intermediate-stage floor
+    var mhzC = cc.fBW.map(function (v) { return v / 1e6; });
+    var mhzV = cv.fBW.map(function (v) { return v / 1e6; });
+    PLLCharts.plot('cascU', [
+      { x: mhzC, y: cc.vco.map(function (v) { return v * 1e15; }), name: 'VCO term (falls)',
+        mode: 'lines', line: { color: C.conv, width: 2 } },
+      { x: mhzC, y: cc.inp.map(function (v) { return v * 1e15; }), name: 'input term /G_casc (rises)',
+        mode: 'lines', line: { color: C.casc, width: 1.8, dash: 'dot' } },
+      { x: mhzC, y: mhzC.map(function () { return fl; }),
+        name: 'intermediate floor (' + fl.toFixed(0) + ' fs)',
+        mode: 'lines', line: { color: PLLCharts.DIM, width: 1.4, dash: 'dot' } },
+      { x: mhzV, y: cv.total.map(function (v) { return v * 1e15; }), name: 'conventional total',
+        mode: 'lines', line: { color: C.conv, width: 1.8, dash: 'dash' } },
+      { x: mhzC, y: cc.total.map(function (v) { return v * 1e15; }), name: 'cascaded total',
+        mode: 'lines', line: { color: C.casc, width: 2.6 } },
+      { x: [opt.fBWopt / 1e6], y: [opt.sigmaTotalMin * 1e15], mode: 'markers+text', name: 'cascade optimum',
+        marker: { color: C.casc, size: 9, symbol: 'circle-open', line: { width: 2 } },
+        text: ['  ' + (opt.fBWopt / 1e6).toFixed(1) + ' MHz → ' + (opt.sigmaTotalMin * 1e15).toFixed(0) + ' fs'],
+        textposition: 'top right', textfont: { color: C.casc, size: 11 } },
+      { x: [optC.fBWopt / 1e6], y: [optC.sigmaTotalMin * 1e15], mode: 'markers', name: 'conv optimum',
+        marker: { color: C.conv, size: 8, symbol: 'circle-open', line: { width: 2 } } }
+    ], {
+      x: { type: 'log', title: 'Loop bandwidth f_BW (MHz)' },
+      y: { type: 'log', title: 'jitter contribution (fs)' }, legendH: true,
+      shapes: [PLLCharts.vline(lg(fcC / 1e6), C.casc, 'dash')],
+      annotations: [PLLCharts.ann(lg(fcC / 1e6), 0.92, ' stage-2 cap 360 MHz', C.casc)]
+    });
+  })();
+
+  // Fig 14.4 — fixed-BW K bar chart, all thirteen, plus engine readouts
+  (function () {
+    var rows = PLL.jitterRatioTable({});
+    PLLCharts.plot('cascK', [{
+      type: 'bar', orientation: 'h',
+      x: rows.map(function (r) { return r.K; }).reverse(),
+      y: rows.map(function (r) { return LBL[r.arch]; }).reverse(),
+      marker: { color: rows.map(function (r) { return C[r.arch]; }).reverse() },
+      text: rows.map(function (r) { return r.K.toFixed(r.K < 1 ? 3 : 2); }).reverse(),
+      textposition: 'outside', cliponaxis: false
+    }], { x: { title: 'K = σ_PLL,VCO / σ_VCO,c2c   (fixed f_BW = 2 MHz)' }, y: {},
+          showlegend: false, margin: { l: 170, r: 46, t: 12, b: 46 } });
+    var ro = document.getElementById('cascReadout');
+    if (ro) {
+      var k = PLL.kArch('casc', {}), kc = PLL.kArch('conv', {});
+      var opt = PLL.optimumBW('casc', {});
+      ro.innerHTML =
+        "<div class='r'><b>" + k.toFixed(3) + "</b><span>K_casc (PLL.kArch), corner f_int/20 = " + (fcC / 1e6).toFixed(0) + " MHz</span></div>" +
+        "<div class='r'><b>" + (PLL.sigmaVco('casc', {}) * 1e15).toFixed(1) + " fs</b><span>σ_PLL,VCO,casc = K·σ_c2c at σ_c2c = 30 fs</span></div>" +
+        "<div class='r'><b>" + (k / kc).toFixed(3) + "</b><span>relative to conventional — a " + (kc / k).toFixed(1) + "× reduction</span></div>" +
+        "<div class='r'><b>" + (fInt / 1e9).toFixed(1) + " GHz</b><span>intermediate f_int = N1·f_ref, N1 = " + P.cascN1 + "</span></div>" +
+        "<div class='r'><b>" + (opt.fBWopt / 1e6).toFixed(1) + " MHz / " + (opt.sigmaTotalMin * 1e15).toFixed(0) + " fs</b><span>optimum-BW point, PLL.optimumBW('casc') — see §6</span></div>";
+    }
+  })();
+})();
+</script>
+</body>
+</html>

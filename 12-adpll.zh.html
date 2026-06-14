@@ -1,0 +1,680 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="全數位 PLL 深入剖析（Staszewski 2004/2005）：PFD+CP→TDC、loop filter→digital PI、VCO→DCO。其拓樸是全數位的，但 VCO 抑制機制是傳統的——在固定 2-MHz BW 下 K = 11.97，與 conv 相同。真正的勝出在於 CP→TDC-quantization 這個 noise-source swap，它降低了輸入端雜訊（B→B/G_ADPLL，G_ADPLL=8），並把最佳頻寬往外推到 33 MHz / 123 fs，超越 SSPLL。它是通往 DTC fractional-N PLL 的門戶。">
+<link rel="icon" href="favicon.svg">
+<title>全數位 PLL 深入剖析 — Staszewski 2004/2005 JSSC | 十三種 PLL 架構</title>
+<link rel="stylesheet" href="vendor/katex/katex.min.css">
+<link rel="stylesheet" href="css/site.css">
+</head>
+<body data-page="12" data-lang="zh">
+
+<!-- CONTENT -->
+<div class="crumb">第 12 頁 · 十三種架構之第 10 種 · <span class="chip c-adpll"></span>全數位 PLL</div>
+
+<h1>全數位 PLL——與傳統迴路相同的 VCO 抑制，<br>卻完全由數位區塊搭建而成</h1>
+
+<p class="subtitle">全數位 PLL（ADPLL）以數位等價物取代電荷泵迴路的三個類比區塊：相位／頻率
+檢測器與電荷泵變成一個<strong>time-to-digital converter</strong>（TDC），它把參考對回授的
+邊緣時序數位化；類比 loop filter 變成一個<strong>數位累加器／PI filter</strong>；而 VCO 變成
+一個由切換式 varactor 調諧的<strong>digitally-controlled oscillator</strong>（DCO）。誠實的
+後果——也是本頁所圍繞的核心——是：在本網站唯一的那條軸，即 VCO 雜訊抑制上，樸素的 ADPLL
+<em>就是</em>那個傳統迴路：在標準工作點
+（$f_{\mathrm{ref}}=3.6$ GHz $\rightarrow f_0=14.4$ GHz，$N=4$，$f_{\mathrm{BW}}=2$ MHz）
+$K_{\mathrm{adpll}}=K_{\mathrm{conv}}=11.97$。拓樸改變了，機制沒有。它真正的勝出是一個
+<em>noise-source swap</em>——charge-pump-current noise 出，TDC quantization noise 入——這只要
+配上一個精細的 TDC 就能做得非常低，從而降低輸入分支並把最佳頻寬往上推。而且因為它是數位的，它
+天生就承載了<a href="10-dtc-fractional-n.zh.html">第 10 頁</a>的 fractional-N 與 DTC
+quantization-noise cancellation。</p>
+
+<div class="paper">
+  <span class="callout-t">理論依據</span>
+  R. B. Staszewski, K. Muhammad, D. Leipold, <em>et al.</em>, “All-Digital TX Frequency Synthesizer
+  and Discrete-Time Receiver for Bluetooth Radio in 130-nm CMOS,” <em>IEEE Journal of Solid-State
+  Circuits</em>, vol. 39, no. 12, pp. 2278–2291, Dec. 2004——奠基性的 ADPLL，採用一個基於 TDC 的
+  相位檢測器、一條數位迴路，以及一個切換式 varactor DCO。配套的行動無線電設計是
+  R. B. Staszewski, J. L. Wallberg, S. Rezeq, <em>et al.</em>, “All-Digital PLL and Transmitter for
+  Mobile Phones,” <em>IEEE Journal of Solid-State Circuits</em>, vol. 40, no. 12, pp. 2469–2482,
+  Dec. 2005。這些論文描述的是它們各自工作點上的真實矽晶（一個 130-nm CMOS 的 2.4-GHz Bluetooth／
+  蜂巢式合成器）；下面每一個<em>網站</em>數字都在標準點 $f_0=14.4$ GHz、$f_{\mathrm{ref}}=3.6$ GHz
+  （$N=4$）、$f_{\mathrm{BW}}=2$ MHz、$\sigma_{\mathrm{VCO,c2c}}=30$ fs 上重新推導，絕不被當作論文
+  量測值呈現。
+</div>
+
+<h2>1. 數位區塊替換，逐塊對應</h2>
+
+<p>從<a href="03-conventional-pll.zh.html">傳統電荷泵 PLL</a> 出發。它在迴路中有三個類比區塊：一個
+帶電荷泵的相位／頻率檢測器（PFD+CP），把時序誤差轉成一個電流封包；一個類比 loop filter（一組
+電容網路），把該電流積分成一個控制電壓；以及一個由控制電壓調諧的 voltage-controlled oscillator
+（VCO）。ADPLL 保留迴路拓樸——一條把相位誤差驅向零的回授迴路——但把每個區塊都在數位域裡重建。這裡
+沒有圖；重點恰恰在於每個數位區塊都執行著與它所取代的類比版<em>相同的迴路功能</em>。</p>
+
+<div class="tablewrap">
+<table>
+<thead><tr><th>迴路功能</th><th>傳統（類比）</th><th>ADPLL（數位）</th><th>數位版量測／輸出什麼</th></tr></thead>
+<tbody>
+<tr><td>相位誤差檢測</td><td>PFD + 電荷泵 → 電流封包</td><td><b>Time-to-digital converter（TDC）</b></td><td>把參考對回授的邊緣時序數位化成一個多位元數；整數部分由數位計數器處理，次週期的小數部分由 TDC 處理</td></tr>
+<tr><td>迴路濾波</td><td>類比 $RC$ loop filter → 控制電壓</td><td><b>數位累加器／PI filter</b></td><td>在 TDC 字上作用的一條 proportional + integral 路徑；轉移函數由精確的數位係數設定，而非由 $R$、$C$ 公差</td></tr>
+<tr><td>頻率產生</td><td>由控制電壓調諧的 VCO</td><td><b>digitally-controlled oscillator（DCO）</b></td><td>一個由一組切換式（二進位加權 + 單位）varactor 調諧的 LC tank；數位 filter 字選擇要接入多少個</td></tr>
+</tbody>
+</table>
+</div>
+
+<p>有兩個觀察立即隨之而來，它們鋪陳了本頁其餘部分。第一，<em>信號</em>路徑——誤差檢測、濾波、調諧
+——在功能上與傳統迴路完全相同，所以閉迴路行為，包括迴路施加於 DCO/VCO phase noise 的那個轉移，是
+同一種以迴路頻寬為轉角的高通。第二，在誤差檢測節點注入的<em>雜訊</em>如今具有完全不同的性質：取代
+charge-pump-current noise 的，是 <strong>TDC 的 quantization noise</strong> 成為主導的頻帶內來源。
+第 3 節說明第一個觀察把 $K_{\mathrm{adpll}}=K_{\mathrm{conv}}$ 釘死；第 4 節說明第二個觀察才是這個
+架構真正掙得身價之處。</p>
+
+<div class="note">
+  <span class="callout-t">為何 DCO 是「digitally-controlled oscillator」，而非一個被量化的 VCO</span>
+  <p style="margin:.2em 0 0">DCO 的調諧是離散的——有限數目的 varactor 步階——所以它的頻率只能落在一個
+  網格上。迴路在網格點之間所需的小數位元，是由對最低有效 varactor 做高速 sigma-delta dithering 產生
+  的，與一個 fractional-N divider 在 $N$ 與 $N{+}1$ 之間做 dithering 完全相同。<em>頻率</em>控制的
+  離散性是 DCO 對應於 TDC <em>時間</em>量測離散性的那個類比物：兩者都是 quantization，兩者都被推到
+  高頻並做 noise-shaping，使迴路低通能拒斥它們。這正是數位 PLL 反覆出現的主題——以一個被精細量化、
+  被 noise-shaped 的數位量，取代一個連續的類比量。</p>
+</div>
+
+<h2>2. 可教學的精華：noise-source swap</h2>
+
+<p>所有讓 ADPLL 在本網站上顯得有趣的東西，都活在這一個替換裡。在電荷泵 PLL 中，注入相位檢測器的
+主導頻帶內雜訊是 <strong>charge-pump current noise</strong>：up/down 電流源具有有限的 output-referred
+noise，而它們切換的時序失配又添上一道白色基底，被迴路傳遞到輸出。在 ADPLL 中那個節點並不存在。取而
+代之的是 <strong>TDC quantization noise</strong>。</p>
+
+<p>TDC 藉由計數有多少個精細延遲步階能塞進參考邊緣與回授邊緣之間，來量測時序誤差。它的最低有效位元
+是一個延遲步階——古典上是單一 inverter delay，$t_{\mathrm{lsb}}$，在較舊的製程節點裡是數到數十
+皮秒。任何時序誤差都會被四捨五入到 $t_{\mathrm{lsb}}$ 的最近倍數，所以量測攜帶一個在
+$[-t_{\mathrm{lsb}}/2,\,+t_{\mathrm{lsb}}/2]$ 上均勻分布的 quantization 誤差。寬度為
+$t_{\mathrm{lsb}}$ 的均勻誤差，其變異數是那條標準結果</p>
+
+$$ \sigma_{q}^2 = \frac{t_{\mathrm{lsb}}^2}{12}. $$
+
+<p>這個誤差每次相位比較產生一次，亦即以參考速率 $f_{\mathrm{ref}}$ 產生，且在整個頻帶內是白色的，
+所以它的單邊時序雜訊 PSD 為</p>
+
+$$ S_{x,\mathrm{TDC}}(f) = \frac{\sigma_q^2}{f_{\mathrm{ref}}}
+   = \frac{t_{\mathrm{lsb}}^2}{12\,f_{\mathrm{ref}}}. $$
+
+<p>迴路把這道基底低通到輸出，方式與它低通 charge-pump noise 完全相同——同一個輸入轉移
+$H_{\mathrm{in}}(s)\approx N\,L(s)/(1+L(s))$、同一個頻帶內 $\times N^2$ 的抬升、同一個隨頻寬打開而
+與 DCO 雜訊抗衡的權衡。<strong>TDC 基底坐在輸入分支裡，行為就跟 CP noise 一樣。</strong>關鍵的差異
+在於你能把它做得<em>非常小</em>：縮小 $t_{\mathrm{lsb}}$，基底就隨之線性下降，且毫無 static-current
+代價。現代 ADPLL 把有效的 $t_{\mathrm{lsb}}$ 推到遠低於一個 inverter delay，做法是對 TDC 做內插，或
+用一個 digital-to-time converter（DTC）去預先定位邊緣，使 TDC 只需解析一個微小的殘量。</p>
+
+<div class="key">
+  <span class="callout-t">把這個 swap 精確說清楚</span>
+  <p style="margin:.2em 0 0">
+  傳統迴路：頻帶內輸入基底由 <b>charge-pump current noise</b> $\sigma_{\mathrm{in}}$ 設定，只能靠
+  燒掉更多電流（以及面積，以及 reference spur）來降低。<br>
+  ADPLL：頻帶內輸入基底由 <b>TDC quantization noise</b>
+  $\sigma_{\mathrm{in}}\!\propto\! t_{\mathrm{lsb}}$ 設定，可藉由把 TDC 做得更精細
+  （內插／DTC 輔助）來降低，基本上沒有 static-current 代價。<br>
+  在本網站的預算裡，這就是輸入端的那個動作 $\sigma_{\mathrm{in}}\to\sigma_{\mathrm{in}}/\sqrt{G_{\mathrm{ADPLL}}}$，
+  亦即 $B\to B/G_{\mathrm{ADPLL}}$ 且 $G_{\mathrm{ADPLL}}=8$（引擎 <code>adpllGin</code>）——比 SSPLL 的
+  $G_{ss}=6$ 更大的輸入除數，因為一個精細／DTC 輔助的 TDC 勝過 sub-sampling 平均。如同 SSPLL 與過取樣
+  迴路，這觸碰的是<em>輸入</em>分支與<em>頻寬</em>，在固定 BW 下<strong>絕不</strong>觸碰 VCO 高通。</p>
+</div>
+
+<p>下面的 Python 片段把這道基底具體化。它建模一個 LSB 等於一個 inverter delay 的 TDC，印出它所
+產生的頻帶內 quantization 基底，並展示它隨 LSB 縮小而線性下降（$t_{\mathrm{lsb}}$ 減半，基底減半
+——更精細的 TDC 意味著更低的基底，意味著更高的可用頻寬）。它接著確認固定-BW 的 $K$ 等於傳統值，並
+把這個 swap 折進引擎的輸入功率縮減 $G_{\mathrm{ADPLL}}=8$，以重現最佳頻寬點 $123.4$ fs 於
+$\approx33$ MHz——低於 SSPLL 的 $132.6$ fs。</p>
+
+<pre><code>import numpy as np
+# ADPLL noise-source SWAP: a charge-pump PLL's in-band floor is set by CP-current
+# noise; the ADPLL replaces it with TDC QUANTIZATION noise. A TDC with LSB = one
+# inverter delay t_lsb quantizes the reference-vs-feedback timing error; its error
+# is uniform on [-t_lsb/2, t_lsb/2], variance t_lsb^2/12. Finer t_lsb (DTC-assisted)
+# -&gt; lower in-band floor -&gt; higher usable bandwidth -&gt; input-side win G_ADPLL.
+f0, fref, N, fBW0 = 14.4e9, 3.6e9, 4, 2e6
+
+# --- 1. TDC quantization timing-noise floor vs LSB ----------------------------
+# White timing-quantization PSD updated at fref:  S_x = (t_lsb^2/12) / fref  [s^2/Hz]
+def tdc_floor_fs(t_lsb):
+    var_per_samp = t_lsb**2 / 12.0          # uniform-quantization variance [s^2]
+    Sx = var_per_samp / fref                # one-sided white timing PSD [s^2/Hz]
+    sig_in = np.sqrt(Sx * fBW0)             # input-referred RMS through a fBW0 low-pass
+    return sig_in * 1e15
+print("TDC quantization input-referred floor at fBW = 2 MHz:")
+for t_lsb in (20e-12, 15e-12, 8e-12, 4e-12, 1e-12):
+    print(f"  LSB = {t_lsb*1e12:5.1f} ps  -&gt;  sigma_in = {tdc_floor_fs(t_lsb):6.1f} fs"
+          f"   (halve LSB -&gt; halve floor: {tdc_floor_fs(t_lsb):.1f} -&gt; {tdc_floor_fs(t_lsb/2):.1f} fs)")
+
+# --- 2. fixed-BW K: ADPLL = conventional on the VCO axis ----------------------
+c = 1.0/np.sqrt(16*np.pi)                    # 0.141
+K = c*np.sqrt(f0/fBW0)
+print(f"\nFixed-BW VCO transfer:  K_adpll = 0.141*sqrt(f0/fBW) = {K:.2f}  (= K_conv, exactly)")
+print(f"  sigma_PLL,VCO = K * sigma_c2c = {K*30:.0f} fs  at sigma_c2c = 30 fs")
+
+# --- 3. optimum BW: the swap lowers the input branch B -&gt; B/G_ADPLL -----------
+sig_c2c, sig_in = 30e-15, 60e-15
+A = f0 * sig_c2c**2 / (16*np.pi)             # VCO coefficient   [s^2 Hz]
+B = sig_in**2 / fBW0                         # input coefficient [s^2/Hz]
+print("\nOptimum-bandwidth point  sigma_total,min = sqrt2*(A*B/G)^(1/4):")
+for name, G in (("conv (CP) ", 1.0), ("sspll     ", 6.0), ("adpll (TDC)", 8.0)):
+    fbw_opt = np.sqrt(G*A/B)
+    sig_min = np.sqrt(2)*(A*B/G)**0.25
+    print(f"  {name}: G = {G:4.1f}  f_BW,opt = {fbw_opt/1e6:6.2f} MHz"
+          f"   sigma_total,min = {sig_min*1e15:6.1f} fs")
+print(f"\nADPLL vs SSPLL:  (6/8)^0.25 = {(6/8)**0.25:.3f}x the jitter,"
+      f"  sqrt(8/6) = {np.sqrt(8/6):.3f}x the bandwidth")
+# prints:  LSB =  20.0 ps  -&gt;  sigma_in =  136.1 fs   (halve LSB -&gt; halve floor: 136.1 -&gt; 68.0 fs)
+#          LSB =  15.0 ps  -&gt;  sigma_in =  102.1 fs ;  LSB =  4.0 ps -&gt; 27.2 fs ; LSB = 1.0 ps -&gt; 6.8 fs
+#          Fixed-BW VCO transfer:  K_adpll = 0.141*sqrt(f0/fBW) = 11.97  (= K_conv, exactly)
+#            sigma_PLL,VCO = K * sigma_c2c = 359 fs  at sigma_c2c = 30 fs
+#          conv (CP) : G =  1.0  f_BW,opt =  11.97 MHz   sigma_total,min =  207.6 fs
+#          sspll     : G =  6.0  f_BW,opt =  29.32 MHz   sigma_total,min =  132.6 fs
+#          adpll (TDC): G =  8.0  f_BW,opt =  33.85 MHz   sigma_total,min =  123.4 fs
+#          ADPLL vs SSPLL:  (6/8)^0.25 = 0.931x the jitter,  sqrt(8/6) = 1.155x the bandwidth</code></pre>
+
+<h2>3. 誠實的重點：在固定頻寬下，ADPLL 就是那個傳統迴路</h2>
+
+<p>回想整個網站的主軸。每個迴路都對 VCO/DCO 相位施加一個一階高通，並具有一個等效轉角
+$f_{c,\mathrm{arch}}$，而殘餘輸出 VCO 抖動為</p>
+
+$$ \sigma_{\mathrm{PLL,VCO,arch}} = K_{\mathrm{arch}}\,\sigma_{\mathrm{VCO,c2c}},
+   \qquad K_{\mathrm{arch}} = \frac{1}{\sqrt{16\pi}}\sqrt{\frac{f_0}{f_{c,\mathrm{arch}}}}. $$
+
+<p>對於 ADPLL，DCO 抑制轉角就只是迴路頻寬——與傳統情況完全一樣：
+$f_{c,\mathrm{adpll}}=f_{\mathrm{BW}}$。數位 filter 實現的是與類比 loop filter 相同的
+proportional-plus-integral 響應；迴路只能以其頻寬所允許的速度作用於 DCO；把相位<em>量測</em>變成數位
+且更乾淨，並不會移動那個轉角。所以主公式逐位元地返回那個傳統值：</p>
+
+<div class="note">
+  <span class="callout-t">數值演練——標準點上的 $K$（一步一步的算術）</span>
+  <p style="margin:.2em 0 0">在 $f_0=14.4$ GHz、$f_{\mathrm{BW}}=2$ MHz 下：
+  $$ \frac{f_0}{f_{\mathrm{BW}}}=\frac{14.4\times10^{9}}{2\times10^{6}}=7200,\qquad
+     \sqrt{7200}=84.85,\qquad \frac{1}{\sqrt{16\pi}}=\frac{1}{7.090}=0.1410, $$
+  $$ K_{\mathrm{adpll}}=0.1410\times84.85=11.97=K_{\mathrm{conv}}, $$
+  而在 $\sigma_{\mathrm{VCO,c2c}}=30$ fs 下，輸出 VCO 抖動為
+  $\sigma_{\mathrm{PLL,VCO}}=11.97\times30\ \text{fs}=359\ \text{fs}$——在固定頻寬下，與傳統迴路
+  完全相同。固定頻寬下相對於傳統的比值正好是 $1.00$。引擎同意：
+  <code>PLL.kArch('adpll',{})</code> $=11.97$、<code>PLL.fcArch('adpll',{})</code> $=2$ MHz
+  $=f_{\mathrm{BW}}$、<code>PLL.sigmaVco('adpll',{})</code> $=359$ fs。</p>
+</div>
+
+<div class="warnbox">
+  <span class="callout-t">常見誤解</span>
+  <p style="margin:.2em 0 0">「全數位」聽起來像是一次全面升級，所以很容易期待一個很小的 $K$——一個直接
+  的 VCO 雜訊勝出。它<em>不</em>在那裡。在固定頻寬下，ADPLL 的 DCO 高通與傳統 PLL 逐位元相同：
+  $K_{\mathrm{adpll}}=11.97$、比值 $1.00$、標準點上 $\sigma=359$ fs。走向數位本身並不會把振盪器
+  phase noise 抑制得更猛。它的好處是輸入端的 noise-source swap（第 2 節），而且只在<em>最佳</em>頻寬下
+  顯現（第 5 節）——這正是 <a href="04-sspll.zh.html">SSPLL</a> 與
+  <a href="11-reference-oversampling.zh.html">參考過取樣</a>兩頁所警告的同一個陷阱。把一張漂亮的量測
+  phase-noise 圖讀成固定-BW 下的 VCO 勝出，就是把輸入端的好處重複計算了。</p>
+</div>
+
+<p>下面的圖表把這個巧合具體化。我們疊上引擎對 <span class="chip c-adpll"></span>ADPLL 與
+<span class="chip c-conv"></span>傳統迴路在標準工作點的輸出相位雜訊 $L(f)$，連同共用的自由振盪
+VCO。橫跨頻帶內肩部與整個高頻尾部，這兩條輸出曲線完全疊在一起——這就是固定 BW 下相同的 DCO/VCO
+轉移函數。唯一的結構性差異是頻帶內輸入基底的性質——ADPLL 是 TDC quantization，傳統迴路是
+charge-pump noise——而在這個窄頻寬下 VCO 肩部把兩者都掩埋了，所以總量是相同的。</p>
+
+<div id="adpllPN" class="chart"></div>
+<p class="figcap"><b>圖 12.1 — 輸出相位雜訊，ADPLL 與傳統架構在 $f_{\mathrm{BW}}=2$ MHz 下。</b>
+實線：來自 <code>PLL.phaseNoise('adpll',{})</code> 與
+<code>PLL.phaseNoise('conv',{})</code> 的完整輸出 $L(f)$——這兩條曲線<em>重合</em>，因為在固定 BW 下
+DCO/VCO 高通轉角、頻帶內肩部與自由振盪尾部（灰色點線）都相同。頻帶內輸入基底僅在<em>來源</em>上不同
+（TDC quantization vs CP current noise），在這個 BW 下位準並無不同；虛線軌跡展示在套用 noise-source
+swap 之後，ADPLL 的輸入基底坐落於傳統基底之下 $10\log_{10}G_{\mathrm{ADPLL}}$ dB 處。菱形標出在
+$f_{\mathrm{ref}}$ 偏移處的 $-60$-dBc reference spur（引擎 <code>adpllSpur_dBc</code>）。x 軸為對數
+刻度。</p>
+
+<h2>4. 從頭到尾的推導</h2>
+
+<p>由於 ADPLL 原封不動地繼承了傳統架構的 VCO 轉移函數，它的 VCO 抖動推導與傳統及 SSPLL 兩頁是同一條
+乾淨的鏈——從那個決定每條 VCO 相位雜訊曲線的單一數字出發，只需寥寥數行。先把假設明確說清楚：</p>
+
+<ul>
+  <li><b>只考慮 white FM 雜訊。</b>自由振盪的 DCO 是隨機漫步（Wiener）相位過程；那段
+  $1/f^3$ flicker 區域活在<a href="02-c2c-to-phase-noise.zh.html">第 2 頁</a>，並不改變架構排名。</li>
+  <li><b>一階高通迴路。</b>閉迴路 DCO 轉移函數為
+  $H_{\mathrm{hp}}(f)=\dfrac{jf/f_c}{1+jf/f_c}$；type-II peaking 會增添一個對十三種架構皆相同的
+  $O(1)$ 因子。</li>
+  <li><b>線性化的 TDC。</b>我們把 TDC quantization 當作檢測器處一個可加性的白色雜訊源來處理——這是
+  標準的 quantizer-as-noise 模型，當時序誤差橫跨許多 LSB 做 dithering 時成立（它確實如此，由參考
+  jitter 與 DCO dither 所驅動）。</li>
+</ul>
+
+<p>第 1 步——從 cycle-to-cycle 到每週期 jitter：
+$\sigma_{\mathrm{VCO,c2c}}^2=2\sigma_T^2$，亦即 $\sigma_{T}=\sigma_{\mathrm{VCO,c2c}}/\sqrt2$。第 2 步
+——擴散率：DCO 每個週期增添一個變異數為 $\sigma_T^2$ 的獨立時序誤差，每秒 $f_0$ 次，因此時序變異數
+以下列速率擴散</p>
+
+$$ D = \sigma_T^2\, f_0 = \tfrac12\,\sigma_{\mathrm{VCO,c2c}}^2\, f_0 . $$
+
+<p>第 3 步——隨機漫步的頻譜：對 white noise 積分等於把它的 PSD 除以 $(2\pi f)^2$，</p>
+
+$$ S_{x,\mathrm{VCO}}(f) = \frac{D}{(2\pi f)^2},\qquad
+   S_{\phi,\mathrm{VCO}}(f) = (2\pi f_0)^2 S_{x,\mathrm{VCO}}(f) = \frac{(2\pi f_0)^2 D}{(2\pi f)^2}, $$
+
+<p>這就是經典的 $1/f^2$ 斜率，其位準由單一數字 $\sigma_{\mathrm{VCO,c2c}}$ 決定。第 4 步——閉合
+數位迴路並積分。TDC／數位 filter 路徑只作用於輸入分支，所以 DCO 抑制轉角恰好停在傳統迴路放置它之處，
+$f_{c,\mathrm{adpll}}=f_{\mathrm{BW}}$。把自由振盪頻譜通過高通——高通的零點 $f^2$ 在低頻處抵消
+$1/f^2$ 隨機漫步的發散，只留下一個純粹的反正切：</p>
+
+$$ \sigma_{\mathrm{PLL,VCO}}^2
+   =\int_0^\infty \frac{f^2}{f^2+f_c^2}\cdot\frac{D}{4\pi^2 f^2}\,df
+   =\frac{D}{4\pi^2}\cdot\frac{1}{f_c}\Big[\arctan\frac{f}{f_c}\Big]_0^\infty
+   =\frac{D}{4\pi^2}\cdot\frac{\pi}{2f_c}
+   =\frac{D}{8\pi f_c}. $$
+
+<p>第 5 步——代入 $D=\tfrac12\sigma_{\mathrm{VCO,c2c}}^2 f_0$ 並取平方根：</p>
+
+$$ \boxed{\;K_{\mathrm{adpll}}
+   =\frac{1}{\sqrt{16\pi}}\sqrt{\frac{f_0}{f_{\mathrm{BW}}}}
+   =0.141\sqrt{\frac{14.4\ \mathrm{GHz}}{2\ \mathrm{MHz}}}
+   =11.97 = K_{\mathrm{conv}}\;} $$
+
+<div class="note">
+  <span class="callout-t">數值演練——同一條鏈，全用數字</span>
+  <p style="margin:.2em 0 0">
+  $\sigma_T = 30\ \text{fs}/\sqrt2 = 21.21\ \text{fs}$。&ensp;
+  $D = (21.21\times10^{-15})^2\times14.4\times10^{9} = 6.48\times10^{-18}\ \text{s}$。&ensp;
+  $\sigma^2 = D/(8\pi f_{\mathrm{BW}}) = 6.48\times10^{-18}/(8\pi\times2\times10^{6})
+  = 1.29\times10^{-25}\ \text{s}^2$
+  $\Rightarrow \sigma = 359\ \text{fs} = 11.97\times30\ \text{fs}$。手算的鏈、閉合式，以及引擎的
+  <code>PLL.sigmaVco('adpll',{})</code>，三者落在同一個數字上——而且和傳統迴路落在同一個數字上，因為
+  轉角相同。</p>
+</div>
+
+<p>所以在固定頻寬下，全數位 PLL 對 VCO 雜訊產生<strong>無任何直接改變</strong>：它相對於傳統的比值
+正好是 $1.00$。它能贏的一切，都贏在輸入端與頻寬上——而下一節正是從這裡接手。</p>
+
+<h2>5. 真正的回報：更乾淨的輸入把最佳頻寬往外推</h2>
+
+<p>重新展開輸入雜訊項，讓每個迴路選擇它的最佳頻寬。總輸出抖動是一個隨頻寬<em>下降</em>的 VCO 項與
+一個隨頻寬<em>上升</em>的輸入項之不相關總和（SPEC §10）：</p>
+
+$$ \sigma_{\mathrm{total}}^2 = \sigma_{\mathrm{PLL,VCO}}^2(f_{\mathrm{BW}})
+   + \sigma_{\mathrm{in}}^2(f_{\mathrm{BW}}) + \sigma_{\mathrm{floor}}^2,
+   \qquad \sigma_{\mathrm{VCO}}^2=\frac{A}{f_{\mathrm{BW}}},\;\;
+   \sigma_{\mathrm{in}}^2=B\,f_{\mathrm{BW}}. $$
+
+<p>微分並令其為零，得到幾何平均最佳值 $f_{\mathrm{BW,opt}}=\sqrt{A/B}$，在此兩項相等且
+$\sigma_{\mathrm{total,min}}=\sqrt{2}\,(AB)^{1/4}$。ADPLL 保持 $A$——VCO 常數——不變，而把輸入係數
+除以 noise-source-swap 因子：$B\to B/G_{\mathrm{ADPLL}}$。最小值的位置與深度都會移動：</p>
+
+$$ f_{\mathrm{BW,opt}}^{\mathrm{adpll}}=\sqrt{\frac{A}{B/G_{\mathrm{ADPLL}}}}
+   =\sqrt{G_{\mathrm{ADPLL}}}\;f_{\mathrm{BW,opt}}^{\mathrm{conv}},
+   \qquad \boxed{\;F_{\mathrm{adpll}}=\sqrt{2}\Big(\frac{AB}{G_{\mathrm{ADPLL}}}\Big)^{1/4}
+   =G_{\mathrm{ADPLL}}^{-1/4}\,\sigma_{\mathrm{total,min}}^{\mathrm{conv}}\;}. $$
+
+<p>相對於 SSPLL 的勝出完全來自那個更大的除數：一個精細／DTC 輔助的 TDC 達到
+$G_{\mathrm{ADPLL}}=8$，而 sub-sampling 只拿到 $G_{ss}=6$。由於深度以四次方根縮放，
+$(6/8)^{1/4}=0.931$，所以 ADPLL 的最小值坐落於 SSPLL 之下 $\approx7\%$ 處——一個微小但真實的優勢，
+贏在輸入軸上。</p>
+
+<div class="note">
+  <span class="callout-t">數值演練——標準點上的最佳值</span>
+  <p style="margin:.2em 0 0">
+  $A = \dfrac{f_0\,\sigma_{\mathrm{VCO,c2c}}^2}{16\pi}
+  = \dfrac{14.4\times10^{9}\times(30\times10^{-15})^2}{16\pi}=2.58\times10^{-19}\ \text{s}^2\,\text{Hz}$，&ensp;
+  $B = \dfrac{\sigma_{\mathrm{in}}^2}{f_{\mathrm{BW}}}\Big|_{2\,\mathrm{MHz}}
+  = \dfrac{(60\times10^{-15})^2}{2\times10^{6}}=1.8\times10^{-33}\ \text{s}^2/\text{Hz}$。<br>
+  傳統（$G=1$）：$f_{\mathrm{BW,opt}}=\sqrt{A/B}=11.97$ MHz，&ensp;
+  $\sigma_{\mathrm{total,min}}=\sqrt2\,(AB)^{1/4}=207.6$ fs。<br>
+  SSPLL（$G_{ss}=6$）：$f_{\mathrm{BW,opt}}=\sqrt6\times11.97=29.3$ MHz，&ensp;
+  $\sigma_{\mathrm{total,min}}=6^{-1/4}\times207.6=132.6$ fs。<br>
+  <b>ADPLL（$G_{\mathrm{ADPLL}}=8$）：</b>
+  $f_{\mathrm{BW,opt}}=\sqrt{8}\times11.97=33.9$ MHz（引擎網格 $33.2$ MHz），&ensp;
+  $\sigma_{\mathrm{total,min}}=8^{-1/4}\times207.6=0.595\times207.6=123.4$ fs。<br>
+  相對於 SSPLL：$\sqrt{8/6}=1.15\times$ 更多頻寬，以及 $(6/8)^{1/4}=0.931\times$ 的最小抖動
+  （$132.6\to123.4$ fs）。引擎確認：<code>PLL.optimumBW('adpll',{})</code> $=123.4$ fs 於
+  $33.2$ MHz，其中 VCO 與輸入兩項各為 $\approx87$ fs——相等，如幾何平均最佳值所要求。</p>
+</div>
+
+<p>下面的圖表展示這個權衡。ADPLL 的 U 形曲線坐落於 SSPLL 與過取樣迴路之間，其最小值被推到 SSPLL
+之右且低於它。</p>
+
+<div id="adpllU" class="chart"></div>
+<p class="figcap"><b>圖 12.2 — 總抖動相對於迴路頻寬：ADPLL vs SSPLL vs 傳統。</b>
+實線總量來自 <code>PLL.totalJitterCurve</code> 對 <code>'adpll'</code>、<code>'sspll'</code>、
+<code>'conv'</code>；以淡色顯示共用的下降 VCO 項與上升的輸入項。點狀
+垂直線標出來自 <code>PLL.optimumBW</code> 的各個 $f_{\mathrm{BW,opt}}$。ADPLL 把最佳值從
+$\approx29.5$ MHz（SSPLL）往外推到 $\approx33.2$ MHz，並把最小總抖動從
+$132.6$ fs 降到 $123.4$ fs——更大的輸入除數 $G_{\mathrm{ADPLL}}=8$ 對 SSPLL 的 $G_{ss}=6$——
+而傳統迴路坐在最高處 $207.6$ fs。x 軸為對數刻度。</p>
+
+<p>那個 noise-source-swap 因子本身有多重要？把 $G_{\mathrm{ADPLL}}$ 從 $4$ 掃到 $30$，展現了四次
+方根律的遞減報酬：每當 $G_{\mathrm{ADPLL}}$ 加倍只買到 $2^{-1/4}=0.84\times$ 的抖動，所以標準的
+$G_{\mathrm{ADPLL}}=8$ 已經坐落在曲線平坦段相當深處。更精細的 TDC 永遠有幫助，但報酬急遽遞減。</p>
+
+<div id="adpllGsweep" class="chart"></div>
+<p class="figcap"><b>圖 12.3 — 最小總抖動相對於 TDC noise-source-swap 因子
+$G_{\mathrm{ADPLL}}$。</b>$\sigma_{\mathrm{total,min}}$ 來自
+<code>PLL.optimumBW('adpll',{adpllGin:g})</code>，$g=4$–$30$。曲線以
+$G_{\mathrm{ADPLL}}^{-1/4}$ 下降（遞減報酬）：標準的 $G_{\mathrm{ADPLL}}=8$（已標出）給出
+$123.4$ fs，$G_{\mathrm{ADPLL}}=6$ 只會追平 SSPLL 的 $132.6$ fs，而即便
+$G_{\mathrm{ADPLL}}=30$ 也只搆到 $\approx89$ fs——仍在直接作用於 VCO 的架構之上。四次方根律正是
+為何再多的 TDC 精煉也無法讓一個輸入端架構追上振盪器端的那些。虛線標出 SSPLL 最佳值（上方）與注入
+鎖定基底（下方）。x 軸為線性刻度。</p>
+
+<h2>6. 門戶角色：ADPLL 承載數位 fractional-N PLL</h2>
+
+<p>關心 ADPLL 最深的理由，並不是它自己那個還算不錯的最佳-BW 優勢——而是數位域所<em>使能</em>的事。
+一旦迴路是全數位的，fractional-N 合成幾乎是免費的：整數分頻比就只是一個數位相位累加器的整數部分，而
+用一個 sigma-delta modulator 對它的小數位元做 dithering，就能給出任何非整數比值。那個 dithering 的
+代價是熟悉的 fractional-N quantization noise——而 ADPLL 的數位 TDC 恰恰是<em>抵消</em>它的地方。</p>
+
+<p>第 10 頁的 <a href="10-dtc-fractional-n.zh.html">DTC quantization-noise-cancellation fractional-N
+PLL</a> 在結構上就是一個加了一塊 kernel 的 ADPLL：一個 digital-to-time converter，它預測已知的
+divider-error 序列，並在 TDC 量測殘量之前於時域中把它減去。DTC 是 TDC 的對偶——time-to-digital
+變成 digital-to-time——而它自然地活在同一條數位迴路裡。那個抵消移除了 ΔΣ 的 BW 上限，並讓轉角搆到
+$\approx f_{\mathrm{REF}}/4$，這正是為何 DTC fractional-N PLL 達到 $K\approx0.564$，而樸素的 ADPLL
+坐在 $11.97$。樸素的 ADPLL 是底盤；DTC kernel 是讓它成為紀錄級 fractional-N 合成器的引擎。</p>
+
+<div class="key">
+  <span class="callout-t">為何「數位」值得，超越雜訊預算之外</span>
+  <ul style="margin:.3em 0 0">
+  <li><b>可重新配置性。</b>迴路頻寬、型別與阻尼都是數位係數，在軟體中即可更改——無需重新流片
+  $R$、$C$ 值。</li>
+  <li><b>轉移函數精度。</b>迴路響應由精確的數位算術設定，對電容漏電與運算放大器 offset 免疫。</li>
+  <li><b>PVT 強健性。</b>沒有類比 loop filter 會隨製程、電壓、溫度漂移；校準迴路（TDC gain、DCO
+  gain、DTC INL）在背景中以數位方式運行。</li>
+  <li><b>原生 fractional-N。</b>一個數位相位累加器免費地對分頻比做 dithering——即上面那條門戶
+  特性。</li>
+  <li><b>CMOS scaling。</b>數位邏輯與精細延遲線隨每個製程節點而更快、更小、更省電；類比 loop filter
+  則不會。TDC 的 $t_{\mathrm{lsb}}$ 隨製程縮放而免費縮小，所以 $G_{\mathrm{ADPLL}}$ 會隨世代成長。</li>
+  </ul>
+</div>
+
+<h2>7. 它的代價</h2>
+
+<ul>
+  <li><b>TDC quantization／解析度。</b>這個 swap 把 CP-current noise 換成 TDC quantization noise，
+  後者如今是主導的頻帶內來源。一個粗糙的 TDC（大的 $t_{\mathrm{lsb}}$）會抬高輸入基底並縮小
+  $G_{\mathrm{ADPLL}}$；這個架構的生死取決於 TDC（或 DTC 輔助的殘量）有多精細、多線性。</li>
+  <li><b>DCO「bang」——頻率 quantization。</b>DCO 在一個離散的 varactor 網格上調諧，所以它的頻率
+  被量化。對最低有效 varactor 做 sigma-delta dithering 會把那個 quantization 推到高頻，但粗糙的頻率
+  解析度與 DCO-gain 校準誤差會添上它們自己的頻帶內貢獻。</li>
+  <li><b>Reference spur。</b>週期性的相位比較與 dithering 活動會調變控制字，在 $f_{\mathrm{ref}}$
+  偏移處產生一個確定性的音調——引擎 $-60$ dBc。對這裡的積分單頻抖動而言它在頻帶外，但對受 spur 限制的
+  規格而言是真實的（比注入鎖定 PLL 的 $-46$ dBc 乾淨，不如過取樣迴路的 $-78$ dBc 乾淨）。</li>
+</ul>
+
+<h2>8. 在十三種架構中的位置</h2>
+
+<p>在標準的<em>固定</em>比較下，主公式僅以 $f_{c,\mathrm{arch}}$ 排名，而 ADPLL 在 $K$ 階梯的頂端
+追平輸入端家族：$K=11.97$，與 conv、sspll、ospll 及 bbpll 同樣的 $f_{\mathrm{BW}}$ 轉角。完整的排序
+（SPEC §9）：
+<b>FIR-FracN ≈ DTC-FracN &lt; Cascaded &lt; MDLL &lt; ILCM &lt; InjPLL ≪ FPEC ≲ AFPLL ≪ SSPLL ≈ OSPLL ≈ ADPLL ≈
+BangBang ≈ 傳統。</b></p>
+
+<div id="adpllK" class="chart"></div>
+<p class="figcap"><b>圖 12.4 — 固定頻寬下的 VCO 抖動比 $K$，十三種架構全覽。</b>
+來自 <code>PLL.jitterRatioTable</code> 在標準點。ADPLL（mauve）坐落在
+$11.97$ 群集中，與 conv、sspll、ospll 及 bbpll 為伍——在固定頻寬下它們全都共用傳統的 VCO 轉移函數。
+fractional-N 那一對（FIR、DTC）以 $0.564$ 並列最低，cascaded 迴路為 $0.892$，而直接作用於 VCO 的
+架構（MDLL、ILCM、注入鎖定）位於兩者之間。輸入端群集的勝出只在最佳頻寬下出現
+（<a href="17-optimum-bandwidth.zh.html">第 17 頁</a>）。</p>
+<div class="readout" id="adpllKreadout">computing engine values…</div>
+
+<p>誠實的比較是在<em>最佳</em>頻寬下，其中每種架構都被重新最佳化。在那裡 ADPLL 微幅降到 SSPLL 之下
+——它更大的輸入除數 $G_{\mathrm{ADPLL}}=8$ 給出更深的四次方根削減——但它仍落在每一種直接作用於 VCO
+的架構之後，因為 $G_{\mathrm{ADPLL}}^{-1/4}$ 平均無法與把 VCO 轉角本身往外推到重置速率、lock range
+或 $f_{\mathrm{REF}}/4$ 相抗衡。</p>
+
+<div class="tablewrap">
+<table>
+<thead><tr><th>架構（重新最佳化 BW）</th><th>$f_{\mathrm{BW,opt}}$（引擎）</th><th>$\sigma_{\mathrm{total,min}}$</th><th>最佳 BW 下的判決</th></tr></thead>
+<tbody>
+<tr><td><span class="chip c-ilcm"></span>校正型 ILCM</td><td>$1.8$ MHz†</td><td><b>$45.9$ fs</b></td><td><span class="tag good">最佳（直接作用於 VCO 之冠軍）</span></td></tr>
+<tr><td><span class="chip c-injpll"></span>注入鎖定 PLL</td><td>$1.8$ MHz†</td><td>$59.4$ fs</td><td><span class="tag good">第 2</span></td></tr>
+<tr><td><span class="chip c-mdll"></span>MDLL</td><td>$1.8$ MHz†</td><td>$64.3$ fs</td><td><span class="tag good">直接作用於 VCO</span></td></tr>
+<tr><td><span class="chip c-firfn"></span>FIR Fractional-N PLL</td><td>$116$ MHz</td><td>$67.5$ fs</td><td><span class="tag good">直接作用於 VCO</span></td></tr>
+<tr><td><span class="chip c-dtcqnc"></span>DTC Fractional-N PLL</td><td>$116$ MHz</td><td>$67.7$ fs</td><td><span class="tag good">直接作用於 VCO</span></td></tr>
+<tr><td><span class="chip c-ospll"></span>參考過取樣 PLL</td><td>$41.8$ MHz</td><td>$111.5$ fs</td><td><span class="tag mid">輸入端最佳</span></td></tr>
+<tr><td><span class="chip c-adpll"></span><b>全數位 PLL</b></td><td>$33.2$ MHz</td><td><b>$123.4$ fs</b></td><td><span class="tag mid">輸入端，勝過 sspll</span></td></tr>
+<tr><td><span class="chip c-sspll"></span>SSPLL</td><td>$29.5$ MHz</td><td>$132.6$ fs</td><td><span class="tag mid">輸入端</span></td></tr>
+<tr><td><span class="chip c-bbpll"></span>Bang-Bang PLL</td><td>$20.8$ MHz</td><td>$158.2$ fs</td><td><span class="tag mid">輸入端（非線性）</span></td></tr>
+<tr><td><span class="chip c-conv"></span>傳統</td><td>$11.6$ MHz</td><td>$207.6$ fs</td><td><span class="tag bad">基準</span></td></tr>
+</tbody>
+</table>
+</div>
+<p style="font-size:13px;color:var(--ink-dim);margin-top:-.6em">† MDLL 的重置與注入鎖定 PLL 的拉動
+獨立於迴路頻寬地抑制 VCO 雜訊，所以它們的掃描沒有內部最小值——引擎停在網格的低邊。</p>
+
+<div class="note">
+  <span class="callout-t">解讀這張表——數位家族中的輸入端領袖</span>
+  <p style="margin:.2em 0 0">在輸入端群集中，排名由輸入除數設定：
+  ospll（$G_{\mathrm{os}}=12$）領先，接著是 adpll（$G_{\mathrm{ADPLL}}=8$），再來是 sspll
+  （$G_{ss}=6$），然後是 bbpll（$G_{\mathrm{bb}}=3$ 外加一道 hunting 基底）。ADPLL 在最佳值處以
+  $\approx7\%$ 勝過 SSPLL，靠的是它更精細的 TDC，但過取樣迴路更大的平均因子使它保持領先。它們全都
+  落在直接作用於 VCO 的群組之後，而這正是本網站正規化框架的全部重點：餵給每種架構相同的
+  $\sigma_{\mathrm{VCO,c2c}}=30$ fs，一個輸入端迴路就只能做輸入端的事。真實的 ADPLL 矽晶之所以掙得
+  它的名聲，是因為它<em>還</em>具有可重新配置、PVT 強健，以及原生 fractional-N（第 6 節）——這些是
+  主公式不會計分的優點。</p>
+</div>
+
+<div class="key">
+  <span class="callout-t">全數位 PLL 最終結論卡（SPEC §11）</span>
+  <ul style="margin:.3em 0 0">
+  <li><b>固定 BW 下的 $K$：</b>$0.141\sqrt{f_0/f_{\mathrm{BW}}}\approx\mathbf{11.97}$——追平傳統
+  （標準點上 $\sigma=359$ fs）。拓樸是全數位的，但 VCO 軸機制是傳統的；ADPLL <em>並非</em>一個直接的
+  VCO 雜訊抑制器。</li>
+  <li><b>最佳 BW 下的 $F$：</b>$\sqrt2(AB/G_{\mathrm{ADPLL}})^{1/4}\approx\mathbf{123.4}$ fs 於
+  $f_{\mathrm{BW,opt}}\approx33.2$ MHz——輸入係數被 $G_{\mathrm{ADPLL}}=8$ 削減，勝過
+  SSPLL（$132.6$ fs）；仍落在過取樣迴路（$111.5$ fs）與每一種直接作用於 VCO 的架構之後。</li>
+  <li><b>機制：</b><span class="tag mid">僅在輸入端降低</span>——CP→TDC-quantization 的 noise-source
+  swap，靠一個精細／DTC 輔助的 TDC 做得很低，從而讓頻寬得以上升。</li>
+  <li><b>門戶特性：</b>這條數位迴路天生承載 <b>fractional-N</b> 與第 10 頁的 DTC quantization-noise
+  cancellation（<a href="10-dtc-fractional-n.zh.html">第 10 頁</a>）——DTC fractional-N PLL 就是一個
+  加了 DTC kernel 的 ADPLL。</li>
+  <li><b>主要懲罰：</b>TDC quantization／解析度（新的主導頻帶內來源）、DCO bang（頻率 quantization）、
+  reference spur（$-60$ dBc）。</li>
+  <li><b>最佳情境：</b>在縮放 CMOS 中的<b>數位、可重新配置、PVT 強健、fractional-N 原生合成</b>
+  （Staszewski 2004/2005）——以及作為數位 fractional-N 架構的平台。</li>
+  </ul>
+</div>
+
+<p style="margin-top:1.6em">所以全數位 PLL 是一場拓樸革命，但在 VCO 抑制軸上，它是一個喬裝的傳統
+迴路：在標準點 $K_{\mathrm{adpll}}=K_{\mathrm{conv}}=11.97$，固定頻寬下 $\sigma=359$ fs。它的勝出是
+輸入端的 noise-source swap——charge-pump-current noise 出，TDC quantization noise 入——一個精細的
+TDC 把它推到 $G_{\mathrm{ADPLL}}=8$，把最佳值重新定位到 $33.2$ MHz / $123.4$ fs 並勝過 SSPLL。它
+持久的重要性是作為那個天生承載 <a href="10-dtc-fractional-n.zh.html">DTC fractional-N PLL</a> 的
+數位平台。把它與它的 VCO 軸雙生子<a href="03-conventional-pll.zh.html">傳統 PLL</a> 直接對照，看它在
+<a href="16-fixed-bandwidth.zh.html">固定頻寬</a>下（在那裡它追平 conv）以及在
+<a href="17-optimum-bandwidth.zh.html">最佳頻寬</a>下（在那裡它勝過 SSPLL）被排名，在
+<a href="19-simulator.zh.html">互動式模擬器</a>中掃描它的 TDC noise-source-swap 因子與 reference
+spur，並在 <a href="20-appendix.zh.html">附錄</a>中找到每一條方程式。接下來，
+<a href="13-bbpll.zh.html">bang-bang／binary-phase-detector 數位 PLL</a> 把數位相位檢測器推到它
+單一位元的極端——以單一位元與一個非線性、jitter-相依的增益，換掉 TDC 的多位元 quantization。</p>
+
+<!-- ===== shared script stack (identical on every page) ===== -->
+<script src="vendor/plotly/plotly.min.js" charset="utf-8"></script>
+<script defer src="vendor/katex/katex.min.js"></script>
+<script defer src="vendor/katex/contrib/auto-render.min.js"></script>
+<script src="js/pll-core.js"></script>
+<script src="js/charts.js"></script>
+<script src="js/nav.js"></script>
+<script defer src="js/katex-setup.js"></script>
+<!-- PAGE SCRIPT -->
+<script>
+/* page-specific chart drawing. Runs after nav.js has restructured the body.
+   Chart divs keep their ids. Use PLL.* (engine) + PLLCharts.* (theme).
+   All numeric labels are COMPUTED from the engine so they can never drift. */
+(function () {
+  var C = PLL.COLORS, P = PLL.defaults, LBL = PLL.LABELS;
+  var GAD = P.adpllGin;                     // TDC noise-source-swap factor, mirrors pll-core (8)
+  function lg(v) { return Math.log10(v); }
+  var fs = function (arr) { return arr.map(function (v) { return v * 1e15; }); }; // s -> fs
+
+  // ---------- Fig. 12.1 : output phase noise, adpll vs conventional ----------
+  (function () {
+    var pnC = PLL.phaseNoise('conv', {});
+    var pnA = PLL.phaseNoise('adpll', {});
+
+    // Isolated PD/CP-vs-TDC input-floor component, built from the SAME engine primitives
+    // (loop low-pass on the white floor, x N^2, reduced by G for adpll's fine TDC).
+    function inputFloor(G) {
+      var fcI = P.fBW, f = pnC.f, L = new Array(f.length);
+      var base = Math.pow(10, (-145) / 10) * P.N * P.N / G;   // mirrors pll-core phaseNoise()
+      for (var i = 0; i < f.length; i++) {
+        var Hi2 = (fcI * fcI) / (f[i] * f[i] + fcI * fcI);
+        L[i] = 10 * Math.log10(Math.max(Hi2 * base, 1e-30) / 2);
+      }
+      return L;
+    }
+    var floorC = inputFloor(1.0);
+    var floorA = inputFloor(GAD);
+    var gapdB = (10 * Math.log10(GAD)).toFixed(1);           // 9.0 dB
+
+    var traces = [
+      { x: pnC.f, y: pnC.free, mode: 'lines', name: 'free-running VCO',
+        line: { color: PLLCharts.DIM, width: 1.4, dash: 'dot' } },
+      { x: pnC.f, y: pnC.L, mode: 'lines', name: 'Conventional — output L(f)',
+        line: { color: C.conv, width: 2.4 } },
+      { x: pnA.f, y: pnA.L, mode: 'lines', name: 'ADPLL — output L(f)',
+        line: { color: C.adpll, width: 2.4, dash: 'dash' } },
+      { x: pnC.f, y: floorC, mode: 'lines', name: 'Conv CP-noise input floor',
+        line: { color: C.conv, width: 1.3 }, opacity: 0.55 },
+      { x: pnA.f, y: floorA, mode: 'lines', name: 'ADPLL TDC-quant floor (−' + gapdB + ' dB)',
+        line: { color: C.adpll, width: 1.3, dash: 'dot' }, opacity: 0.85 }
+    ];
+    if (pnA.spurs && pnA.spurs.length) {
+      traces.push({
+        x: pnA.spurs.map(function (s) { return s.f; }),
+        y: pnA.spurs.map(function (s) { return s.dBc; }),
+        mode: 'markers+text', name: 'reference spur',
+        marker: { color: C.adpll, size: 10, symbol: 'diamond' },
+        text: pnA.spurs.map(function (s) { return s.dBc.toFixed(0) + ' dBc '; }),
+        textposition: 'middle left', textfont: { color: C.adpll, size: 11 }
+      });
+    }
+
+    var opts = {
+      x: { type: 'log', title: 'offset frequency  f  [Hz]' },
+      y: { title: 'L(f)  [dBc/Hz]' },
+      shapes: [PLLCharts.vline(lg(P.fBW), '#5c6b7a')],
+      annotations: [PLLCharts.ann(lg(P.fBW), 0.06,
+                    ' f_BW = ' + (P.fBW / 1e6) + ' MHz', PLLCharts.DIM)],
+      legendH: false
+    };
+    PLLCharts.plot('adpllPN', traces, opts);
+  })();
+
+  // ---------- Fig. 12.2 : total jitter vs loop bandwidth (U-curve) ----------
+  (function () {
+    var cc = PLL.totalJitterCurve('conv', {});
+    var cs = PLL.totalJitterCurve('sspll', {});
+    var ca = PLL.totalJitterCurve('adpll', {});
+    var oc = PLL.optimumBW('conv', {});
+    var os = PLL.optimumBW('sspll', {});
+    var oa = PLL.optimumBW('adpll', {});
+
+    var traces = [
+      // faint shared VCO law + input terms
+      { x: cc.fBW, y: fs(cc.vco), mode: 'lines', name: 'VCO term (∝ f_BW^-1/2)',
+        line: { color: PLLCharts.DIM, width: 1.1, dash: 'dot' }, opacity: 0.6 },
+      { x: cc.fBW, y: fs(cc.inp), mode: 'lines', name: 'input term, conv (∝ √f_BW)',
+        line: { color: C.conv, width: 1.1, dash: 'dot' }, opacity: 0.5 },
+      { x: ca.fBW, y: fs(ca.inp), mode: 'lines', name: 'input term, adpll (B/' + GAD.toFixed(0) + ')',
+        line: { color: C.adpll, width: 1.1, dash: 'dot' }, opacity: 0.5 },
+      // totals
+      { x: cc.fBW, y: fs(cc.total), mode: 'lines', name: 'Conventional — total',
+        line: { color: C.conv, width: 2.4 } },
+      { x: cs.fBW, y: fs(cs.total), mode: 'lines', name: 'SSPLL — total',
+        line: { color: C.sspll, width: 2.4, dash: 'dash' } },
+      { x: ca.fBW, y: fs(ca.total), mode: 'lines', name: 'ADPLL — total',
+        line: { color: C.adpll, width: 2.8 } },
+      // optimum markers (labels computed from the engine)
+      { x: [oc.fBWopt], y: [oc.sigmaTotalMin * 1e15], mode: 'markers',
+        name: 'conv optimum ≈ ' + (oc.sigmaTotalMin * 1e15).toFixed(0) + ' fs',
+        marker: { color: C.conv, size: 9, symbol: 'circle', line: { color: '#0b0f14', width: 1 } } },
+      { x: [os.fBWopt], y: [os.sigmaTotalMin * 1e15], mode: 'markers',
+        name: 'SSPLL optimum ≈ ' + (os.sigmaTotalMin * 1e15).toFixed(0) + ' fs',
+        marker: { color: C.sspll, size: 9, symbol: 'square', line: { color: '#0b0f14', width: 1 } } },
+      { x: [oa.fBWopt], y: [oa.sigmaTotalMin * 1e15], mode: 'markers',
+        name: 'ADPLL optimum ≈ ' + (oa.sigmaTotalMin * 1e15).toFixed(0) + ' fs',
+        marker: { color: C.adpll, size: 11, symbol: 'diamond', line: { color: '#0b0f14', width: 1 } } }
+    ];
+
+    var opts = {
+      x: { type: 'log', title: 'loop bandwidth  f_BW  [Hz]' },
+      y: { title: 'RMS jitter  [fs]', range: [0, 600] },
+      shapes: [PLLCharts.vline(lg(oc.fBWopt), C.conv, 'dot'),
+               PLLCharts.vline(lg(os.fBWopt), C.sspll, 'dot'),
+               PLLCharts.vline(lg(oa.fBWopt), C.adpll, 'dot')],
+      annotations: [
+        PLLCharts.ann(lg(oa.fBWopt), 0.9,
+          ' f_BW,opt(adpll) ≈ ' + (oa.fBWopt / 1e6).toFixed(1) + ' MHz', C.adpll)
+      ],
+      legendH: false
+    };
+    PLLCharts.plot('adpllU', traces, opts);
+  })();
+
+  // ---------- Fig. 12.3 : sigma_total,min vs TDC swap factor G_ADPLL ----------
+  (function () {
+    var g = [], sg = [];
+    for (var gg = 4; gg <= 30; gg += 1) {
+      g.push(gg);
+      sg.push(PLL.optimumBW('adpll', { adpllGin: gg }).sigmaTotalMin * 1e15);
+    }
+    var s8 = PLL.optimumBW('adpll', {}).sigmaTotalMin * 1e15;   // canonical G_ADPLL = 8
+    // reference lines: best direct-VCO (injpll) and the input-side sibling (sspll)
+    var inj = PLL.optimumBW('injpll', {}).sigmaTotalMin * 1e15;
+    var ss = PLL.optimumBW('sspll', {}).sigmaTotalMin * 1e15;
+
+    PLLCharts.plot('adpllGsweep', [
+      { x: g, y: sg, mode: 'lines', name: 'σ_total,min  (∝ G_ADPLL^-1/4)',
+        line: { color: C.adpll, width: 2.8 } },
+      { x: [GAD], y: [s8], mode: 'markers+text', name: 'canonical G_ADPLL = ' + GAD,
+        marker: { color: C.adpll, size: 10, symbol: 'circle-open', line: { width: 2 } },
+        text: ['  G_ADPLL = ' + GAD + ' → ' + s8.toFixed(1) + ' fs'],
+        textposition: 'top right', textfont: { color: C.adpll, size: 11 } }
+    ], {
+      x: { title: 'TDC noise-source-swap factor  G_ADPLL' },
+      y: { title: 'σ_total,min  [fs]', range: [0, 200] },
+      legendH: true,
+      shapes: [PLLCharts.vline(GAD, C.adpll),
+               { type: 'line', xref: 'paper', x0: 0, x1: 1, y0: ss, y1: ss,
+                 line: { color: C.sspll, width: 1.2, dash: 'dash' } },
+               { type: 'line', xref: 'paper', x0: 0, x1: 1, y0: inj, y1: inj,
+                 line: { color: C.injpll, width: 1.2, dash: 'dash' } }],
+      annotations: [
+        { x: 26, y: ss + 6, xref: 'x', yref: 'y', showarrow: false,
+          text: 'SSPLL optimum ' + ss.toFixed(0) + ' fs (G=6)', font: { color: C.sspll, size: 11 } },
+        { x: 26, y: inj + 6, xref: 'x', yref: 'y', showarrow: false,
+          text: 'injection-locked floor ' + inj.toFixed(0) + ' fs', font: { color: C.injpll, size: 11 } }
+      ]
+    });
+  })();
+
+  // ---------- Fig. 12.4 : fixed-BW K bar chart, all thirteen, plus engine readouts ----------
+  (function () {
+    var rows = PLL.jitterRatioTable({});
+    PLLCharts.plot('adpllK', [{
+      type: 'bar', orientation: 'h',
+      x: rows.map(function (r) { return r.K; }).reverse(),
+      y: rows.map(function (r) { return LBL[r.arch]; }).reverse(),
+      marker: { color: rows.map(function (r) { return C[r.arch]; }).reverse() },
+      text: rows.map(function (r) { return r.K.toFixed(r.K < 1 ? 3 : 2); }).reverse(),
+      textposition: 'outside', cliponaxis: false
+    }], {
+      x: { title: 'K = σ_PLL,VCO / σ_VCO,c2c   (fixed f_BW = 2 MHz)' }, y: {},
+      showlegend: false, margin: { l: 180, r: 46, t: 12, b: 46 }
+    });
+    var ro = document.getElementById('adpllKreadout');
+    if (ro) {
+      var k = PLL.kArch('adpll', {}), kc = PLL.kArch('conv', {});
+      var opt = PLL.optimumBW('adpll', {});
+      ro.innerHTML =
+        "<div class='r'><b>" + k.toFixed(2) + "</b><span>K_adpll (PLL.kArch), corner f_c = f_BW = " + (PLL.fcArch('adpll', {}) / 1e6).toFixed(0) + " MHz</span></div>" +
+        "<div class='r'><b>" + (PLL.sigmaVco('adpll', {}) * 1e15).toFixed(0) + " fs</b><span>σ_PLL,VCO,adpll = K·σ_c2c at σ_c2c = 30 fs — equals conv exactly</span></div>" +
+        "<div class='r'><b>" + (k / kc).toFixed(2) + "×</b><span>vs conventional (K_conv = " + kc.toFixed(2) + ") — an exact tie at fixed BW</span></div>" +
+        "<div class='r'><b>" + (opt.fBWopt / 1e6).toFixed(1) + " MHz / " + (opt.sigmaTotalMin * 1e15).toFixed(1) + " fs</b><span>optimum-BW point, PLL.optimumBW('adpll') — beats sspll's 132.6 fs (§8)</span></div>";
+    }
+  })();
+})();
+</script>
+</body>
+</html>

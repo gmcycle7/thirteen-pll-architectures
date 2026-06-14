@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Period, cycle-to-cycle, and long-term jitter defined and derived; the timing-phase bridge x = phi/(2*pi*f0); and why the single number sigma_VCO,c2c = 30 fs at the 14.4-GHz canonical point drives the whole thirteen-architecture comparison.">
+<link rel="icon" href="favicon.svg">
+<title>Jitter Definitions | Thirteen PLL Architectures</title>
+<link rel="stylesheet" href="vendor/katex/katex.min.css">
+<link rel="stylesheet" href="css/site.css">
+</head>
+<body data-page="01">
+
+<!-- CONTENT -->
+<div class="crumb">Page 1 · Vocabulary</div>
+<h1>Jitter Definitions</h1>
+<p class="subtitle">Before we compare thirteen loops, we fix the words. Every later page reduces an
+architecture to how it bounds <em>one</em> quantity — the VCO's accumulating timing jitter. Here we
+define period jitter, cycle-to-cycle jitter, long-term (accumulated) jitter and TIE, derive the
+$\sqrt2$ and $\sqrt k$ laws that connect them, and build the bridge between timing jitter $x$ and
+excess phase $\phi$. The single free-running number $\sigma_{\mathrm{VCO,c2c}}$ is the engine of
+everything that follows.</p>
+
+<div class="key">
+  <span class="callout-t">The one number to remember</span>
+  <p style="margin:.2em 0 0">A free-running oscillator's per-period timing errors are (to good
+  approximation) independent. The cycle-to-cycle jitter
+  $\sigma_{\mathrm{VCO,c2c}}=\sqrt2\,\sigma_T$ is the directly measurable fingerprint of the
+  per-cycle random-walk step $\sigma_T$. Feed it once,
+  and the whole site's phase-noise spectra, $K_{\mathrm{arch}}$ values and optimum bandwidths follow.
+  At the canonical operating point ($f_{\mathrm{ref}}=3.6~\mathrm{GHz}$ multiplied by $N=4$ to
+  $f_0=14.4~\mathrm{GHz}$, loop bandwidth $f_{\mathrm{BW}}=2~\mathrm{MHz}$) we use
+  $\sigma_{\mathrm{VCO,c2c}}=30~\mathrm{fs}$ — about
+  $4.3\times10^{-4}$ of the $T_{\mathrm{vco}}=69.44~\mathrm{ps}$ output period — i.e.
+  $\sigma_T=\sigma_{\mathrm{VCO,c2c}}/\sqrt2\approx 21.2~\mathrm{fs}$.</p>
+</div>
+
+<h2>Timing jitter and excess phase are the same thing, scaled by $2\pi f_0$</h2>
+<p>Write the oscillator output as a narrowband carrier with a slowly wandering phase,</p>
+$$ v(t)=V_0\cos\!\big(2\pi f_0 t+\phi(t)\big), $$
+<p>where $\phi(t)$ is the <em>excess phase</em> — the deviation of the instantaneous phase from the
+ideal ramp $2\pi f_0 t$. An ideal clock ($\phi=0$) fires at $t_n=nT_{\mathrm{vco}}$ with
+$T_{\mathrm{vco}}=1/f_0$. A real clock fires when the <em>total</em> phase reaches $2\pi n$:</p>
+$$ 2\pi f_0\,t_n+\phi(t_n)=2\pi n
+   \quad\Longrightarrow\quad
+   t_n=nT_{\mathrm{vco}}-\frac{\phi(t_n)}{2\pi f_0}. $$
+<p>So the timing displacement of edge $n$ is $x_n\equiv t_n-nT_{\mathrm{vco}}=-\phi(t_n)/(2\pi f_0)$.
+Two small prints, stated explicitly: (i) we assumed $\phi$ varies slowly over one cycle (a
+narrowband oscillator), so evaluating $\phi$ at $t_n$ versus $nT_{\mathrm{vco}}$ is a second-order
+correction; (ii) the minus sign just says a phase <em>lead</em> makes edges arrive <em>early</em> —
+the site absorbs the sign into the definition of $x$ and uses the magnitude relation</p>
+$$ \phi = 2\pi f_0\, x \qquad\Longleftrightarrow\qquad x = \frac{\phi}{2\pi f_0}. $$
+<p>Timing jitter and excess phase therefore carry identical information; only the unit changes.
+Because the map is a fixed linear scaling, every second-order statistic maps with the squared
+constant — in particular the power spectral densities:</p>
+$$ S_{\phi,\mathrm{VCO}}(f) = (2\pi f_0)^2\, S_{x,\mathrm{VCO}}(f). $$
+<p>We will move freely between the two pictures. Period and cycle-to-cycle jitter live most naturally
+in the time domain ($x$, in seconds); phase noise lives in the frequency domain ($\phi$, in dBc/Hz).
+<a href="02-c2c-to-phase-noise.html">Page 2</a> builds the explicit spectral bridge.</p>
+
+<div class="note">
+  <span class="callout-t">Worked example — the bridge at 14.4 GHz</span>
+  <p style="margin:.2em 0 0">One radian of excess phase at $f_0=14.4~\mathrm{GHz}$ is
+  $x = 1/(2\pi f_0)=1/(9.05\times10^{10}~\mathrm{rad/s})\approx 11.05~\mathrm{ps}$ of timing error.
+  Going the other way, the canonical $\sigma_{\mathrm{VCO,c2c}}=30~\mathrm{fs}$ corresponds to
+  $\phi = 2\pi\times14.4\times10^{9}\times30\times10^{-15}=2.71~\mathrm{mrad}\approx0.156^\circ$ of
+  phase — a per-cycle wobble of only $0.043\,\%$ of a period, yet it will accumulate into
+  picoseconds within a microsecond (next section). On the PSD side the conversion factor is
+  $(2\pi f_0)^2=8.19\times10^{21}$, i.e. a timing-jitter PSD in $\mathrm{s^2/Hz}$ is lifted by
+  $10\log_{10}(2\pi f_0)^2\approx219.1~\mathrm{dB}$ into $\mathrm{rad^2/Hz}$.</p>
+</div>
+
+<h2>The four jitter types</h2>
+
+<h3>Period jitter $\sigma_T$ — the deviation of a single period</h3>
+<p>Measure the length of one cycle, $T_n = t_{n+1}-t_n$. Its RMS deviation from the mean period is the
+<strong>period jitter</strong>:</p>
+$$ \sigma_T = \sqrt{\big\langle (T_n - T_{\mathrm{vco}})^2\big\rangle}. $$
+<p>This is the most local measure: it asks only "how wrong is one period?" Our model for the rest of
+the site — stated as an explicit assumption — is <em>white FM noise only</em>: each period is the
+ideal period plus an independent Gaussian error,</p>
+$$ T_n = T_{\mathrm{vco}} + \varepsilon_n,\qquad
+   \varepsilon_n \sim \mathcal N(0,\sigma_T^2)\ \text{independent}. $$
+<p>Real VCOs add $1/f^3$ flicker-FM phase noise below the flicker corner; there adjacent periods
+become correlated and the measured $\sigma_T$ grows slowly with record length. The white-FM model is
+the right first model because thermal noise dominates LC oscillators at the offsets a multi-MHz loop
+can act on. At the canonical point
+$\sigma_T = \sigma_{\mathrm{VCO,c2c}}/\sqrt2 = 30/\sqrt2 \approx 21.2~\mathrm{fs}$.</p>
+
+<h3>Cycle-to-cycle jitter $\sigma_{\mathrm{c2c}}$ — the central quantity</h3>
+<p>Compare two <em>adjacent</em> periods: $\Delta_n = T_{n+1}-T_n = \varepsilon_{n+1}-\varepsilon_n$.
+Its RMS is the <strong>cycle-to-cycle jitter</strong>. Take the variance of the difference, keeping
+the covariance term so the assumption is visible:</p>
+$$ \mathrm{Var}[\Delta_n]
+   = \mathrm{Var}[\varepsilon_{n+1}] + \mathrm{Var}[\varepsilon_n]
+     - 2\,\mathrm{Cov}[\varepsilon_{n+1},\varepsilon_n]
+   = 2\sigma_T^2\,(1-\rho_1), $$
+<p>with $\rho_1$ the adjacent-period correlation coefficient. White FM means $\rho_1=0$, giving the
+key identity that anchors the whole site:</p>
+$$ \boxed{\;\sigma_{\mathrm{VCO,c2c}} = \sqrt2\,\sigma_T\;} $$
+<p>Why this is <em>the</em> quantity: differencing is a filter. Written on the edge-time errors,
+$\Delta_n = x_{n+2}-2x_{n+1}+x_n$ is a <em>second difference</em> of the TIE sequence, with
+$|H(f)|^2=16\sin^4(\pi f T_{\mathrm{vco}})$ — it crushes low-frequency drift as $f^4$. So a
+cycle-to-cycle measurement converges to the same number no matter how long you watch, while the raw
+accumulated error (below) diverges. That makes $\sigma_{\mathrm{VCO,c2c}}$ a clean property of the
+oscillator itself, and the natural single input knob: every architecture in this study is ultimately
+scored by how it converts this per-cycle engine into a bounded output jitter
+$\sigma_{\mathrm{PLL,VCO,arch}} = K_{\mathrm{arch}}\,\sigma_{\mathrm{VCO,c2c}}$.</p>
+
+<p>The $\sqrt2$ identity is trivially checkable. The snippet synthesizes two million periods of the
+canonical VCO and measures both definitions:</p>
+
+<pre><code>import numpy as np
+rng = np.random.default_rng(1)
+f0  = 14.4e9; Tv = 1/f0            # VCO period 69.44 ps
+sig_c2c = 30e-15                   # canonical cycle-to-cycle jitter
+sigT = sig_c2c/np.sqrt(2)          # per-period step, 21.21 fs
+M = 2_000_000                      # measured cycles
+eps = rng.normal(0.0, sigT, M)     # white-FM per-period errors
+T = Tv + eps                       # the measured period record
+d = np.diff(T)                     # adjacent-period differences
+print("period jitter sigma_T   : %.2f fs (theory 21.21)" % (T.std()*1e15))
+print("c2c jitter    sigma_c2c : %.2f fs (theory 30.00)" % (d.std()*1e15))
+print("ratio  c2c / period     : %.4f  (theory sqrt(2)=1.4142)" % (d.std()/T.std()))
+</code></pre>
+<p>Output: <code>21.19 fs</code>, <code>29.99 fs</code>, ratio <code>1.4150</code> — the $\sqrt2$ law
+to three digits. Swap the white noise for a correlated process and the ratio moves off $\sqrt2$
+exactly as the $(1-\rho_1)$ factor predicts.</p>
+
+<h3>Long-term / accumulated jitter and TIE — a random walk</h3>
+<p>Now stop differencing and instead track the <em>absolute</em> firing-time error against an ideal
+reference clock: the <strong>time-interval error</strong> (TIE), $x_k$, the total timing displacement
+after $k$ cycles. It is the running sum of the per-period errors,
+$x_k=\sum_{i=1}^{k}\varepsilon_i$. Its variance follows in two lines — expand the square and let
+independence kill every cross term:</p>
+$$ \mathrm{Var}[x_k]
+   = \mathbb E\Big[\Big(\sum_{i=1}^{k}\varepsilon_i\Big)^2\Big]
+   = \sum_{i=1}^{k}\mathbb E[\varepsilon_i^2]
+     + \sum_{i\ne j}\underbrace{\mathbb E[\varepsilon_i\varepsilon_j]}_{=\,0}
+   = k\,\sigma_T^2 , $$
+$$ \Longrightarrow\qquad
+   \sigma_x(k) = \sqrt{k}\,\sigma_T = \sqrt{\tfrac{k}{2}}\;\sigma_{\mathrm{VCO,c2c}}. $$
+<p>Linear variance growth is the signature of a random walk (a Wiener process in continuous time).
+Long-term jitter is therefore <em>unbounded</em> for a free-running oscillator: watch it long enough
+and the absolute phase drifts arbitrarily far. This unbounded accumulation is precisely what a PLL,
+an injection lock, or an MDLL reset must arrest. Equivalently, the diffusion rate
+$D=\sigma_T^2 f_0=\tfrac12\sigma_{\mathrm{VCO,c2c}}^2 f_0$ sets the level of the $1/f^2$ phase noise
+(Page 2). Long-term jitter is what a real link's eye closure cares about — and what every
+architecture here exists to bound.</p>
+
+<div class="note">
+  <span class="callout-t">Worked example — how fast 30 fs becomes picoseconds</span>
+  <p style="margin:.2em 0 0">With $\sigma_T=21.2~\mathrm{fs}$ at $f_0=14.4~\mathrm{GHz}$:
+  after $k=N=4$ cycles (one reference period, $277.8~\mathrm{ps}$) the walk has spread to
+  $\sigma_x=\sqrt4\times21.2=42.4~\mathrm{fs}$;
+  after $k=f_0/f_{\mathrm{BW}}=14.4\times10^9/2\times10^6=7200$ cycles (one loop-bandwidth period,
+  $1/f_{\mathrm{BW}}=500~\mathrm{ns}$) it reaches
+  $\sqrt{7200}\times21.2~\mathrm{fs}=84.9\times21.2~\mathrm{fs}\approx1.80~\mathrm{ps}$;
+  after $1~\mu\mathrm{s}$ ($k=14400$) it is
+  $\sqrt{14400}\,\sigma_T=120\,\sigma_T\approx2.55~\mathrm{ps}$ — already
+  $3.7\,\%$ of the $69.44$-ps period, from a $30$-fs-per-cycle engine, in one microsecond.</p>
+</div>
+
+<h3>RMS vs peak-to-peak</h3>
+<p>Any of the above can be quoted as an <strong>RMS</strong> (the standard deviation $\sigma$, a clean
+statistical quantity) or as a <strong>peak-to-peak</strong> excursion. For Gaussian jitter the
+peak-to-peak value has no hard maximum — it grows slowly with observation length via the tails of the
+distribution, so a bare "pk–pk" number is meaningless without a population. The engineering
+convention bounds it at a target bit-error rate: a Gaussian sample exceeds $+Q\sigma$ with
+probability $\tfrac12\operatorname{erfc}(Q/\sqrt2)$, so demanding that each tail contribute at most
+the target BER and counting both edges of the eye gives</p>
+$$ x_{\mathrm{pp}} = 2\,Q(\mathrm{BER})\,\sigma_{\mathrm{rms}},\qquad
+   \tfrac12\operatorname{erfc}\!\Big(\tfrac{Q}{\sqrt2}\Big)=\mathrm{BER}. $$
+<p>At $\mathrm{BER}=10^{-12}$, $Q=7.03$ and $x_{\mathrm{pp}}\approx14\,\sigma_{\mathrm{rms}}$ —
+the factor behind the folk rule "multiply RMS by 14". This assumes purely Gaussian random jitter;
+bounded deterministic jitter (duty-cycle distortion, spurs) adds linearly, not statistically, and is
+treated separately on the architecture pages. The bisection below reproduces $Q$ with no library
+beyond <code>math</code>:</p>
+
+<pre><code>import math
+BER = 1e-12
+lo, hi = 0.0, 10.0
+for _ in range(60):                  # bisect 0.5*erfc(Q/sqrt(2)) = BER
+    mid = 0.5*(lo + hi)
+    if 0.5*math.erfc(mid/math.sqrt(2)) &gt; BER: lo = mid
+    else: hi = mid
+Q = 0.5*(lo + hi)
+print("Q(1e-12)      = %.3f" % Q)            # 7.034
+print("pp / rms      = %.2f" % (2*Q))        # 14.07
+print("pp at 359 fs  = %.2f ps" % (2*Q*0.359))
+</code></pre>
+
+<div class="note">
+  <span class="callout-t">Worked example — pk–pk budget of the canonical conventional loop</span>
+  <p style="margin:.2em 0 0">Page 3 will show the conventional PLL leaves
+  $\sigma_{\mathrm{PLL,VCO,conv}}=359~\mathrm{fs}$ of RMS VCO jitter at the canonical point. At a
+  $10^{-12}$ BER that is $x_{\mathrm{pp}}=14.07\times359~\mathrm{fs}\approx5.05~\mathrm{ps}$
+  peak-to-peak — about $7.3\,\%$ of the $69.44$-ps output period consumed by VCO noise alone, before
+  reference noise, spurs, or deterministic jitter are added. Femtosecond RMS numbers become
+  eye-diagram percentages quickly; that is why the $K_{\mathrm{arch}}$ comparison matters.</p>
+</div>
+
+<p>Throughout this site, unless stated otherwise, every $\sigma$ is an RMS value, and every headline
+jitter number (the $K_{\mathrm{arch}}$ tables, the optimum-bandwidth minima, the measured figures
+quoted from the literature) is RMS jitter.</p>
+
+<div class="tablewrap">
+<table>
+<thead>
+<tr><th>Type</th><th>Symbol</th><th>Definition</th><th>How it scales</th><th>What limits it</th></tr>
+</thead>
+<tbody>
+<tr>
+  <td>Period jitter</td>
+  <td>$\sigma_T$</td>
+  <td>RMS deviation of one period $T_n-T_{\mathrm{vco}}$</td>
+  <td>Constant per cycle; $=\sigma_{\mathrm{VCO,c2c}}/\sqrt2\approx21.2$ fs here</td>
+  <td>Device/thermal noise of the oscillator core</td>
+</tr>
+<tr>
+  <td>Cycle-to-cycle jitter</td>
+  <td>$\sigma_{\mathrm{VCO,c2c}}$</td>
+  <td>RMS of adjacent-period difference $T_{n+1}-T_n$</td>
+  <td>Constant; $=\sqrt2\,\sigma_T$ for uncorrelated periods (30 fs here)</td>
+  <td>The oscillator alone — the per-cycle random-walk step</td>
+</tr>
+<tr>
+  <td>Long-term / accumulated jitter (TIE)</td>
+  <td>$x_k$</td>
+  <td>Absolute timing error vs ideal clock after $k$ cycles</td>
+  <td>$\sigma_x(k)=\sqrt{k}\,\sigma_T$ &mdash; random-walk $\propto\sqrt{k}$</td>
+  <td>Free-running: unbounded. Bounded by PLL / injection / reset</td>
+</tr>
+<tr>
+  <td>Output VCO jitter</td>
+  <td>$\sigma_{\mathrm{PLL,VCO,arch}}$</td>
+  <td>RMS residual output jitter from VCO noise after the loop</td>
+  <td>$=K_{\mathrm{arch}}\,\sigma_{\mathrm{VCO,c2c}}$</td>
+  <td>Effective suppression corner $f_{c,\mathrm{arch}}$ (the architecture)</td>
+</tr>
+</tbody>
+</table>
+</div>
+
+<h2>Why c2c is the engine, and long-term is what must be bounded</h2>
+<p>The chain is short and rigid. Cycle-to-cycle jitter is a single per-cycle increment. Summed over
+$k$ cycles with no correction, it accumulates as a random walk whose RMS grows as $\sqrt{k}$ — the
+long-term jitter / TIE. That unbounded growth is fatal: phase wanders without limit, the $1/f^2$
+phase-noise skirt has no floor, and the eye closes. Every architecture on this site is a different
+mechanism for <em>truncating</em> the walk:</p>
+<ul>
+  <li>a feedback loop high-passes the VCO phase at a corner $f_{c}$ — at $f_{\mathrm{BW}}=2$ MHz for
+      the Conventional PLL and SSPLL, extended to $(1{+}A_{\mathrm{ff}})f_{\mathrm{BW}}=8$ MHz by the
+      AFPLL feedforward and $(1{+}\beta_{\mathrm{fpec}})f_{\mathrm{BW}}=10$ MHz by FPEC's fast
+      correction; the <a href="09-fir-fractional-n.html">FIR fractional-N PLL</a> removes the
+      ΔΣ cap so the loop itself can run at $f_{\mathrm{REF}}/4=900$ MHz, and the
+      <a href="10-dtc-fractional-n.html">DTC fractional-N PLL</a> reaches the same corner by
+      <em>cancelling</em> that ΔΣ noise in time instead of filtering it, while
+      <a href="11-reference-oversampling.html">reference oversampling</a> averages the PD noise to
+      push the same kind of BW ceiling higher;</li>
+  <li>an injection pull adds a restoring force that bounds the walk up to the lock range
+      $f_L\approx90.7~\mathrm{MHz}$ — roughly $45\times$ the loop bandwidth at the canonical point
+      (Injection-Locked PLL);</li>
+  <li>a hard edge replacement resets the walk to zero every $N=4$ cycles, i.e. at the full
+      $f_{\mathrm{ref}}=3.6$ GHz rate (MDLL).</li>
+</ul>
+<p>In all cases the input is the same $\sigma_{\mathrm{VCO,c2c}}$ and the output is a <em>bounded</em>
+RMS. The architecture decides only where the corner sits — hence the master formula (derived from the
+high-pass integral on Pages 2–3)</p>
+$$ \sigma_{\mathrm{PLL,VCO,arch}}=K_{\mathrm{arch}}\,\sigma_{\mathrm{VCO,c2c}},
+   \qquad K_{\mathrm{arch}}=\frac{1}{\sqrt{16\pi}}\sqrt{\frac{f_0}{f_{c,\mathrm{arch}}}}
+   \approx 0.141\sqrt{\frac{f_0}{f_{c,\mathrm{arch}}}} $$
+<p>for the continuous (first-order high-pass) architectures, with discrete-correction constants for
+MDLL and the injection-locked PLL given in SPEC §3.2–3.3.</p>
+
+<div class="note">
+  <span class="callout-t">Worked example — $K_{\mathrm{conv}}$ at the canonical point</span>
+  <p style="margin:.2em 0 0">For the conventional loop $f_{c}=f_{\mathrm{BW}}$, so
+  $K_{\mathrm{conv}}=0.141\sqrt{14.4\times10^{9}/2\times10^{6}}
+  =0.141\sqrt{7200}=0.141\times84.85=11.97$. The output VCO jitter is
+  $\sigma_{\mathrm{PLL,VCO,conv}}=11.97\times30~\mathrm{fs}\approx359~\mathrm{fs}$ — the loop
+  amplifies nothing, but it can only <em>shorten the leash</em>, and at a 2-MHz bandwidth the leash
+  is $\sqrt{f_0/f_{\mathrm{BW}}}$ long.</p>
+</div>
+
+<p>Plugging each architecture's corner into the master formula (engine:
+<code>PLL.jitterRatioTable()</code>) previews the entire comparison. At $N=4$ the two
+discrete-correction architectures are in a league of their own — MDLL's reset comes so often that
+its output VCO jitter equals one cycle-to-cycle step — and the FIR fractional-N loop undercuts
+even that, its FIR-unlocked corner at $f_{\mathrm{REF}}/4$ leaving just $0.564$ of a step:</p>
+
+<div class="tablewrap">
+<table>
+<thead>
+<tr><th>Architecture</th><th>Effective corner $f_{c,\mathrm{arch}}$</th><th>$K_{\mathrm{arch}}$</th><th>rel. to conv</th><th>$\sigma_{\mathrm{PLL,VCO}}$ ($\sigma_{\mathrm{VCO,c2c}}{=}30$ fs)</th></tr>
+</thead>
+<tbody>
+<tr><td>Conventional PLL</td><td>$f_{\mathrm{BW}}=2$ MHz</td><td>11.97</td><td>1.00</td><td>359 fs</td></tr>
+<tr><td>SSPLL</td><td>$f_{\mathrm{BW}}=2$ MHz (same)</td><td>11.97</td><td>1.00</td><td>359 fs</td></tr>
+<tr><td>AFPLL</td><td>$(1{+}A_{\mathrm{ff}})f_{\mathrm{BW}}=8$ MHz</td><td>5.98</td><td>0.50</td><td>179.5 fs</td></tr>
+<tr><td>Fast Phase-Error Corr.</td><td>$(1{+}\beta_{\mathrm{fpec}})f_{\mathrm{BW}}=10$ MHz</td><td>5.35</td><td>0.45</td><td>160.6 fs</td></tr>
+<tr><td>MDLL</td><td>reset at $f_{\mathrm{ref}}=3.6$ GHz</td><td>$\tfrac12\sqrt N=1.00$</td><td>0.084</td><td>30.0 fs</td></tr>
+<tr><td>Injection-Locked PLL</td><td>$f_L\approx90.7$ MHz</td><td>1.78</td><td>0.148</td><td>53.3 fs</td></tr>
+<tr><td>FIR Fractional-N PLL</td><td>$f_{\mathrm{REF}}/4=900$ MHz</td><td>0.564</td><td>0.047</td><td>16.9 fs</td></tr>
+<tr><td>DTC Fractional-N PLL</td><td>$f_{\mathrm{REF}}/4=900$ MHz (same)</td><td>0.564</td><td>0.047</td><td>16.9 fs</td></tr>
+<tr><td>Reference-Oversampling PLL</td><td>$f_{\mathrm{BW}}=2$ MHz (same as conv)</td><td>11.97</td><td>1.00</td><td>359 fs</td></tr>
+<tr><td><span class="chip c-adpll"></span><a href="12-adpll.html">All-Digital PLL</a></td><td>$f_{\mathrm{BW}}=2$ MHz (same as conv)</td><td>11.97</td><td>1.00</td><td>359 fs</td></tr>
+<tr><td><span class="chip c-bbpll"></span><a href="13-bbpll.html">Bang-Bang PLL</a></td><td>$f_{\mathrm{BW}}=2$ MHz (same as conv)</td><td>11.97</td><td>1.00</td><td>359 fs</td></tr>
+<tr><td><span class="chip c-casc"></span><a href="14-cascaded.html">Cascaded PLL</a></td><td>$f_{\mathrm{int}}/20=360$ MHz</td><td>0.892</td><td>0.075</td><td>26.8 fs</td></tr>
+</tbody>
+</table>
+</div>
+
+<p>The ranking at the canonical point reads
+<strong>FIR-FracN ≈ DTC-FracN &lt; Cascaded &lt; MDLL &lt; ILCM &lt; InjPLL ≪ FPEC ≲ AFPLL ≪ SSPLL ≈ OSPLL ≈ ADPLL ≈ BangBang ≈ Conventional</strong> — for VCO noise at a fixed
+2-MHz bandwidth. Pages 3–15 derive each $f_{c,\mathrm{arch}}$ in turn (and the penalties this table
+hides: SSPLL earns its keep on <em>input</em> noise, not here; the FIR loop's $K$ rides on the
+canonical 3.6-GHz $f_{\mathrm{REF}}$);
+<a href="16-fixed-bandwidth.html">Page 16</a> compares all thirteen $K_{\mathrm{arch}}$ values at fixed
+bandwidth, <a href="17-optimum-bandwidth.html">Page 17</a> re-optimizes each loop's bandwidth with
+input noise included, and <a href="19-simulator.html">Page 19</a> lets you drive the same engine
+interactively.</p>
+
+<p>The engine can already show the three truncation mechanisms acting on the <em>same</em> noise
+sequence — one per-VCO-cycle recursion (SPEC Eq. A4), identical Gaussian draws, different
+corrections:</p>
+
+<div id="rwTruncPreview" class="chart"></div>
+<p class="figcap"><b>Fig. 1.1 — </b>One 2400-cycle realization of the canonical VCO under no correction, a 2-MHz
+conventional loop, a per-$N$-cycle injection pull ($\alpha$ from $f_L$), and an ideal MDLL reset
+every $N=4$ cycles (<code>PLL.rwInjectionSim()</code>; same noise draw for all four). Legend RMS
+values are finite-record estimates: the conventional loop's correction time constant
+$f_0/(2\pi f_{\mathrm{BW}})\approx1150$ cycles is comparable to the record, so its RMS here sits
+below the steady-state 359 fs. Pages 16–17 make the steady-state comparison.</p>
+
+<h2>Watching the walk accumulate</h2>
+<p>The simulator integrates a per-VCO-cycle timing recursion (SPEC Eq. A4) with the same noise draw
+for every architecture, so the curves are directly comparable. With no correction at all, the timing
+error is a pure random walk — it diffuses away from zero, and a single realization can wander far
+before returning. The dashed envelope is the $\pm\sqrt{k}\,\sigma_T$ one-sigma band that the variance
+law predicts: at any cycle $k$, about $68\,\%$ of realizations lie inside it.</p>
+
+<div id="rwIllustration" class="chart"></div>
+<p class="figcap"><b>Fig. 1.2 — </b>Free-running VCO timing error vs VCO cycle (<code>PLL.rwInjectionSim().series.none</code>,
+in ps). The walk has no restoring force; its excursions grow without bound. Dashed lines mark the
+analytic $\pm\sqrt{k}\,\sigma_T$ one-sigma envelope with
+$\sigma_T=\sigma_{\mathrm{VCO,c2c}}/\sqrt2\approx21.2$ fs.</p>
+
+<p>The envelope makes the scaling law explicit: accumulated-jitter RMS rises as $\sqrt{k}$. Below we
+plot that growth directly. The slope on a log–log axis is exactly $\tfrac12$, the unmistakable
+signature of a random walk (white-FM phase). This is the curve a PLL must "bend over" into a flat
+floor — and the earlier (further left) it bends, the smaller $K_{\mathrm{arch}}$.</p>
+
+<div id="jitterScales" class="chart"></div>
+<p class="figcap"><b>Fig. 1.3 — </b>Accumulated-jitter RMS vs number of elapsed cycles $k$ for a free-running oscillator,
+$\sigma_x(k)=\sqrt{k}\,\sigma_T$ with $\sigma_T=\texttt{PLL.defaults.sigmaC2C}/\sqrt2\approx21.2$ fs.
+Log–log axes; the $\tfrac12$ slope is the random-walk fingerprint. Dotted verticals mark the two
+truncation horizons $k=N$ (MDLL reset) and $k=f_0/f_{\mathrm{BW}}$ (conventional loop) at the
+canonical point.</p>
+
+<p>The two dotted verticals preview where two of our architectures cut the walk off. An MDLL
+replaces the VCO edge with a clean reference edge every $N$ cycles, so the walk never runs past
+$k=N=4$. Averaging the truncated walk's variance over its $N$ phases gives
+$\frac1N\sum_{k=1}^{N}k\,\sigma_T^2=\frac{N+1}{2}\sigma_T^2$, i.e. exactly
+$\tfrac12\sqrt{N+1}\,\sigma_{\mathrm{VCO,c2c}}=33.5~\mathrm{fs}$ at $N=4$; the site and engine use
+the $N\gg1$ form $\tfrac{\sqrt N}{2}\,\sigma_{\mathrm{VCO,c2c}}=30~\mathrm{fs}$, a $12\,\%$-low
+approximation worth remembering at this low $N$ (SPEC §3.2). A conventional loop corrects
+continuously but only at rates below $f_{\mathrm{BW}}$, so the walk effectively runs free for
+$k\approx f_0/f_{\mathrm{BW}}=7200$ cycles. The free-run RMS at that horizon reads
+$\sqrt{k/2}\,\sigma_{\mathrm{VCO,c2c}}=60\times30~\mathrm{fs}=1.80~\mathrm{ps}$ off the curve;
+because the loop corrects continuously rather than waiting out the full horizon, the actual bounded
+residual is $K_{\mathrm{conv}}\,\sigma_{\mathrm{VCO,c2c}}=359~\mathrm{fs}$ — a factor
+$\sqrt{8\pi}\approx5.0$ below the raw horizon value. The lesson generalizes: the further left an
+architecture's truncation horizon sits on this chart, the smaller its $K_{\mathrm{arch}}$ — and at
+$N=4$ the MDLL's horizon sits about three decades left of the conventional loop's.</p>
+
+<p>Both horizons, and the $\sqrt k$ law itself, are five lines of NumPy. The ensemble below measures
+$\sigma_x(k)$ at the two marked horizons and then evaluates both truncations in closed form:</p>
+
+<pre><code>import numpy as np
+rng = np.random.default_rng(2)
+f0, fBW, N = 14.4e9, 2e6, 4
+sig_c2c = 30e-15; sigT = sig_c2c/np.sqrt(2)
+R, K = 1000, 7200                          # 1000 walks, 7200 cycles each
+x = np.cumsum(rng.normal(0.0, sigT, (R, K)), axis=1)
+for k in (N, int(f0/fBW)):                 # MDLL horizon, conv horizon
+    print("k=%5d: measured %8.1f fs | theory sqrt(k)*sigT = %8.1f fs"
+          % (k, x[:, k-1].std()*1e15, np.sqrt(k)*sigT*1e15))
+# MDLL preview: variance of a walk reset every N cycles, averaged over phases
+v = np.mean([k*sigT**2 for k in range(1, N+1)])     # = (N+1)/2 * sigT^2
+print("MDLL truncated walk     : %.1f fs (site approx 0.5*sqrt(N)*sig_c2c = 30.0)"
+      % (np.sqrt(v)*1e15))
+# conventional loop: continuous high-pass closed form (SPEC section 3)
+Kconv = np.sqrt(1/(16*np.pi)) * np.sqrt(f0/fBW)
+print("K_conv = %.2f  -&gt;  sigma = %.0f fs" % (Kconv, Kconv*sig_c2c*1e15))
+</code></pre>
+<p>Output: <code>k=4: 42.4 fs</code> and <code>k=7200: 1825.5 fs</code> against theory
+<code>42.4</code> / <code>1800.0</code> (a thousand-walk ensemble estimates an RMS to a few percent),
+then <code>33.5 fs</code> for the exact MDLL truncation and
+<code>K_conv = 11.97 → 359 fs</code> for the loop — almost the full span of the comparison this
+site spends thirteen pages mapping (the FIR fractional-N loop of Page 9 stretches the bottom end
+further, to 16.9 fs).</p>
+
+<div class="note">
+  <span class="callout-t">Forward to Page 2</span>
+  <p style="margin:.2em 0 0">A random walk in time is white FM in frequency.
+  <a href="02-c2c-to-phase-noise.html">Page 2</a> turns the single
+  number $\sigma_{\mathrm{VCO,c2c}}$ into the free-running phase-noise spectrum
+  $S_{\phi,\mathrm{VCO}}(f)=\dfrac{(2\pi f_0)^2 D}{(2\pi f)^2}$ with
+  $D=\tfrac12\sigma_{\mathrm{VCO,c2c}}^2 f_0=6.48\times10^{-18}~\mathrm{s}$ at the canonical point —
+  the canonical $-20$ dB/dec slope ($-91.7$ dBc/Hz at 1-MHz offset for our VCO) whose level is fixed
+  by exactly the per-cycle jitter we defined here. From there, every loop is just a high-pass on that
+  spectrum.</p>
+</div>
+
+<!-- ===== shared script stack (identical on every page) ===== -->
+<script src="vendor/plotly/plotly.min.js" charset="utf-8"></script>
+<script defer src="vendor/katex/katex.min.js"></script>
+<script defer src="vendor/katex/contrib/auto-render.min.js"></script>
+<script src="js/pll-core.js"></script>
+<script src="js/charts.js"></script>
+<script src="js/nav.js"></script>
+<script defer src="js/katex-setup.js"></script>
+<!-- PAGE SCRIPT -->
+<script>
+/* page-specific chart drawing. Runs after nav.js has restructured the body.
+   Chart divs keep their ids. Use PLL.* (engine) + PLLCharts.* (theme). */
+(function () {
+  var C = PLL.COLORS, d = PLL.defaults;
+  var sigT_s = d.sigmaC2C / Math.SQRT2;       // per-period jitter [s] ≈ 21.2 fs
+  var sigT_ps = sigT_s * 1e12;
+
+  // ---- Chart (preview): same walk under the three truncation mechanisms ----
+  var sim = PLL.rwInjectionSim({});           // engine: SPEC Eq. A4, same draw per series
+  var k = sim.t;                              // VCO cycle index (even cycles)
+  PLLCharts.plot('rwTruncPreview', [
+    { x: k, y: sim.series.none, mode: 'lines',
+      name: 'free-run (RMS ' + sim.rms.none.toFixed(2) + ' ps)',
+      line: { color: PLLCharts.DIM, width: 1.2 } },
+    { x: k, y: sim.series.conv, mode: 'lines',
+      name: 'conventional loop (' + sim.rms.conv.toFixed(2) + ' ps)',
+      line: { color: C.conv, width: 1.5 } },
+    { x: k, y: sim.series.inj, mode: 'lines',
+      name: 'injection pull (' + (sim.rms.inj * 1e3).toFixed(0) + ' fs)',
+      line: { color: C.injpll, width: 1.5 } },
+    { x: k, y: sim.series.mdll, mode: 'lines',
+      name: 'MDLL reset (' + (sim.rms.mdll * 1e3).toFixed(0) + ' fs)',
+      line: { color: C.mdll, width: 1.5 } }
+  ], {
+    title: 'Same noise, three ways to truncate the walk',
+    x: { title: 'VCO cycle  k' },
+    y: { title: 'timing error  x  [ps]' },
+    legendH: true
+  });
+
+  // ---- Chart (a): free-running random walk (ps vs VCO cycle) + ±√k·σ_T envelope ----
+  var envUp = k.map(function (kk) { return Math.sqrt(kk) * sigT_ps; });
+  var envDn = k.map(function (kk) { return -Math.sqrt(kk) * sigT_ps; });
+  PLLCharts.plot('rwIllustration', [
+    { x: k, y: sim.series.none, mode: 'lines', name: 'free-running TIE',
+      line: { color: C.conv, width: 1.6 } },
+    { x: k, y: envUp, mode: 'lines', name: '+√k·σ_T (1σ)',
+      line: { color: C.injpll, width: 1.3, dash: 'dash' } },
+    { x: k, y: envDn, mode: 'lines', name: '−√k·σ_T (1σ)',
+      line: { color: C.injpll, width: 1.3, dash: 'dash' }, showlegend: false }
+  ], {
+    title: 'Free-running accumulation: timing error is a random walk',
+    x: { title: 'VCO cycle  k' },
+    y: { title: 'timing error  x  [ps]' },
+    legendH: true
+  });
+
+  // ---- Chart (b): accumulated-jitter RMS vs k, free-running ∝ √k ----
+  // truncation horizons computed from the engine defaults so labels can never drift:
+  var kMdll = d.N;                 // MDLL resets every N cycles
+  var kConv = d.f0 / d.fBW;        // conventional loop lets the walk run ~f0/fBW cycles
+  var kk = [], rms = [], kmax = 1e5;
+  for (var i = 0; i < 200; i++) {
+    var kv = Math.pow(10, (i / 199) * Math.log10(kmax));  // 1 → 1e5, log-spaced
+    if (kv < 1) kv = 1;
+    kk.push(kv);
+    rms.push(Math.sqrt(kv) * sigT_ps * 1000);             // ps → fs
+  }
+  PLLCharts.plot('jitterScales', [
+    { x: kk, y: rms, mode: 'lines', name: 'free-running  σ_x(k)=√k·σ_T',
+      line: { color: C.conv, width: 2 } }
+  ], {
+    title: 'Accumulated-jitter RMS grows as √k (slope ½, log–log)',
+    x: { type: 'log', title: 'number of elapsed cycles  k' },
+    y: { type: 'log', title: 'accumulated-jitter RMS  σ_x  [fs]' },
+    legendH: true,
+    shapes: [
+      PLLCharts.vline(Math.log10(kMdll), C.mdll),
+      PLLCharts.vline(Math.log10(kConv), C.conv)
+    ],
+    annotations: [
+      PLLCharts.ann(Math.log10(kMdll), 0.92, 'k = N = ' + kMdll + '  (MDLL reset)', C.mdll),
+      PLLCharts.ann(Math.log10(kConv), 0.22, 'k = f0/fBW = ' + kConv + '  (conv. loop)', C.conv)
+    ]
+  });
+})();
+</script>
+</body>
+</html>

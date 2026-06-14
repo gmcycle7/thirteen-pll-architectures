@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="A frontier survey capping the thirteen engine deep dives: the full-rate sampling PLL (an sspll-family variant, the sub-sampling vs full-rate trade) — covered as survey-only context, not an engine key — with an honest account of what the master formula K = c·√(f0/fc) captures and what it misses, pointing to the ADPLL (Page 12), bang-bang (Page 13), cascaded (Page 14), and calibrated-ILCM (Page 15) deep dives that graduated from this survey.">
+<link rel="icon" href="favicon.svg">
+<title>Modern Digital PLL Landscape — Calibrated ILCM, Full-Rate Sampling &amp; What the Formula Misses | Thirteen PLL Architectures</title>
+<link rel="stylesheet" href="vendor/katex/katex.min.css">
+<link rel="stylesheet" href="css/site.css">
+</head>
+<body data-page="18">
+
+<!-- CONTENT -->
+<div class="crumb">Page 18 · frontier survey · capping the thirteen deep dives</div>
+<h1>The Modern Digital PLL Landscape<br><span style="font-size:.6em;color:var(--ink-dim)">The frontier survey — full-rate sampling PLL, the families that graduated to deep dives, and what the master formula misses</span></h1>
+<p class="subtitle">The previous thirteen deep dives (<a href="03-conventional-pll.html">pages 3–15</a>)
+built and ranked <b>thirteen</b> engine architectures by one axis: the mechanism that imposes a high-pass
+on VCO phase, with effective corner $f_c$, so that $K=c\sqrt{f_0/f_c}$. That lens is sharp, but it is a
+lens — it sees one thing well. This survey caps the deep dives with the part of the modern digital
+literature that is <em>not</em> its own engine architecture — the <b>full-rate sampling PLL</b>
+(a sub-sampling variant of <a href="04-sspll.html">Page 4</a>), covered as <em>context</em>, not as a new
+$K$ — plus the synthesis the whole site has been building toward: <b>what does
+$K=c\sqrt{f_0/f_c}$ deliberately fail to capture?</b> Four families that <em>used</em> to live only on
+this survey page are now full engine architectures with their own bars and deep dives — the
+<a href="12-adpll.html">ADPLL</a>, the <a href="13-bbpll.html">bang-bang PLL</a>, the
+<a href="14-cascaded.html">cascaded PLL</a>, and most recently the
+<a href="15-ilcm.html">calibrated ILCM</a> — so they get a short pointer here and the full treatment
+there.</p>
+
+<div class="note">
+  <span class="callout-t">How to read this page — the survey that the thirteen deep dives earn</span>
+  <p style="margin:.2em 0 0">There are <b>thirteen</b> engine architectures
+  (<a href="03-conventional-pll.html">conv</a>, <a href="04-sspll.html">sspll</a>, afpll, fpec,
+  <a href="07-mdll.html">mdll</a>, <a href="08-injection-locked.html">injpll</a>,
+  <a href="09-fir-fractional-n.html">firfn</a>, <a href="10-dtc-fractional-n.html">dtcqnc</a>,
+  <a href="11-reference-oversampling.html">ospll</a>, <a href="12-adpll.html">adpll</a>,
+  <a href="13-bbpll.html">bbpll</a>, <a href="14-cascaded.html">casc</a>,
+  <a href="15-ilcm.html">ilcm</a>), and the charts here
+  enumerate exactly those thirteen engine keys — including the real ADPLL, bang-bang, cascaded, and
+  calibrated-ILCM bars. This page adds <b>no</b> fourteenth key. It covers one family that maps
+  <em>onto</em> the thirteen rather than extends them: the <b>full-rate sampling PLL</b>, which is the
+  sub-sampling mechanism of <a href="04-sspll.html">SSPLL</a> run at full rate. ADPLL, bang-bang,
+  cascaded, and the calibrated ILCM — once surveyed here — are now deep dives in their own right
+  (<a href="12-adpll.html">Page 12</a>, <a href="13-bbpll.html">Page 13</a>,
+  <a href="14-cascaded.html">Page 14</a>, <a href="15-ilcm.html">Page 15</a>); below they appear only
+  as short pointers.</p>
+</div>
+
+<h2>1. Two families that are now their own deep dives — short pointers</h2>
+<p>This survey page used to introduce the ADPLL and the bang-bang PLL at length. Both have since
+graduated to full engine architectures with their own bars on every chart and their own deep-dive pages,
+so here they get only a pointer — read the linked page for the full derivation, paper grounding, and
+worked example.</p>
+
+<p><b>ADPLL / TDC-based digital PLL → <a href="12-adpll.html">now a full deep dive on Page 12</a>.</b>
+The all-digital PLL replaces every analog block of the conventional loop with a digital counterpart
+(PFD+CP&nbsp;→&nbsp;TDC, analog loop filter&nbsp;→&nbsp;digital filter, VCO&nbsp;→&nbsp;DCO), but it shares
+the <em>conventional</em> VCO-suppression slot: $f_{c,\mathrm{ADPLL}}=f_{\mathrm{BW}}$, so its bar reads
+$K=11.97$, identical to <code>conv</code>. Its win is not a smaller $K$ — it is a noise-source
+<em>swap</em>: charge-pump current noise gives way to digital <b>TDC quantization noise</b> (plus native
+fractional-N and PVT/integration robustness the formula never scores). The corner is unchanged; the
+input-referred floor and the silicon are what move. <a href="12-adpll.html">Page 12</a> derives it in
+full and grounds it in Staszewski 2004/2005.</p>
+
+<p><b>Bang-bang PLL → <a href="13-bbpll.html">now a full deep dive on Page 13</a>.</b> A bang-bang loop
+replaces the linear PD with a single <b>1-bit</b> phase detector — a flip-flop that reports only the
+<em>sign</em> of the phase error. Its small-signal gain is enormous when the input is quiet (so it too
+sits in the conventional slot, $K\approx11.97$), but that gain is <b>nonlinear and signal-dependent</b>:
+it falls as $\propto1/\sigma_{\mathrm{in}}$, so the effective corner $f_c$ is a function of the very
+jitter you are budgeting, and the loop slides toward limit-cycle / hunting jitter as the input degrades.
+<a href="13-bbpll.html">Page 13</a> develops the nonlinear gain and grounds it in Da Dalt 2005; the
+synthesis in §4 below carries the lesson forward as the formula's nonlinear-gain blind spot.</p>
+
+<div id="kBar" class="chart"></div>
+<p class="figcap"><b>Fig. 18.1 — the thirteen engine $K$'s.</b> From <code>PLL.jitterRatioTable</code> at the
+canonical point ($f_0=14.4$ GHz, $f_{\mathrm{BW}}=2$ MHz, $\sigma_{\mathrm{VCO,c2c}}=30$ fs). All thirteen
+architectures now have real bars — including <b>ADPLL</b>, <b>bang-bang</b>, <b>cascaded</b>, and the
+<b>calibrated ILCM</b>. The
+arrows mark the conventional slot $K=11.97$ that ADPLL re-implements unchanged and that bang-bang lives
+in (the latter only while input jitter is small; <a href="13-bbpll.html">Page 13</a>), and the injpll
+corner that the <b>calibrated ILCM</b> (now its own bar; <a href="15-ilcm.html">Page 15</a>) widens to
+$2f_L$ with a reference doubler. Lower is better; the direct-VCO architectures
+(ilcm/mdll/injpll/firfn/dtcqnc/casc) win the axis.</p>
+<div class="readout" id="kReadout">computing engine values…</div>
+
+<h2>2. Calibrated Injection-Locked Clock Multiplier (ILCM) — now a full deep dive (Page 15)</h2>
+<p>The calibrated ILCM was surveyed here for several rounds as "the silicon that makes the injpll corner
+real." It has since <b>graduated to a full engine architecture and deep dive</b>
+(<a href="15-ilcm.html">Page 15</a>), so this section is now a short pointer. In brief: the ILCM takes
+the injection-locked PLL's direct-VCO mechanism (<a href="08-injection-locked.html">Page 8</a>) and
+engineers away the two practical limits that capped it — a <b>reference doubler</b> injects at
+$2f_{\mathrm{ref}}$ so the correction lands twice as often, widening the VCO-suppression corner to
+$2f_L=181$ MHz ($K_{\mathrm{ilcm}}=0.141\sqrt{f_0/2f_L}\approx\mathbf{1.26}$, a $\sqrt2$ improvement on
+plain injection's 1.78), and a <b>background frequency-tracking loop</b> keeps the free-running frequency
+centered on $N f_{\mathrm{ref}}$, nulling the reference spur to $-70$ dBc and holding the corner across
+PVT. Because the suppression is direct, it parks at the input-noise floor and reaches
+$\approx\mathbf{46}$ fs — <b>the lowest optimum-bandwidth jitter of all thirteen</b>. The full derivation,
+the FTL/doubler/spur calibration layers, and the papers (Elkholy/Hanumolu 2015/2019, Helal/Perrott 2009)
+are on <a href="15-ilcm.html">Page 15</a>.</p>
+
+<div class="key">
+  <span class="callout-t">Why it earned its own page — the lesson it still carries here</span>
+  <p style="margin:.2em 0 0">The ILCM is the cleanest example of the survey's recurring theme: the
+  <em>calibration</em> machinery that guarantees an $f_c$ never appears in $K=c\sqrt{f_0/f_c}$. The
+  background frequency-tracking loop does not change the corner — it makes the assumed $\theta_0\approx0$,
+  and hence the assumed corner, <em>true and spur-free over temperature</em>. Without it the headline $K$
+  is a number on paper only. That blind spot is carried forward as one of the four things the master
+  formula misses (§4 below), now exemplified by a full architecture rather than a survey aside.</p>
+</div>
+
+<div id="pn" class="chart tall"></div>
+<p class="figcap"><b>Fig. 18.2 — the injection corner $f_L$, and the doubler-widened corner $2f_L$ the
+calibrated ILCM reaches.</b> From <code>PLL.phaseNoise('injpll',&nbsp;{})</code> and
+<code>PLL.phaseNoise('ilcm',&nbsp;{})</code> against the free-running line. Plain injection's high-pass
+corner sits at the lock range $f_c\approx f_L$ (90.7 MHz, $K_{\mathrm{inj}}\approx1.78$); the calibrated
+ILCM's reference doubler injects at $2f_{\mathrm{ref}}$ and pushes the corner out to $2f_L=181$ MHz
+($K_{\mathrm{ilcm}}\approx1.26$, the rose line, full derivation on <a href="15-ilcm.html">Page 15</a>).
+The background frequency-tracking loop is what <em>keeps</em> the loop on that corner over PVT and nulls
+the reference spur (the discrete tone) — the failure mode $K=c\sqrt{f_0/f_c}$ cannot see because it is a
+line, not part of the random integral.</p>
+
+<h2>3. Full-rate sampling PLL — an SSPLL-family variant, not a new $K$</h2>
+<p>One family rounds out the survey, and it maps cleanly onto an existing slot. A <b>full-rate sampling
+PLL</b> uses the same detector mechanism as the <a href="04-sspll.html">sub-sampling PLL of Page 4</a> — a
+sampler that reads the oscillator (or the reference) directly, converting a phase error into a sampled
+voltage with a high, <em>linear</em>, noiseless gain and no frequency divider in the phase path — but it
+samples at the <em>full</em> rate rather than sub-sampling every $N$-th cycle. The mechanism, and
+therefore the VCO-suppression corner, is the SSPLL's: $f_c=f_{\mathrm{BW}}$, so it adds no new $K$. It is
+a sampling-rate variant within the <code>sspll</code> family, not a fourteenth architecture. But the
+sub-sampling-vs-full-rate choice is a real engineering axis worth spelling out, because it trades exactly
+the two things the sampler was bought for: detector gain and alias immunity.</p>
+
+<h3>3.1 Sub-sampling vs full-rate — what the sampling rate actually buys</h3>
+<p>Both samplers exploit the same trick: a sampling phase detector reads the high-frequency output
+<em>directly</em>, with no divider in the phase path, so the divider's $\times N^2$ noise multiplication
+that dominates a conventional loop simply never happens (<a href="04-sspll.html">Page 4</a>, §2). The
+difference is <em>which edges</em> they look at.</p>
+<ul>
+  <li><b>Sub-sampling (Page 4).</b> The sampler fires once per <em>reference</em> period, reading one of
+  the $N$ output edges that fall in that window. The detector gain is enormous — the sampled slope of a
+  14.4-GHz sinusoid is steep — and that high gain is exactly what divides the input-referred PD/CP noise
+  down (the engine's $G_{ss}=6$ input-side win). The cost: the sampler sees the output <em>aliased</em>
+  to baseband, so a frequency-locked loop (FLL) is needed in parallel to keep it on the right edge, and
+  any sampler nonlinearity folds high-frequency content back in band.</li>
+  <li><b>Full-rate.</b> The sampler fires on <em>every</em> output (or every reference) edge — no
+  sub-sampling, no aliasing of the wanted edge, so the auxiliary FLL can be lighter or absent and the
+  acquisition range is wider. The price is paid in the sampler: running it at the full rate raises its
+  own thermal and kickback noise, and the per-sample gain is lower than the sub-sampled slope, so the
+  input-side averaging factor is typically <em>smaller</em> than sub-sampling's. You trade some of the
+  $\sqrt{G}$ noise win for robustness and a simpler frequency-acquisition story.</li>
+</ul>
+<p>Crucially, <b>neither move touches the VCO-suppression corner</b>. The high-pass that shapes VCO phase
+is still set by the loop bandwidth $f_{\mathrm{BW}}$, so both sit at $K=0.141\sqrt{f_0/f_{\mathrm{BW}}}
+\approx11.97$ at the canonical 2-MHz point — identical to conventional and to SSPLL. The sampling rate is
+an <em>input-side</em> and <em>acquisition</em> knob: it changes how much PD/CP noise is averaged
+(shifting where the optimum bandwidth lands, exactly as $G_{ss}$ does in <a href="17-optimum-bandwidth.html">Page
+17</a>'s U-curve) and how the loop acquires lock, but not the $f_c$ that $K$ scores. That is precisely
+why the survey files it under <code>sspll</code> rather than giving it a bar of its own.</p>
+
+<div class="note">
+  <span class="callout-t">WORKED CONTRAST — why the rate is an optimum-BW knob, not a $K$ knob</span>
+  <p style="margin:.2em 0 0">At fixed 2-MHz bandwidth, full-rate and sub-sampling both read
+  $K=0.141\sqrt{14.4\times10^9/2\times10^6}=11.97$ → 359 fs of VCO residual: the corner is $f_{\mathrm{BW}}$
+  for both, so the VCO axis cannot tell them apart. The difference shows up only at <em>optimum</em>
+  bandwidth, through the input-side factor $G$: sub-sampling's larger $G_{ss}$ lets $f_{\mathrm{BW,opt}}$
+  rise further ($\propto\sqrt G$), reaching 133 fs (<a href="17-optimum-bandwidth.html">Page 17</a>),
+  while a full-rate sampler with a smaller $G$ optimizes at a lower bandwidth and a slightly higher floor.
+  Same $K$, different optimum — the cleanest illustration that the master formula's VCO score and the
+  real total-jitter optimum are two different measurements.</p>
+</div>
+
+<h2>4. What the master formula misses — the synthesis</h2>
+<p>This is the synthesis the whole site has been building toward: $K=c\sqrt{f_0/f_c}$ is a
+<em>random-jitter VCO-suppression</em> score, and four important things fall outside it. Each is now
+exemplified by a full deep dive. Carry this list as the boundary of the site's lens.</p>
+
+<div class="warnbox">
+  <span class="callout-t">Four things $K=c\sqrt{f_0/f_c}$ does not capture</span>
+  <ul style="margin:.3em 0 0">
+    <li><b>Deterministic spurs are tones, not the integral.</b> Reference spurs, fractional spurs, and
+    pseudo-lock tones (ILCM, fractional-N, injection) are <em>discrete lines</em>, not part of the
+    random $K\!\cdot\!\sigma_{\mathrm{VCO,c2c}}$ integral. They need their own budget (dBc, not fs of
+    integrated jitter) and can dominate a spur-limited spec while leaving $K$ untouched —
+    exemplified by the calibrated ILCM's reference spur (<a href="15-ilcm.html">Page 15</a>, §3).</li>
+    <li><b>Nonlinear / signal-dependent gain.</b> $f_c$ is assumed to be a fixed number; the bang-bang
+    loop's effective corner is $\propto1/\sigma_{\mathrm{in}}$, a function of the very jitter being
+    budgeted. You cannot read its performance off one bar — now the subject of the
+    <a href="13-bbpll.html">bang-bang deep dive (Page 13)</a>.</li>
+    <li><b>Calibration loops guarantee $f_c$; they do not create it.</b> The ILCM's frequency-tracking
+    loop, the DTC's background gain calibration — these never show up as an $f_c$. Their job is to make
+    the <em>assumed</em> $f_c$ actually reached and the spur actually nulled over PVT — exemplified by
+    the calibrated ILCM (<a href="15-ilcm.html">Page 15</a>). Without them the headline $K$ is a number on paper only.</li>
+    <li><b>Cascading splits $N$ to break the $f_0/f_c$ tradeoff.</b> A two-stage / cascaded multiplier
+    distributes the total ratio $N$ across loops, so each stage faces a smaller $f_0/f_c$ — the
+    single-loop $K$ floor (e.g. injection's $f_L\propto1/N$ shrinkage at high $N$) is sidestepped by not
+    asking one loop to do all the multiplication. This is an architecture-level move above the formula,
+    now its own engine architecture and <a href="14-cascaded.html">deep dive (Page 14)</a>.</li>
+  </ul>
+</div>
+
+<h2>5. The survey family on the thirteen-architecture map</h2>
+<p>The one family this survey still covers maps onto an existing engine slot; the four that used to be
+surveyed here are now real bars and deep dives. The table below places all five against the thirteen.</p>
+<div class="tablewrap"><table>
+<thead><tr><th>Family</th><th>Maps onto</th><th>Effective $f_c$</th><th>Fixed-BW $K$ (canonical)</th><th>What the formula misses / where to read it</th></tr></thead>
+<tbody>
+<tr>
+  <td><b>Calibrated ILCM</b> (Elkholy/Hanumolu, Helal/Perrott) — <em>now <a href="15-ilcm.html">Page 15</a></em></td>
+  <td><span class="chip c-ilcm"></span><a href="15-ilcm.html">ilcm</a> bar — doubler-widened injection corner</td>
+  <td>$\approx 2f_L$ (181 MHz)</td>
+  <td><b>1.26</b> ($\sqrt2$ below injpll)</td>
+  <td>FTL <b>guarantees</b> the corner &amp; nulls the spur; the doubler buys $2f_L$; $\Delta\omega$ / pseudo-lock and the reference spur are tones $K$ cannot see</td>
+</tr>
+<tr>
+  <td><b>Full-rate sampling PLL</b> — <em>survey, §3</em></td>
+  <td><span class="chip c-sspll"></span><a href="04-sspll.html">sspll</a> family — sampler at full rate</td>
+  <td>$f_{\mathrm{BW}}$</td>
+  <td><b>11.97</b> (same as sspll)</td>
+  <td>a sampling-rate variant, not a new $K$; shares SSPLL's high-gain sampler and input-side win</td>
+</tr>
+<tr>
+  <td><b>ADPLL / TDC</b> (Staszewski) — <em>now <a href="12-adpll.html">Page 12</a></em></td>
+  <td><span class="chip c-adpll"></span><a href="12-adpll.html">adpll</a> bar — conv corner, digital body</td>
+  <td>$f_{\mathrm{BW}}$</td>
+  <td><b>11.97</b> (same as conv)</td>
+  <td>noise-source SWAP (CP&nbsp;→&nbsp;TDC), digital input-side win, native fractional-N (= <a href="10-dtc-fractional-n.html">dtcqnc</a> kernel), PVT/integration</td>
+</tr>
+<tr>
+  <td><b>Bang-bang</b> (Da Dalt) — <em>now <a href="13-bbpll.html">Page 13</a></em></td>
+  <td><span class="chip c-bbpll"></span><a href="13-bbpll.html">bbpll</a> bar — 1-bit PD</td>
+  <td>$f_{\mathrm{BW}}$, but <em>effective</em></td>
+  <td>≈ <b>11.97</b> only while $\sigma_{\mathrm{in}}$ small</td>
+  <td><b>nonlinear gain</b> $\propto1/\sigma_{\mathrm{in}}$ → signal-dependent $f_c$; limit-cycle / hunting jitter</td>
+</tr>
+<tr>
+  <td><b>Cascaded / two-stage</b> (split-N) — <em>now <a href="14-cascaded.html">Page 14</a></em></td>
+  <td><span class="chip c-casc"></span><a href="14-cascaded.html">casc</a> bar — splits $N$ across loops</td>
+  <td>raised per stage</td>
+  <td><b>0.89</b></td>
+  <td>architecture-level move that splits $N$ to sidestep the single-loop $f_0/f_c$ floor</td>
+</tr>
+</tbody></table></div>
+
+<p>Read the table top to bottom and the survey's thesis is plain: <b>the one family it still covers is not
+a fourteenth architecture.</b> The full-rate sampling PLL is a sampling-rate variant within the SSPLL
+family — same $f_c=f_{\mathrm{BW}}$, a different point on the gain-vs-alias-immunity trade. The four
+families this page once surveyed — ADPLL, bang-bang, cascaded, and the calibrated ILCM — have earned
+their own bars and deep dives. The site's thirteen-architecture spine classifies the <em>mechanism</em>;
+this survey is the honest account of what that classification deliberately leaves out.</p>
+
+<div class="note">
+  <span class="callout-t">Beyond the thirteen — where the modern literature goes next (informational)</span>
+  <p style="margin:.2em 0 0">For completeness, three further families appear in the recent RF/CDR
+  literature. None is a fourteenth <em>mechanism</em> on the $K=c\sqrt{f_0/f_c}$ axis — each either maps
+  onto a family already here or sits outside the oscillator-based classification entirely — but a master
+  would name them: <b>(1) Synchronized-switching / charge-sampling charge pumps</b> lower the CP's
+  in-band noise by edge-tracking the reference; they are an <em>input-side</em> refinement that would map
+  onto the conv/sspll slot (same VCO high-pass, a cleaner $B$). <b>(2) Sub-sampling DLLs</b> replace the
+  oscillator's accumulating phase with a delay line that is re-referenced every cycle — excellent jitter
+  when an oscillator-free path is acceptable, but they are not phase-locked <em>oscillators</em>, so the
+  random-walk-truncation framing of this whole site does not apply. <b>(3) Single-sideband / mixing-based
+  multipliers</b> translate frequency without a feedback loop at all — no $f_c$, no VCO high-pass, outside
+  the classification. The thirteen cover the mechanisms that <em>truncate a VCO's random walk</em>; these
+  three are the honest edge of that scope, not gaps within it.</p>
+</div>
+
+<p style="margin-top:1.6em">Go to the deep dives this survey caps:
+<a href="12-adpll.html">the ADPLL</a>, <a href="13-bbpll.html">the bang-bang PLL</a>,
+<a href="14-cascaded.html">the cascaded PLL</a>, and <a href="15-ilcm.html">the calibrated ILCM</a> — the
+four families once surveyed here. Revisit the slots the survey family occupies:
+<a href="04-sspll.html">SSPLL</a> (the full-rate sampler's family) and
+<a href="08-injection-locked.html">the injection-locked PLL</a> (the corner the ILCM doubles). Then see
+all <b>thirteen</b> ranked at <a href="16-fixed-bandwidth.html">fixed bandwidth</a> and
+<a href="17-optimum-bandwidth.html">optimum bandwidth</a>, drive every knob yourself in the
+<a href="19-simulator.html">interactive simulator</a>, and find every equation and the full engine in
+the <a href="20-appendix.html">appendix</a>.</p>
+
+<!-- ===== shared script stack (identical on every page) ===== -->
+<script src="vendor/plotly/plotly.min.js" charset="utf-8"></script>
+<script defer src="vendor/katex/katex.min.js"></script>
+<script defer src="vendor/katex/contrib/auto-render.min.js"></script>
+<script src="js/pll-core.js"></script>
+<script src="js/charts.js"></script>
+<script src="js/nav.js"></script>
+<script defer src="js/katex-setup.js"></script>
+<!-- PAGE SCRIPT -->
+<script>
+/* page-specific chart drawing. Runs after nav.js has restructured the body.
+   Chart divs keep their ids. Use PLL.* (engine) + PLLCharts.* (theme).
+   This is a SURVEY page: it draws the THIRTEEN engine architectures (real bars,
+   including adpll/bbpll/casc/ilcm) and annotates the conv slot ADPLL re-implements
+   and the injpll corner the calibrated ILCM doubles. The one survey-only family
+   (full-rate sampling) adds NO engine key. Every numeric label is COMPUTED
+   from the engine so it can never drift. */
+(function () {
+  var C = PLL.COLORS, P = PLL.defaults, LBL = PLL.LABELS;
+  var fBW = P.fBW;                               // 2 MHz canonical loop
+  function lg(v) { return Math.log10(v); }       // log-axis shapes/annotations take log10 coords
+
+  // Fig 18.1 — thirteen-architecture K bars, annotating the conv slot (ADPLL re-implements it)
+  //            and the injpll corner the calibrated ILCM doubles.
+  (function () {
+    var rows = PLL.jitterRatioTable({});
+    var kConv = PLL.kArch('conv', {});
+    var kInj = PLL.kArch('injpll', {});
+    PLLCharts.plot('kBar', [{
+      type: 'bar', orientation: 'h',
+      x: rows.map(function (r) { return r.K; }).reverse(),
+      y: rows.map(function (r) { return LBL[r.arch]; }).reverse(),
+      marker: { color: rows.map(function (r) { return C[r.arch]; }).reverse() },
+      text: rows.map(function (r) { return r.K.toFixed(r.K < 1 ? 3 : 2); }).reverse(),
+      textposition: 'outside', cliponaxis: false
+    }], {
+      x: { title: 'K = σ_PLL,VCO / σ_VCO,c2c   at f_BW = ' + (fBW / 1e6).toFixed(0) + ' MHz   (lower is better)' },
+      y: {}, showlegend: false, margin: { l: 168, r: 150, t: 16, b: 50 },
+      annotations: [
+        { x: kConv, y: LBL.conv, xref: 'x', yref: 'y', ax: 42, ay: -28,
+          text: 'conv slot, K = ' + kConv.toFixed(2) + '<br>ADPLL / bang-bang re-implement it',
+          showarrow: true, arrowcolor: C.conv, arrowhead: 2, arrowsize: 1,
+          font: { color: PLLCharts.INK, size: 11 }, bgcolor: 'rgba(15,20,25,.78)',
+          bordercolor: C.conv, borderwidth: 1, borderpad: 3, align: 'left' },
+        { x: kInj, y: LBL.injpll, xref: 'x', yref: 'y', ax: 60, ay: 0,
+          text: 'injpll corner f_c ≈ f_L, K = ' + kInj.toFixed(2) + '<br>the calibrated ILCM makes it real',
+          showarrow: true, arrowcolor: C.injpll, arrowhead: 2, arrowsize: 1,
+          font: { color: PLLCharts.INK, size: 11 }, bgcolor: 'rgba(15,20,25,.78)',
+          bordercolor: C.injpll, borderwidth: 1, borderpad: 3, align: 'left' }
+      ]
+    });
+    var ro = document.getElementById('kReadout');
+    if (ro) {
+      var sigC2C = P.sigmaC2C;
+      ro.innerHTML =
+        "<div class='r'><b>" + kConv.toFixed(2) + "</b><span>K_conv = K_adpll = K_bbpll (PLL.kArch('conv')) — the conv corner f_BW = " + (fBW / 1e6).toFixed(0) + " MHz that ADPLL (Page 12) and bang-bang (Page 13) re-implement</span></div>" +
+        "<div class='r'><b>" + kInj.toFixed(2) + "</b><span>K_injpll (PLL.kArch('injpll')) — the corner f_L = " + (PLL.fL({}) / 1e6).toFixed(1) + " MHz that the calibrated ILCM widens with a doubler</span></div>" +
+        "<div class='r'><b>" + PLL.kArch('ilcm', {}).toFixed(2) + "</b><span>K_ilcm (PLL.kArch('ilcm')) — the doubler-widened corner 2f_L = " + (PLL.fcArch('ilcm', {}) / 1e6).toFixed(0) + " MHz, now a real bar &amp; deep dive (Page 15)</span></div>" +
+        "<div class='r'><b>" + PLL.kArch('casc', {}).toFixed(2) + "</b><span>K_casc (PLL.kArch('casc')) — split-N, now a real bar &amp; deep dive (Page 14)</span></div>" +
+        "<div class='r'><b>13</b><span>engine architectures on this chart — the full-rate sampling family is survey context, not a fourteenth bar</span></div>";
+    }
+  })();
+
+  // Fig 18.2 — injection corner f_L vs the calibrated-ILCM doubler corner 2f_L (full dive: Page 15).
+  (function () {
+    var ij = PLL.phaseNoise('injpll', {});
+    var il = PLL.phaseNoise('ilcm', {});
+    var fL = PLL.fL({});
+    var fc2 = PLL.fcArch('ilcm', {});
+    var traces = [
+      { x: ij.f, y: ij.free, name: 'free-running VCO', mode: 'lines',
+        line: { color: C.injpll, width: 1.5, dash: 'dash' } },
+      { x: ij.f, y: ij.L, name: 'Injection-locked PLL (corner f_c ≈ f_L)', mode: 'lines',
+        line: { color: C.injpll, width: 2.2 } },
+      { x: il.f, y: il.L, name: 'Calibrated ILCM (corner 2f_L, Page 15)', mode: 'lines',
+        line: { color: C.ilcm, width: 2.6 } }
+    ];
+    PLLCharts.plot('pn', traces, {
+      x: { type: 'log', title: 'Offset frequency (Hz)' },
+      y: { title: 'L(f)  (dBc/Hz)' }, legendH: true,
+      shapes: [PLLCharts.vline(lg(fL), C.injpll), PLLCharts.vline(lg(fc2), C.ilcm, 'dash')],
+      annotations: [
+        PLLCharts.ann(lg(fL), 0.10, ' f_L = ' + (fL / 1e6).toFixed(1) + ' MHz', C.injpll),
+        PLLCharts.ann(lg(fc2), 0.04, ' 2f_L = ' + (fc2 / 1e6).toFixed(0) + ' MHz', C.ilcm),
+        PLLCharts.ann(lg(fL / 22), 0.74, 'reference spur is a tone —<br>the FTL nulls it over PVT', C.sspll)
+      ]
+    });
+  })();
+})();
+</script>
+</body>
+</html>

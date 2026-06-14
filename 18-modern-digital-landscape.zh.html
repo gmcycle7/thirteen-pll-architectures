@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="一篇收束十三種引擎深入頁的前沿 survey：full-rate sampling PLL（sspll 家族的變體，sub-sampling vs full-rate 的取捨）——當作 survey-only 脈絡、而非引擎鍵——並誠實交代主公式 K = c·√(f0/fc) 捕捉到什麼、又遺漏了什麼，指向那四個從本 survey 升格的深入頁：ADPLL（第 12 頁）、bang-bang（第 13 頁）、cascaded（第 14 頁）、校準過的 ILCM（第 15 頁）。">
+<link rel="icon" href="favicon.svg">
+<title>現代數位 PLL 全景 — 校正型 ILCM、Full-Rate Sampling 與公式漏掉什麼 | 十三種 PLL 架構</title>
+<link rel="stylesheet" href="vendor/katex/katex.min.css">
+<link rel="stylesheet" href="css/site.css">
+</head>
+<body data-page="18" data-lang="zh">
+
+<!-- CONTENT -->
+<div class="crumb">第 18 頁 · 前沿 survey · 收束十三種深入頁</div>
+<h1>現代數位 PLL 全景<br><span style="font-size:.6em;color:var(--ink-dim)">前沿 survey——full-rate sampling PLL、那些升格為深入頁的家族，以及主公式漏掉了什麼</span></h1>
+<p class="subtitle">前面十三種深入頁（<a href="03-conventional-pll.zh.html">第 3–15 頁</a>）
+建立並排序了 <b>十三</b> 種引擎架構，靠的是同一個
+軸：對 VCO 相位施加高通的那個機制，其有效轉角為 $f_c$，使得
+$K=c\sqrt{f_0/f_c}$。那面透鏡很銳利，但它就是一面透鏡——它只把一件事看得清楚。本 survey 以現代數位
+文獻中那個<em>不是</em>自成一格引擎架構的部分，來收束這些深入頁：<b>full-rate sampling PLL</b>
+（<a href="04-sspll.zh.html">第 4 頁</a>的 sub-sampling 變體）——當作<em>脈絡</em>、而非新的 $K$——
+再加上整個網站一路鋪陳到此的綜論：<b>$K=c\sqrt{f_0/f_c}$ 刻意
+沒能捕捉到什麼？</b>有四個<em>曾經</em>只活在這頁 survey 上的家族，如今已是有自己長條與深入頁的完整
+引擎架構——<a href="12-adpll.zh.html">ADPLL</a>、<a href="13-bbpll.zh.html">bang-bang PLL</a>、
+<a href="14-cascaded.zh.html">cascaded PLL</a>，以及最近的
+<a href="15-ilcm.zh.html">校準過的 ILCM</a>——所以這裡只給它們一個短指引，完整內容在那裡。</p>
+
+<div class="note">
+  <span class="callout-t">怎麼讀這一頁——這十三種深入頁掙來的 survey</span>
+  <p style="margin:.2em 0 0">有 <b>十三</b> 種引擎架構
+  （<a href="03-conventional-pll.zh.html">conv</a>、<a href="04-sspll.zh.html">sspll</a>、afpll、fpec、
+  <a href="07-mdll.zh.html">mdll</a>、<a href="08-injection-locked.zh.html">injpll</a>、
+  <a href="09-fir-fractional-n.zh.html">firfn</a>、<a href="10-dtc-fractional-n.zh.html">dtcqnc</a>、
+  <a href="11-reference-oversampling.zh.html">ospll</a>、<a href="12-adpll.zh.html">adpll</a>、
+  <a href="13-bbpll.zh.html">bbpll</a>、<a href="14-cascaded.zh.html">casc</a>、
+  <a href="15-ilcm.zh.html">ilcm</a>），本頁的圖表列舉的正是
+  這十三個引擎鍵——包含真正的 ADPLL、bang-bang、cascaded、校準過的 ILCM 長條。本頁<b>不</b>加第十四個鍵。
+  它涵蓋一個<em>映到</em>那十三種、而非把它們延伸的家族：<b>full-rate sampling PLL</b>，那是
+  <a href="04-sspll.zh.html">SSPLL</a> 的 sub-sampling 機制跑在全速上。ADPLL、bang-bang、cascaded、以及
+  校準過的 ILCM——一度在此被 survey——如今各自成為深入頁
+  （<a href="12-adpll.zh.html">第 12 頁</a>、<a href="13-bbpll.zh.html">第 13 頁</a>、
+  <a href="14-cascaded.zh.html">第 14 頁</a>、<a href="15-ilcm.zh.html">第 15 頁</a>）；下方它們只以短指引出現。</p>
+</div>
+
+<h2>1. 兩個如今各自成為深入頁的家族——短指引</h2>
+<p>這頁 survey 過去曾長篇介紹 ADPLL 與 bang-bang PLL。兩者都已升格為完整的引擎架構，在每張圖上
+都有自己的長條，也各有自己的深入頁，所以這裡只給一個指引——完整的推導、論文依據與例題請讀連結頁。</p>
+
+<p><b>ADPLL / TDC-based 數位 PLL → <a href="12-adpll.zh.html">如今是第 12 頁的完整深入頁</a>。</b>
+all-digital PLL 把 conventional 迴路的每一個類比區塊替換成數位對應物
+（PFD+CP&nbsp;→&nbsp;TDC、類比 loop filter&nbsp;→&nbsp;數位 filter、VCO&nbsp;→&nbsp;DCO），但它共用
+<em>conventional</em> 那個 VCO 抑制槽位：$f_{c,\mathrm{ADPLL}}=f_{\mathrm{BW}}$，所以它的長條讀出
+$K=11.97$，與 <code>conv</code> 相同。它的勝利不是更小的 $K$——而是雜訊源的<em>swap</em>：
+charge-pump current noise 讓位給數位的 <b>TDC quantization noise</b>（外加公式從不計分的原生
+fractional-N 與 PVT/整合度穩健性）。轉角不變；移動的是 input-referred 底層與矽本身。
+<a href="12-adpll.zh.html">第 12 頁</a>完整推導之，並以 Staszewski 2004/2005 為依據。</p>
+
+<p><b>Bang-bang PLL → <a href="13-bbpll.zh.html">如今是第 13 頁的完整深入頁</a>。</b>一個 bang-bang
+迴路把線性 PD 換成一個單一的 <b>1-bit</b> phase detector——一個 flip-flop，只回報相位誤差的
+<em>正負號</em>。它在輸入安靜時的小訊號增益極為巨大（所以它也坐在 conventional 槽位，
+$K\approx11.97$），但那個增益是<b>非線性且訊號相依</b>的：它隨 $\propto1/\sigma_{\mathrm{in}}$ 下降，
+所以有效轉角 $f_c$ 是你正在編列預算的那個 jitter 的函數，而隨著輸入劣化，迴路滑向
+limit-cycle / hunting jitter。<a href="13-bbpll.zh.html">第 13 頁</a>展開那個非線性增益，並以
+Da Dalt 2005 為依據；下方 §4 的綜論把這個教訓帶進公式的非線性增益盲點。</p>
+
+<div id="kBar" class="chart"></div>
+<p class="figcap"><b>圖 18.1 — 十三種引擎的 $K$。</b>取自標準工作點的 <code>PLL.jitterRatioTable</code>
+（$f_0=14.4$ GHz、$f_{\mathrm{BW}}=2$ MHz、$\sigma_{\mathrm{VCO,c2c}}=30$ fs）。十三種架構如今
+全部有真正的長條——包含 <b>ADPLL</b>、<b>bang-bang</b>、<b>cascaded</b>、以及<b>校準過的 ILCM</b>。箭頭標出
+conventional 槽位 $K=11.97$，ADPLL 原封不動地重新實作它、bang-bang 也活在裡面
+（後者只在輸入 jitter 很小的時候；<a href="13-bbpll.zh.html">第 13 頁</a>），以及 <b>校準過的 ILCM</b>
+（如今自成一條長條；<a href="15-ilcm.zh.html">第 15 頁</a>）用 reference doubler 拉寬到 $2f_L$ 的那個
+injpll 轉角。越低越好；直接作用於 VCO 的架構
+（ilcm/mdll/injpll/firfn/dtcqnc/casc）贏下這條軸。</p>
+<div class="readout" id="kReadout">computing engine values…</div>
+
+<h2>2. 校準過的 Injection-Locked Clock Multiplier（ILCM）——如今是一頁完整深入頁（第 15 頁）</h2>
+<p>校準過的 ILCM 在此被 survey 了好幾輪，作為「讓 injpll 轉角成真的那塊矽」。它如今已
+<b>升格為一個完整的引擎架構與深入頁</b>（<a href="15-ilcm.zh.html">第 15 頁</a>），所以這一節現在只是一個短指引。
+扼要地說：ILCM 取用 injection-locked PLL 那個直接作用於 VCO 的機制（<a href="08-injection-locked.zh.html">第 8 頁</a>），
+並把限制它的兩個實務瓶頸工程掉——一個 <b>reference doubler</b> 在 $2f_{\mathrm{ref}}$ 注入，使修正每隔一半的時間
+就落下一次，把 VCO 抑制轉角拉寬到 $2f_L=181$ MHz（$K_{\mathrm{ilcm}}=0.141\sqrt{f_0/2f_L}\approx\mathbf{1.26}$，
+比純 injection 的 1.78 好 $\sqrt2$），以及一個 <b>背景 frequency-tracking loop</b> 把自由運行頻率
+保持居中於 $N f_{\mathrm{ref}}$，把 reference spur 抵銷到 $-70$ dBc，並在 PVT 範圍內守住轉角。因為抑制是
+直接的，它停在 input-noise floor 上、達到 $\approx\mathbf{46}$ fs——<b>十三種裡最低的最佳頻寬 jitter</b>。
+完整推導、FTL/doubler/spur 的各層 calibration，以及論文（Elkholy/Hanumolu 2015/2019、Helal/Perrott 2009）
+都在<a href="15-ilcm.zh.html">第 15 頁</a>。</p>
+
+<div class="key">
+  <span class="callout-t">為什麼它掙到自己的一頁——它在此仍帶著的教訓</span>
+  <p style="margin:.2em 0 0">ILCM 是本 survey 反覆出現的主題最乾淨的例子：那套保證一個 $f_c$ 的
+  <em>calibration</em> 機制，永遠不出現在 $K=c\sqrt{f_0/f_c}$ 裡。背景 frequency-tracking loop 不改變
+  轉角——它讓假設的 $\theta_0\approx0$、進而讓假設的轉角，在溫度範圍內<em>成真且無 spur</em>。沒有它，
+  頭條的 $K$ 只是一個紙上的數字。那個盲點被帶進公式漏掉的四件事之一（下方 §4），如今由一個完整架構、
+  而非一個 survey 旁註來例示。</p>
+</div>
+
+<div id="pn" class="chart tall"></div>
+<p class="figcap"><b>圖 18.2 — injection 轉角 $f_L$，以及校準過的 ILCM 所達到的 doubler 拉寬轉角 $2f_L$。</b>取自
+<code>PLL.phaseNoise('injpll',&nbsp;{})</code> 與 <code>PLL.phaseNoise('ilcm',&nbsp;{})</code>，對照自由運行線。
+純 injection 的高通轉角坐在 lock range $f_c\approx f_L$（90.7 MHz、$K_{\mathrm{inj}}\approx1.78$）；校準過的
+ILCM 的 reference doubler 在 $2f_{\mathrm{ref}}$ 注入，把轉角往外推到 $2f_L=181$ MHz
+（$K_{\mathrm{ilcm}}\approx1.26$，那條玫瑰色線，完整推導在<a href="15-ilcm.zh.html">第 15 頁</a>）。
+背景 frequency-tracking loop 才是那個在 PVT 範圍內<em>把</em>迴路<em>留在</em>那個轉角上、並抵銷
+reference spur（那條離散 tone）的東西——這正是 $K=c\sqrt{f_0/f_c}$ 看不見的失效模式，因為它是一條譜線、
+不屬於那個 random 積分。</p>
+
+<h2>3. Full-rate sampling PLL——一個 SSPLL 家族變體，不是新的 $K$</h2>
+<p>有一個家族把 survey 補齊，而它乾淨地映到一個既有槽位。一個 <b>full-rate sampling PLL</b>
+使用與 <a href="04-sspll.zh.html">第 4 頁那個 sub-sampling PLL</a> 相同的偵測機制——一個直接讀取
+振盪器（或參考）的 sampler，以高、<em>線性</em>、無雜訊的增益把相位誤差轉成一個取樣電壓，且相位
+路徑上沒有 frequency divider——但它以<em>全</em>速取樣，而非每 $N$ 個週期 sub-sample 一次。機制、
+以及隨之而來的 VCO 抑制轉角，就是 SSPLL 的：$f_c=f_{\mathrm{BW}}$，所以它不加新的 $K$。它是
+<code>sspll</code> 家族裡的一個取樣率變體，而不是第十四種架構。但 sub-sampling-vs-full-rate 的選擇
+是一個值得攤開講的真實工程軸，因為它恰恰權衡了當初買 sampler 換來的那兩樣東西：detector gain
+與 alias immunity。</p>
+
+<h3>3.1 Sub-sampling vs full-rate——取樣率究竟買到什麼</h3>
+<p>兩種 sampler 都利用同一招：一個 sampling phase detector <em>直接</em>讀取高頻輸出，相位路徑上沒有
+divider，所以那個在 conventional 迴路中主宰一切的 divider $\times N^2$ 雜訊放大，根本不會發生
+（<a href="04-sspll.zh.html">第 4 頁</a>，§2）。差別在於它們<em>看的是哪些 edge</em>。</p>
+<ul>
+  <li><b>Sub-sampling（第 4 頁）。</b>sampler 每個<em>參考</em>週期觸發一次，讀取落在那個視窗裡的 $N$ 個
+  輸出 edge 之一。detector gain 極為巨大——14.4-GHz 正弦波被取樣的斜率很陡——而那個高增益，正是把
+  input-referred PD/CP 雜訊壓下去的東西（引擎的 $G_{ss}=6$ 輸入側勝利）。代價是：sampler 看到的輸出被
+  <em>aliased</em> 到 baseband，所以需要一個並聯的 frequency-locked loop（FLL）把它保持在正確的 edge 上，
+  而任何 sampler 非線性都會把高頻內容折回帶內。</li>
+  <li><b>Full-rate。</b>sampler 在<em>每一個</em>輸出（或每一個參考）edge 上觸發——沒有 sub-sampling、
+  沒有對想要的 edge 的 aliasing，所以輔助 FLL 可以更輕、或乾脆省掉，而 acquisition range 更寬。代價付在
+  sampler 上：把它跑在全速會抬高它自己的 thermal 與 kickback noise，而每次取樣的增益低於 sub-sampled 斜率，
+  所以輸入側的平均化因子通常<em>小於</em> sub-sampling 的。你拿一部分的 $\sqrt{G}$ 雜訊勝利，換來穩健性
+  與一個更簡單的 frequency-acquisition 故事。</li>
+</ul>
+<p>關鍵在於，<b>兩個動作都不碰 VCO 抑制轉角</b>。塑形 VCO 相位的那個高通，仍由迴路頻寬 $f_{\mathrm{BW}}$
+設定，所以兩者在標準的 2-MHz 工作點上都坐在 $K=0.141\sqrt{f_0/f_{\mathrm{BW}}}\approx11.97$——與 conventional
+和 SSPLL 相同。取樣率是一個<em>輸入側</em>與 <em>acquisition</em> 的旋鈕：它改變有多少 PD/CP 雜訊被平均掉
+（移動最佳頻寬落在哪裡，正如 $G_{ss}$ 在 <a href="17-optimum-bandwidth.zh.html">第 17 頁</a>的 U 曲線裡所做的），
+以及迴路怎麼取得 lock，但不改變 $K$ 所計分的那個 $f_c$。這正是 survey 把它歸在 <code>sspll</code> 底下、
+而非給它自己一條長條的原因。</p>
+
+<div class="note">
+  <span class="callout-t">WORKED CONTRAST——為什麼取樣率是最佳 BW 旋鈕、不是 $K$ 旋鈕</span>
+  <p style="margin:.2em 0 0">在固定 2-MHz 頻寬下，full-rate 與 sub-sampling 都讀出
+  $K=0.141\sqrt{14.4\times10^9/2\times10^6}=11.97$ → 359 fs 的 VCO 殘量：轉角對兩者都是 $f_{\mathrm{BW}}$，
+  所以 VCO 軸分辨不出它們。差別只在<em>最佳</em>頻寬處、透過輸入側因子 $G$ 顯現：sub-sampling 較大的
+  $G_{ss}$ 讓 $f_{\mathrm{BW,opt}}$ 升得更高（$\propto\sqrt G$），到達 133 fs
+  （<a href="17-optimum-bandwidth.zh.html">第 17 頁</a>），而一個 $G$ 較小的 full-rate sampler 在較低的頻寬
+  上最佳化、底層也略高。相同的 $K$、不同的最佳——這是最乾淨的例證，說明主公式的 VCO 分數與真實的
+  total-jitter 最佳是兩個不同的量測。</p>
+</div>
+
+<h2>4. 主公式漏掉了什麼——綜論</h2>
+<p>這是整個網站一路鋪陳到此的綜論：$K=c\sqrt{f_0/f_c}$ 是一個 <em>random-jitter VCO 抑制</em>
+分數，而有四件重要的事落在它之外。每一件如今都由一頁完整的深入頁例示。把這張
+清單當作本站透鏡的邊界帶著走。</p>
+
+<div class="warnbox">
+  <span class="callout-t">$K=c\sqrt{f_0/f_c}$ 沒能捕捉的四件事</span>
+  <ul style="margin:.3em 0 0">
+    <li><b>確定性 spur 是 tone，不是積分。</b>reference spur、fractional spur、以及
+    pseudo-lock tone（ILCM、fractional-N、injection）都是<em>離散的譜線</em>，不屬於那個
+    random 的 $K\!\cdot\!\sigma_{\mathrm{VCO,c2c}}$ 積分。它們需要自己的預算（dBc，而非積分 jitter 的
+    fs），而且可以在不動到 $K$ 的情況下主宰一個 spur-limited 規格——由校準過的 ILCM 的
+    reference spur 例示（<a href="15-ilcm.zh.html">第 15 頁</a>，§3）。</li>
+    <li><b>非線性 / 訊號相依增益。</b>$f_c$ 被假設為一個固定的數；bang-bang 迴路的有效轉角是
+    $\propto1/\sigma_{\mathrm{in}}$，是你正在編列預算的那個 jitter 的函數。你沒辦法從一根長條讀出它的
+    表現——如今是 <a href="13-bbpll.zh.html">bang-bang 深入頁（第 13 頁）</a>的主題。</li>
+    <li><b>calibration loop 保證 $f_c$；它不創造 $f_c$。</b>ILCM 的 frequency-tracking
+    loop、DTC 的背景 gain calibration——這些永遠不會以一個 $f_c$ 的身分出現。它們的工作是讓
+    <em>假設的</em> $f_c$ 真正達到、且 spur 真正在 PVT 範圍內被抵銷——由校準過的 ILCM 例示
+    （<a href="15-ilcm.zh.html">第 15 頁</a>）。沒有它們，頭條的 $K$ 只是一個紙上的數字。</li>
+    <li><b>cascading 把 $N$ 切開，以打破 $f_0/f_c$ 的取捨。</b>一個兩級 / cascaded
+    multiplier 把總比值 $N$ 分配給多個迴路，使每一級面對一個更小的 $f_0/f_c$——
+    單迴路的 $K$ 底層（例如 injection 在高 $N$ 下 $f_L\propto1/N$ 的縮水）被一個「不
+    要求單一迴路做完全部倍頻」的做法繞過。這是一個位在公式之上的架構層級手筆，如今自成一個引擎架構與
+    <a href="14-cascaded.zh.html">深入頁（第 14 頁）</a>。</li>
+  </ul>
+</div>
+
+<h2>5. survey 家族落在十三架構地圖上</h2>
+<p>本 survey 仍涵蓋的那一個家族映到既有的引擎槽位；曾在此被 survey 的那四個如今是真正的長條與深入頁。
+下表把這五者擺到十三種之上。</p>
+<div class="tablewrap"><table>
+<thead><tr><th>家族</th><th>映到</th><th>有效 $f_c$</th><th>固定 BW 的 $K$（標準工作點）</th><th>公式漏掉什麼 / 去哪讀</th></tr></thead>
+<tbody>
+<tr>
+  <td><b>校準過的 ILCM</b>（Elkholy/Hanumolu、Helal/Perrott）——<em>如今是<a href="15-ilcm.zh.html">第 15 頁</a></em></td>
+  <td><span class="chip c-ilcm"></span><a href="15-ilcm.zh.html">ilcm</a> 長條——doubler 拉寬的 injection 轉角</td>
+  <td>$\approx 2f_L$（181 MHz）</td>
+  <td><b>1.26</b>（比 injpll 低 $\sqrt2$）</td>
+  <td>FTL <b>保證</b>轉角並抵銷 spur；doubler 買到 $2f_L$；$\Delta\omega$ / pseudo-lock 與 reference spur 是 $K$ 看不見的 tone</td>
+</tr>
+<tr>
+  <td><b>Full-rate sampling PLL</b>——<em>survey，§3</em></td>
+  <td><span class="chip c-sspll"></span><a href="04-sspll.zh.html">sspll</a> 家族——sampler 跑在全速</td>
+  <td>$f_{\mathrm{BW}}$</td>
+  <td><b>11.97</b>（同 sspll）</td>
+  <td>一個取樣率變體，不是新的 $K$；共用 SSPLL 的高增益 sampler 與輸入側勝利</td>
+</tr>
+<tr>
+  <td><b>ADPLL / TDC</b>（Staszewski）——<em>如今是<a href="12-adpll.zh.html">第 12 頁</a></em></td>
+  <td><span class="chip c-adpll"></span><a href="12-adpll.zh.html">adpll</a> 長條——conv 轉角、數位身軀</td>
+  <td>$f_{\mathrm{BW}}$</td>
+  <td><b>11.97</b>（同 conv）</td>
+  <td>雜訊源 SWAP（CP&nbsp;→&nbsp;TDC）、數位輸入側勝利、原生 fractional-N（= <a href="10-dtc-fractional-n.zh.html">dtcqnc</a> 內核）、PVT/整合度</td>
+</tr>
+<tr>
+  <td><b>Bang-bang</b>（Da Dalt）——<em>如今是<a href="13-bbpll.zh.html">第 13 頁</a></em></td>
+  <td><span class="chip c-bbpll"></span><a href="13-bbpll.zh.html">bbpll</a> 長條——1-bit PD</td>
+  <td>$f_{\mathrm{BW}}$，但是<em>有效的</em></td>
+  <td>≈ <b>11.97</b>，僅在 $\sigma_{\mathrm{in}}$ 小時</td>
+  <td><b>非線性增益</b> $\propto1/\sigma_{\mathrm{in}}$ → 訊號相依 $f_c$；limit-cycle / hunting jitter</td>
+</tr>
+<tr>
+  <td><b>Cascaded / 兩級</b>（split-N）——<em>如今是<a href="14-cascaded.zh.html">第 14 頁</a></em></td>
+  <td><span class="chip c-casc"></span><a href="14-cascaded.zh.html">casc</a> 長條——把 $N$ 分到多個迴路</td>
+  <td>每級被抬高</td>
+  <td><b>0.89</b></td>
+  <td>把 $N$ 切開、繞過單迴路 $f_0/f_c$ 底層的架構層級手筆</td>
+</tr>
+</tbody></table></div>
+
+<p>把這張表從上讀到下，這篇 survey 的論點就一目了然：<b>它仍涵蓋的那一個家族不是第十四種
+架構。</b>full-rate sampling PLL 是 SSPLL 家族裡的一個取樣率變體——相同的 $f_c=f_{\mathrm{BW}}$，
+在 gain-vs-alias-immunity 取捨上的一個不同的點。這頁曾經 survey 的那四個家族——ADPLL、bang-bang、
+cascaded、以及校準過的 ILCM——已掙得自己的長條與深入頁。本站的十三架構脊樑依<em>機制</em>
+來分類；本 survey 是關於那套分類刻意略去什麼的誠實交代。</p>
+
+<div class="note">
+  <span class="callout-t">十三種之外 —— 現代文獻接下來往哪走（資訊性）</span>
+  <p style="margin:.2em 0 0">為求完整，近期 RF/CDR 文獻裡還有三個家族。它們都不是 $K=c\sqrt{f_0/f_c}$
+  軸上的第十四種<em>機制</em> —— 每一個要嘛對映到這裡已有的家族，要嘛完全落在以振盪器為本的分類之外
+  —— 但一位大師會點名它們：<b>(1) Synchronized-switching／charge-sampling 的 charge pump</b>，藉由
+  edge-tracking 參考來降低 CP 的頻帶內雜訊；這是個<em>輸入側</em>的精修，會對映到 conv/sspll 槽位
+  （相同的 VCO 高通、更乾淨的 $B$）。<b>(2) Sub-sampling DLL</b> 用一條每個 cycle 重新對參考的延遲線，
+  取代振盪器累積的相位 —— 在可接受無振盪器路徑時 jitter 極佳，但它們不是 phase-locked <em>oscillator</em>，
+  所以本站整套「截斷 VCO random walk」的框架並不適用。<b>(3) Single-sideband／以混頻為本的倍頻器</b>
+  完全沒有回授迴路就平移頻率 —— 沒有 $f_c$、沒有 VCO 高通，落在分類之外。這十三種涵蓋了<em>截斷 VCO
+  random walk</em> 的那些機制；這三個是那個範圍誠實的邊界，而非範圍內的缺口。</p>
+</div>
+
+<p style="margin-top:1.6em">去這篇 survey 所收束的深入頁：
+<a href="12-adpll.zh.html">ADPLL</a>、<a href="13-bbpll.zh.html">bang-bang PLL</a>、
+<a href="14-cascaded.zh.html">cascaded PLL</a>，以及<a href="15-ilcm.zh.html">校準過的 ILCM</a>——曾在此被
+survey 的那四個家族。重訪 survey 家族所佔據的槽位：
+<a href="04-sspll.zh.html">SSPLL</a>（full-rate sampler 的家族）與
+<a href="08-injection-locked.zh.html">injection-locked PLL</a>（ILCM 加倍的那個轉角）。然後
+在<a href="16-fixed-bandwidth.zh.html">固定頻寬</a>與
+<a href="17-optimum-bandwidth.zh.html">最佳頻寬</a>看全部 <b>十三</b> 種被排序，在
+<a href="19-simulator.zh.html">互動模擬器</a>裡親自驅動每一個旋鈕，並在
+<a href="20-appendix.zh.html">附錄</a>找到每一條方程式與完整引擎。</p>
+
+<!-- ===== shared script stack (identical on every page) ===== -->
+<script src="vendor/plotly/plotly.min.js" charset="utf-8"></script>
+<script defer src="vendor/katex/katex.min.js"></script>
+<script defer src="vendor/katex/contrib/auto-render.min.js"></script>
+<script src="js/pll-core.js"></script>
+<script src="js/charts.js"></script>
+<script src="js/nav.js"></script>
+<script defer src="js/katex-setup.js"></script>
+<!-- PAGE SCRIPT -->
+<script>
+/* page-specific chart drawing. Runs after nav.js has restructured the body.
+   Chart divs keep their ids. Use PLL.* (engine) + PLLCharts.* (theme).
+   This is a SURVEY page: it draws the THIRTEEN engine architectures (real bars,
+   including adpll/bbpll/casc/ilcm) and annotates the conv slot ADPLL re-implements
+   and the injpll corner the calibrated ILCM doubles. The one survey-only family
+   (full-rate sampling) adds NO engine key. Every numeric label is COMPUTED
+   from the engine so it can never drift. */
+(function () {
+  var C = PLL.COLORS, P = PLL.defaults, LBL = PLL.LABELS;
+  var fBW = P.fBW;                               // 2 MHz canonical loop
+  function lg(v) { return Math.log10(v); }       // log-axis shapes/annotations take log10 coords
+
+  // Fig 18.1 — thirteen-architecture K bars, annotating the conv slot (ADPLL re-implements it)
+  //            and the injpll corner the calibrated ILCM doubles.
+  (function () {
+    var rows = PLL.jitterRatioTable({});
+    var kConv = PLL.kArch('conv', {});
+    var kInj = PLL.kArch('injpll', {});
+    PLLCharts.plot('kBar', [{
+      type: 'bar', orientation: 'h',
+      x: rows.map(function (r) { return r.K; }).reverse(),
+      y: rows.map(function (r) { return LBL[r.arch]; }).reverse(),
+      marker: { color: rows.map(function (r) { return C[r.arch]; }).reverse() },
+      text: rows.map(function (r) { return r.K.toFixed(r.K < 1 ? 3 : 2); }).reverse(),
+      textposition: 'outside', cliponaxis: false
+    }], {
+      x: { title: 'K = σ_PLL,VCO / σ_VCO,c2c   at f_BW = ' + (fBW / 1e6).toFixed(0) + ' MHz   (lower is better)' },
+      y: {}, showlegend: false, margin: { l: 168, r: 150, t: 16, b: 50 },
+      annotations: [
+        { x: kConv, y: LBL.conv, xref: 'x', yref: 'y', ax: 42, ay: -28,
+          text: 'conv slot, K = ' + kConv.toFixed(2) + '<br>ADPLL / bang-bang re-implement it',
+          showarrow: true, arrowcolor: C.conv, arrowhead: 2, arrowsize: 1,
+          font: { color: PLLCharts.INK, size: 11 }, bgcolor: 'rgba(15,20,25,.78)',
+          bordercolor: C.conv, borderwidth: 1, borderpad: 3, align: 'left' },
+        { x: kInj, y: LBL.injpll, xref: 'x', yref: 'y', ax: 60, ay: 0,
+          text: 'injpll corner f_c ≈ f_L, K = ' + kInj.toFixed(2) + '<br>the calibrated ILCM makes it real',
+          showarrow: true, arrowcolor: C.injpll, arrowhead: 2, arrowsize: 1,
+          font: { color: PLLCharts.INK, size: 11 }, bgcolor: 'rgba(15,20,25,.78)',
+          bordercolor: C.injpll, borderwidth: 1, borderpad: 3, align: 'left' }
+      ]
+    });
+    var ro = document.getElementById('kReadout');
+    if (ro) {
+      var sigC2C = P.sigmaC2C;
+      ro.innerHTML =
+        "<div class='r'><b>" + kConv.toFixed(2) + "</b><span>K_conv = K_adpll = K_bbpll (PLL.kArch('conv')) — the conv corner f_BW = " + (fBW / 1e6).toFixed(0) + " MHz that ADPLL (Page 12) and bang-bang (Page 13) re-implement</span></div>" +
+        "<div class='r'><b>" + kInj.toFixed(2) + "</b><span>K_injpll (PLL.kArch('injpll')) — the corner f_L = " + (PLL.fL({}) / 1e6).toFixed(1) + " MHz that the calibrated ILCM widens with a doubler</span></div>" +
+        "<div class='r'><b>" + PLL.kArch('ilcm', {}).toFixed(2) + "</b><span>K_ilcm (PLL.kArch('ilcm')) — the doubler-widened corner 2f_L = " + (PLL.fcArch('ilcm', {}) / 1e6).toFixed(0) + " MHz, now a real bar &amp; deep dive (Page 15)</span></div>" +
+        "<div class='r'><b>" + PLL.kArch('casc', {}).toFixed(2) + "</b><span>K_casc (PLL.kArch('casc')) — split-N, now a real bar &amp; deep dive (Page 14)</span></div>" +
+        "<div class='r'><b>13</b><span>engine architectures on this chart — the full-rate sampling family is survey context, not a fourteenth bar</span></div>";
+    }
+  })();
+
+  // Fig 18.2 — injection corner f_L vs the calibrated-ILCM doubler corner 2f_L (full dive: Page 15).
+  (function () {
+    var ij = PLL.phaseNoise('injpll', {});
+    var il = PLL.phaseNoise('ilcm', {});
+    var fL = PLL.fL({});
+    var fc2 = PLL.fcArch('ilcm', {});
+    var traces = [
+      { x: ij.f, y: ij.free, name: 'free-running VCO', mode: 'lines',
+        line: { color: C.injpll, width: 1.5, dash: 'dash' } },
+      { x: ij.f, y: ij.L, name: 'Injection-locked PLL (corner f_c ≈ f_L)', mode: 'lines',
+        line: { color: C.injpll, width: 2.2 } },
+      { x: il.f, y: il.L, name: 'Calibrated ILCM (corner 2f_L, Page 15)', mode: 'lines',
+        line: { color: C.ilcm, width: 2.6 } }
+    ];
+    PLLCharts.plot('pn', traces, {
+      x: { type: 'log', title: 'Offset frequency (Hz)' },
+      y: { title: 'L(f)  (dBc/Hz)' }, legendH: true,
+      shapes: [PLLCharts.vline(lg(fL), C.injpll), PLLCharts.vline(lg(fc2), C.ilcm, 'dash')],
+      annotations: [
+        PLLCharts.ann(lg(fL), 0.10, ' f_L = ' + (fL / 1e6).toFixed(1) + ' MHz', C.injpll),
+        PLLCharts.ann(lg(fc2), 0.04, ' 2f_L = ' + (fc2 / 1e6).toFixed(0) + ' MHz', C.ilcm),
+        PLLCharts.ann(lg(fL / 22), 0.74, 'reference spur is a tone —<br>the FTL nulls it over PVT', C.sspll)
+      ]
+    });
+  })();
+})();
+</script>
+</body>
+</html>

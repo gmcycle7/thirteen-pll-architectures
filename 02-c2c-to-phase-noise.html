@@ -1,0 +1,590 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="How one cycle-to-cycle jitter number (30 fs at f0 = 14.4 GHz) becomes the entire 1/f^2 free-running VCO phase-noise line via the random-walk (Wiener) model, with full derivations, worked numbers (D = 6.48e-18 s, L(1 MHz) = -91.7 dBc/Hz), runnable NumPy checks, and the master-formula corner preview for all thirteen architectures.">
+<link rel="icon" href="favicon.svg">
+<title>From VCO C2C Jitter to Phase Noise | Thirteen PLL Architectures</title>
+<link rel="stylesheet" href="vendor/katex/katex.min.css">
+<link rel="stylesheet" href="css/site.css">
+</head>
+<body data-page="02">
+
+<!-- CONTENT -->
+<div class="crumb">Page 2 · Free-running VCO · the random-walk model behind every later page</div>
+<h1>From VCO Cycle-to-Cycle Jitter to Phase Noise</h1>
+<p class="subtitle">A free-running oscillator has no reference to lean on, so its timing error is a
+random walk — a Wiener process whose variance grows without bound. This page shows, step by step,
+how that single picture turns <em>one</em> measured number, $\sigma_{\mathrm{VCO,c2c}}$, into an
+<em>entire</em> phase-noise line with the canonical $1/f^2$ (−20 dB/dec) slope, and then derives the
+master integral that every later page reuses. Each of the thirteen architectures in this comparison is,
+at bottom, a machine for truncating that walk; Pages 3–15 simply ask <em>where</em> each one cuts it
+off.</p>
+
+<div class="key">
+  <span class="callout-t">The punchline first</span>
+  <p style="margin:.2em 0 0">For a free-running VCO the per-cycle timing variance $\sigma_T^2$ is the
+  <em>only</em> degree of freedom. It fixes the diffusion rate $D$, which fixes the timing-jitter PSD,
+  which fixes the phase-noise PSD. So</p>
+  $$ \boxed{\;\sigma_{\mathrm{VCO,c2c}}\;\Longleftrightarrow\;\text{one }1/f^2\text{ free-running phase-noise line}\;} $$
+  <p style="margin:.4em 0 0">The slope is always −20 dB/dec; the <em>level</em> is set entirely by
+  $\sigma_{\mathrm{VCO,c2c}}$ (and $f_0$). At the canonical operating point of this site —
+  $f_0 = 14.4$ GHz from $f_{\mathrm{ref}} = 3.6$ GHz, $N = 4$, $\sigma_{\mathrm{VCO,c2c}} = 30$ fs —
+  that line passes through $-91.7$ dBc/Hz at 1 MHz offset. We will earn every digit of that number.</p>
+</div>
+
+<h2>1 · Free-running timing jitter is a Wiener process</h2>
+
+<p>In an isolated oscillator each period is independently perturbed: thermal noise in the tank and
+the active devices makes the waveform cross threshold a little early or a little late on every
+cycle, and — with no feedback to pull it back — that error is never forgotten. Model the $n$-th
+period as</p>
+
+$$ T_n = T_{\mathrm{vco}} + \eta_n,\qquad
+   \eta_n \text{ zero-mean, independent, } \mathrm{Var}[\eta_n]=\sigma_T^2 , $$
+
+<p>where $T_{\mathrm{vco}}=1/f_0$ and $\sigma_T$ is the per-period (absolute period) jitter.
+The independence of successive $\eta_n$ is an explicit assumption: it is the <strong>white-FM</strong>
+model. Real VCOs obey it above the flicker corner; below it, $1/f$ device noise correlates adjacent
+periods and adds a $1/f^3$ phase-noise region that this model deliberately excludes.</p>
+
+<p><strong>Step 1 — relate $\sigma_T$ to the measured cycle-to-cycle jitter.</strong> The
+cycle-to-cycle jitter $\sigma_{\mathrm{VCO,c2c}}$ is defined (Page 1) as the RMS of the
+<em>difference</em> of two adjacent periods, $\Delta T_n = T_{n+1}-T_n=\eta_{n+1}-\eta_n$. Expand the
+variance and use independence to kill the cross term:</p>
+
+$$ \mathrm{E}[\Delta T_n^2]
+   = \mathrm{E}[\eta_{n+1}^2] + \mathrm{E}[\eta_n^2] - 2\,\mathrm{E}[\eta_{n+1}\eta_n]
+   = \sigma_T^2 + \sigma_T^2 - 0 = 2\sigma_T^2
+   \;\Longrightarrow\;
+   \sigma_{T}=\frac{\sigma_{\mathrm{VCO,c2c}}}{\sqrt2}. $$
+
+<p><strong>Step 2 — accumulate.</strong> The $k$-th edge fires at
+$t_k = k\,T_{\mathrm{vco}} + x_k$ with absolute timing error
+$x_k=\sum_{n=1}^{k}\eta_n$ — a discrete <strong>random walk</strong>. Independence again gives
+$\mathrm{Var}[x_k]=k\,\sigma_T^2$: variance grows <em>linearly</em> with cycle count, the defining
+property of a Wiener process in the continuum. No stationary variance exists; only the increments
+are stationary. Since the VCO completes $f_0$ cycles per second, $k=f_0 t$ and
+$\mathrm{Var}[x(t)]=\sigma_T^2 f_0\, t \equiv D\,t$ with</p>
+
+$$ D = \sigma_T^2\, f_0 = \tfrac12\,\sigma_{\mathrm{VCO,c2c}}^2\, f_0 . $$
+
+<p>This <strong>diffusion rate</strong> $D$ is the entire fingerprint of the free-running VCO — a
+single scalar with units of $\mathrm{s^2/s}=\mathrm{s}$.</p>
+
+<div class="note">
+  <span class="callout-t">WORKED EXAMPLE 1 — σ_T, D, and how far the edge wanders</span>
+  <p style="margin:.2em 0 0">At the canonical point, $f_0=14.4$ GHz ($T_{\mathrm{vco}}=69.44$ ps) and
+  $\sigma_{\mathrm{VCO,c2c}}=30$ fs:</p>
+  $$ \sigma_T=\frac{30\ \mathrm{fs}}{\sqrt2}=21.21\ \mathrm{fs}
+     \quad\Big(\approx 3\times10^{-4}\ \text{of one period}\Big), $$
+  $$ D=\tfrac12\,(30\times10^{-15})^2\,(14.4\times10^{9})
+     =\tfrac12\,(9.0\times10^{-28})(1.44\times10^{10})
+     =6.48\times10^{-18}\ \mathrm{s}. $$
+  <p style="margin:.4em 0 0">The RMS wander after free-running for a time $t$ is $\sqrt{D t}$:
+  after 1 µs it is $\sqrt{6.48\times10^{-24}}=2.55$ ps (3.7 % of a period — still looks like a
+  clock); after 1 ms it is $80.5$ ps — <em>more than a full VCO period</em>. A 21-fs-per-cycle
+  oscillator left alone for a millisecond no longer knows which edge is which. This unbounded growth
+  is why every architecture on this site exists.</p>
+</div>
+
+<p>The snippet below builds 4000 such walks, measures the cycle-to-cycle jitter and the diffusion
+rate from the data, and compares against the closed forms. Both are convention-free time-domain
+quantities — no spectral definitions needed yet.</p>
+
+<pre><code>import numpy as np
+rng = np.random.default_rng(1)
+f0, sigma_c2c = 14.4e9, 30e-15
+sigma_T = sigma_c2c/np.sqrt(2)          # 21.21 fs per-period jitter
+M, K = 4000, 512                        # 4000 walks, 512 cycles each
+eta = rng.normal(0.0, sigma_T, (M, K))  # per-cycle timing increments
+x = np.cumsum(eta, axis=1)              # absolute edge error: a random walk
+# (1) cycle-to-cycle jitter = RMS of adjacent-period difference = sqrt(2)*sigma_T
+c2c = np.std(np.diff(eta, axis=1))
+# (2) Var[x_k] grows linearly in k: slope = sigma_T^2 per cycle  -&gt;  D = slope*f0
+k = np.arange(1, K+1)
+var_k = x.var(axis=0)
+slope = np.sum(k*var_k)/np.sum(k*k)     # least-squares fit through the origin
+D_hat = slope*f0
+D_th  = 0.5*sigma_c2c**2*f0             # theory: 6.48e-18 s
+print(f"c2c measured : {c2c*1e15:6.2f} fs   (theory 30.00 fs)")
+print(f"D   measured : {D_hat:.3e} s  (theory {D_th:.3e} s)")
+print(f"RMS at k=512 : {np.sqrt(var_k[-1])*1e15:6.1f} fs  "
+      f"(theory sqrt(512)*sigma_T = {np.sqrt(512)*sigma_T*1e15:.1f} fs)")
+# import matplotlib.pyplot as plt; plt.plot(k, np.sqrt(var_k)*1e15); plt.show()</code></pre>
+
+<p>Typical output: <code>c2c measured : 29.99 fs</code>, <code>D measured : 6.7e-18 s</code> vs
+theory $6.48\times10^{-18}$ s — the diffusion estimate lands within a few percent (Monte-Carlo
+error of the 4000-walk ensemble), and the c2c check confirms the $\sqrt2$ relation exactly.</p>
+
+<div class="note">
+  <span class="callout-t">Why "white-FM"</span>
+  <p style="margin:.2em 0 0">A constant per-cycle <em>timing</em> variance is equivalent to a flat
+  (white) <em>frequency</em>-fluctuation spectrum. Integrating white frequency noise once gives a
+  random-walk phase — the "white-FM" region of Leeson's model. That single integration is exactly
+  the $1/f^2$ phase-noise slope derived next; there are no fitting parameters, only $D$.</p>
+</div>
+
+<h2>2 · From the walk to the timing-jitter PSD</h2>
+
+<p>Pass to the continuum: $x(t)$ obeys $\dot x = \nu(t)$ where $\nu$ is the white
+period-fluctuation process, normalized so that pure integration reproduces the diffusion law
+$\mathrm{Var}[x(t)]=Dt$ from Section 1. Integration is a linear system with transfer function
+$1/(j2\pi f)$, so it maps a flat increment spectrum into a $1/(2\pi f)^2$ power spectrum. In the
+one-sided convention used throughout this site (SPEC §2), the unique PSD consistent with diffusion
+rate $D$ is</p>
+
+$$ S_{x,\mathrm{VCO}}(f) = \frac{D}{(2\pi f)^2}. $$
+
+<p>Sanity checks, in order. <em>Units:</em> $D$ is in s, $(2\pi f)^2$ in $\mathrm{Hz^2}$, so
+$S_{x,\mathrm{VCO}}$ is in $\mathrm{s^2/Hz}$ — a timing-jitter density. <em>Shape:</em> one
+integration in amplitude is $1/f$, hence $1/f^2$ in power: −20 dB/dec. Slow wander is huge, fast
+fluctuation is tiny. <em>Divergence:</em> $\int_0 S_{x,\mathrm{VCO}}\,df$ blows up as $f\to0$ —
+the spectral restatement of the unbounded variance growth — the hallmark of an oscillator with no
+absolute time reference. Every later page tames precisely this divergence.</p>
+
+<div class="note">
+  <span class="callout-t">WORKED EXAMPLE 2 — a spot value of the timing-jitter PSD</span>
+  <p style="margin:.2em 0 0">At 1 MHz offset:
+  $S_{x,\mathrm{VCO}}(1\,\mathrm{MHz})=\dfrac{6.48\times10^{-18}}{(2\pi\times10^{6})^2}
+  =\dfrac{6.48\times10^{-18}}{3.95\times10^{13}}=1.64\times10^{-31}\ \mathrm{s^2/Hz}
+  =0.164\ \mathrm{fs^2/Hz}$, i.e. about $0.41\ \mathrm{fs}/\sqrt{\mathrm{Hz}}$. Tiny per hertz —
+  but integrated down toward DC it diverges.</p>
+</div>
+
+<div class="warnbox">
+  <span class="callout-t">Convention warning — factors of 2 live here</span>
+  <p style="margin:.2em 0 0">One-sided vs two-sided PSDs, and the SSB definition
+  $L(f)=S_{\phi}/2$ below, shuffle factors of 2 between equally "standard" texts. This site fixes
+  one internally consistent set once and for all: $S_{x,\mathrm{VCO}}=D/(2\pi f)^2$ one-sided,
+  $L=10\log_{10}(S_\phi/2)$, and the integral $\sigma^2=D/(8\pi f_c)$ of Section 5 — exactly what
+  <code>js/pll-core.js</code> implements. Mix conventions from two books and your jitter numbers
+  silently move by $\sqrt2$; derive everything inside one set and they cannot.</p>
+</div>
+
+<h2>3 · From timing jitter to phase noise: the $1/f^2$ line</h2>
+
+<p>Excess phase and timing jitter are the same physical quantity in different units. An edge
+displaced by $x$ is displaced by the fraction $x/T_{\mathrm{vco}}$ of a full cycle, i.e. by phase
+$\phi = 2\pi x/T_{\mathrm{vco}} = 2\pi f_0\, x$. A deterministic linear scaling multiplies a PSD by
+its square:</p>
+
+$$ S_{\phi,\mathrm{VCO}}(f) = (2\pi f_0)^2\, S_{x,\mathrm{VCO}}(f)
+   = \frac{(2\pi f_0)^2\, D}{(2\pi f)^2}. $$
+
+<p>Two things to read off. First, the offset dependence is purely $1/f^2$: in decibels, a straight
+line of slope $-20\ \mathrm{dB/dec}$, the <strong>canonical free-running slope</strong>. Second, the
+level is set by $(2\pi f_0)^2 D=(2\pi f_0)^2\cdot\tfrac12\sigma_{\mathrm{VCO,c2c}}^2 f_0$ — i.e.
+entirely by $\sigma_{\mathrm{VCO,c2c}}$ once $f_0$ is fixed. Phase-noise data sheets quote the
+single-sideband ratio $L(f)$ in dBc/Hz — the one-sided phase PSD halved and put on a log scale
+(valid in the small-angle regime where the integrated phase in the measurement band is $\ll1$ rad):</p>
+
+$$ L(f) = 10\log_{10}\!\left(\frac{S_{\phi,\mathrm{VCO}}(f)}{2}\right)\;[\mathrm{dBc/Hz}]. $$
+
+<div class="note">
+  <span class="callout-t">WORKED EXAMPLE 3 — 30 fs → D → L(f), no fitting anywhere</span>
+  <p style="margin:.2em 0 0">The $(2\pi f_0)^2/(2\pi f)^2$ factor collapses to $(f_0/f)^2$; at
+  $f=1$ MHz with $f_0=14.4$ GHz that is $(1.44\times10^{4})^2=2.07\times10^{8}$. Then</p>
+  $$ S_{\phi,\mathrm{VCO}}(1\,\mathrm{MHz})=\Big(\frac{f_0}{f}\Big)^2 D
+     =(2.07\times10^{8})(6.48\times10^{-18})=1.34\times10^{-9}\ \mathrm{rad^2/Hz}, $$
+  $$ L(1\,\mathrm{MHz})=10\log_{10}\!\frac{1.34\times10^{-9}}{2}=-91.7\ \mathrm{dBc/Hz}. $$
+  <p style="margin:.4em 0 0">One decade up, the line is exactly 20 dB lower:
+  $L(10\,\mathrm{MHz})=-111.7$ dBc/Hz. And at 90.71 MHz — the injection lock range $f_L$ this
+  operating point produces on Page 8 — it reads $-130.9$ dBc/Hz. Keep those three spot values; the
+  architecture pages bend the line around exactly these offsets.</p>
+</div>
+
+<p>The chart below plots exactly this $L(f)$ for the canonical VCO, taken straight from the engine's
+free-running output, with the $-20\ \mathrm{dB/dec}$ reference slope and the 1-MHz spot check
+annotated.</p>
+
+<div id="freePN" class="chart"></div>
+<p class="figcap"><b>Fig. 2.1 — Free-running VCO phase noise.</b> $L(f)$ from
+<code>PLL.phaseNoise('conv',{}).free</code> at the canonical point ($f_0=14.4$ GHz,
+$\sigma_{\mathrm{VCO,c2c}}=30$ fs). The spectrum is a single straight $1/f^2$ line of slope
+$-20$ dB/dec across the whole offset range — no corner, no floor — because a free-running oscillator
+imposes no high-pass on its own phase. The dotted marker at 1 MHz offset reads $-91.7$ dBc/Hz, the
+hand-computed value above. Every later page adds a corner that bends this line.</p>
+
+<div class="key">
+  <span class="callout-t">One number ⇔ one line</span>
+  <p style="margin:.2em 0 0">There is nothing else to specify. Given $f_0$ and the one number
+  $\sigma_{\mathrm{VCO,c2c}}$, the diffusion rate $D=\tfrac12\sigma_{\mathrm{VCO,c2c}}^2 f_0$ is
+  fixed, and with it $S_{x,\mathrm{VCO}}$, $S_{\phi,\mathrm{VCO}}$, and the dBc/Hz line $L(f)$. This
+  is why cycle-to-cycle jitter is the right currency for the whole comparison: it is the minimal
+  description of free-running VCO noise.</p>
+</div>
+
+<p>Ten lines of NumPy reproduce the full pipeline and the three spot checks against the engine:</p>
+
+<pre><code>import numpy as np
+f0, fref, N, sigma_c2c = 14.4e9, 3.6e9, 4, 30e-15
+D = 0.5*sigma_c2c**2*f0                  # 6.48e-18 s
+def L_free(f):                           # SSB phase noise, dBc/Hz
+    S_phi = (f0/f)**2 * D                # = (2*pi*f0)^2 * D / (2*pi*f)^2
+    return 10*np.log10(S_phi/2)
+for f, eng in [(1e6, -91.7), (1e7, -111.7), (90.71e6, -130.9)]:
+    print(f"f = {f/1e6:6.2f} MHz : L = {L_free(f):6.1f} dBc/Hz  (engine {eng})")
+print(f"slope: L(10 MHz) - L(1 MHz) = {L_free(1e7)-L_free(1e6):.1f} dB  (-20 dB/dec)")
+print(f"multiplied-reference lift 20*log10(N) = {20*np.log10(N):.2f} dB")</code></pre>
+
+<p>Output: $-91.7$, $-111.7$, $-130.9$ dBc/Hz — matching the engine to the displayed digit — plus
+one number worth meeting early: a phase-multiplied reference appears at the output raised by
+$20\log_{10}N = 12.04$ dB at $N=4$. That modest lift (it would be far larger at high $N$) is the
+in-band floor against which all thirteen architectures' out-of-band VCO noise will be traded on
+Pages 16–17.</p>
+
+<h2>4 · The level scales with $\sigma_{\mathrm{VCO,c2c}}$ (and with $f_0^{\,3}$); the slope does not</h2>
+
+<p>Because $S_{\phi,\mathrm{VCO}}\propto\sigma_{\mathrm{VCO,c2c}}^2$, doubling the cycle-to-cycle
+jitter raises the entire phase-noise line by $20\log_{10}2\approx6\ \mathrm{dB}$ — uniformly, at
+every offset. The chart overlays the free-running line for $\sigma_{\mathrm{VCO,c2c}}\in\{15,30,60\}$
+fs, each obtained by re-running the engine with a different <code>sigmaC2C</code>. The lines are
+parallel: every doubling shifts the line up 6 dB while the $-20\ \mathrm{dB/dec}$ slope is preserved
+exactly.</p>
+
+<div id="pnVsC2C" class="chart"></div>
+<p class="figcap"><b>Fig. 2.2 — Level shifts with $\sigma_{\mathrm{VCO,c2c}}$, slope is invariant.</b>
+Free-running $L(f)$ from <code>PLL.phaseNoise('conv',{sigmaC2C:v}).free</code> for
+$\sigma_{\mathrm{VCO,c2c}}\in\{15,30,60\}$ fs at $f_0=14.4$ GHz. Each doubling of
+$\sigma_{\mathrm{VCO,c2c}}$ raises the line by $20\log_{10}2\approx6$ dB; all three remain straight
+$-20$ dB/dec lines. The level is the only thing $\sigma_{\mathrm{VCO,c2c}}$ controls.</p>
+
+<p>There is a second, sneakier knob: the oscillation frequency itself. Writing the level out,
+$S_{\phi,\mathrm{VCO}}(f)=(f_0/f)^2 D=\tfrac12\sigma_{\mathrm{VCO,c2c}}^2\,f_0^{\,3}/f^2$ — at
+<em>fixed cycle-to-cycle jitter</em> the phase-noise level grows as $f_0^{\,3}$
+($30\log_{10}$ per frequency ratio): one $f_0^2$ from converting time to phase, one $f_0$ from
+taking more noisy cycles per second. Comparing oscillators by $L(f)$ alone therefore flatters the
+slow one; comparing by $\sigma_{\mathrm{VCO,c2c}}$ (or by jitter normalized to the period) is the
+fair fight.</p>
+
+<div class="paper">
+  <span class="callout-t">PAPER</span>
+  <p style="margin:.2em 0 0">Scale check against Lee &amp; Wang (JSSC 2009): their chip-A 20-GHz VCO,
+  if it had the same 30-fs cycle-to-cycle jitter as our canonical 14.4-GHz oscillator, would sit
+  $10\log_{10}\big((20/14.4)^3\big)=4.3$ dB <em>above</em> our line at every offset — purely from
+  the $f_0^{\,3}$ scaling, with identical per-cycle physics. Same currency, different exchange
+  rate.</p>
+</div>
+
+<div class="tablewrap">
+<table>
+<thead><tr><th>Quantity</th><th>Expression</th><th>Dependence on $\sigma_{\mathrm{VCO,c2c}}$</th><th>Value at the canonical point</th></tr></thead>
+<tbody>
+<tr><td>Per-period jitter</td><td>$\sigma_T=\sigma_{\mathrm{VCO,c2c}}/\sqrt2$</td><td>$\propto\sigma_{\mathrm{VCO,c2c}}$</td><td>21.21 fs</td></tr>
+<tr><td>Diffusion rate</td><td>$D=\tfrac12\sigma_{\mathrm{VCO,c2c}}^2 f_0$</td><td>$\propto\sigma_{\mathrm{VCO,c2c}}^2$</td><td>$6.48\times10^{-18}$ s</td></tr>
+<tr><td>Timing-jitter PSD</td><td>$S_{x,\mathrm{VCO}}(f)=D/(2\pi f)^2$</td><td>$\propto\sigma_{\mathrm{VCO,c2c}}^2$</td><td>$0.164\ \mathrm{fs^2/Hz}$ at 1 MHz</td></tr>
+<tr><td>Phase-noise PSD</td><td>$S_{\phi,\mathrm{VCO}}(f)=(2\pi f_0)^2 D/(2\pi f)^2$</td><td>$\propto\sigma_{\mathrm{VCO,c2c}}^2$</td><td>$1.34\times10^{-9}\ \mathrm{rad^2/Hz}$ at 1 MHz</td></tr>
+<tr><td>$L(f)$ level</td><td>$L(f)=10\log_{10}(S_{\phi,\mathrm{VCO}}/2)$</td><td>$+20\log_{10}$(ratio) dB <span class="tag mid">slope fixed</span></td><td>$-91.7$ dBc/Hz at 1 MHz</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>5 · Truncating the walk: deriving the master formula</h2>
+
+<p>The free-running line diverges at low offset — its total integrated variance is infinite. No real
+PLL output looks like this, because every loop watches a clean reference and pulls the slow wander
+back. Mathematically, any correction mechanism that measures phase and feeds back a restoring force
+multiplies $S_{x,\mathrm{VCO}}$ by a <strong>high-pass</strong> $|H_{\mathrm{hp}}(f)|^2$: wander
+slower than the loop's reaction rate is removed, wander faster slips through untouched. Take the
+simplest model — a first-order high-pass with corner $f_c$ — and integrate. Assumptions on the
+table: white FM only (Section 1), first-order response (no peaking), VCO noise only (input noise
+joins on Pages 16–17).</p>
+
+<p><strong>Step 1 — the transfer.</strong>
+$H_{\mathrm{hp}}(f)=\dfrac{jf/f_c}{1+jf/f_c}\;\Rightarrow\;
+|H_{\mathrm{hp}}(f)|^2=\dfrac{f^2}{f^2+f_c^2}.$</p>
+
+<p><strong>Step 2 — the integrand.</strong> Multiply by the walk's PSD; the $f^2$ factors cancel:</p>
+
+$$ |H_{\mathrm{hp}}(f)|^2\,S_{x,\mathrm{VCO}}(f)
+   =\frac{f^2}{f^2+f_c^2}\cdot\frac{D}{4\pi^2 f^2}
+   =\frac{D}{4\pi^2}\cdot\frac{1}{f^2+f_c^2}. $$
+
+<p>Note what just happened at both ends: as $f\to0$ the high-pass zero exactly cancels the $1/f^2$
+divergence, leaving the finite constant $D/(4\pi^2 f_c^2)$; as $f\to\infty$ the integrand falls as
+$1/f^2$. The integral converges at both limits — the loop has tamed the walk.</p>
+
+<p><strong>Step 3 — integrate.</strong> Substitute $f=f_c u$, $df=f_c\,du$, and use
+$\int_0^\infty \frac{du}{1+u^2}=\frac{\pi}{2}$:</p>
+
+$$ \sigma_{\mathrm{PLL,VCO}}^2=\int_0^\infty |H_{\mathrm{hp}}(f)|^2\,S_{x,\mathrm{VCO}}(f)\,df
+   =\frac{D}{4\pi^2}\cdot\frac{1}{f_c}\cdot\frac{\pi}{2}
+   =\frac{D}{8\pi f_c}=\frac{\sigma_{\mathrm{VCO,c2c}}^2\, f_0}{16\pi f_c}. $$
+
+<p><strong>Step 4 — normalize.</strong> Divide by $\sigma_{\mathrm{VCO,c2c}}^2$ and take the square
+root. The result is the <strong>master formula</strong> every later page lives by:</p>
+
+$$ \boxed{\;\sigma_{\mathrm{PLL,VCO,arch}} = K_{\mathrm{arch}}\,\sigma_{\mathrm{VCO,c2c}},
+   \qquad K_{\mathrm{arch}} = c_{\mathrm{arch}}\sqrt{\dfrac{f_0}{f_{c,\mathrm{arch}}}}\;} $$
+
+<p>with $c_{\mathrm{arch}}=\tfrac{1}{\sqrt{16\pi}}\approx0.141$ for first-order-high-pass
+architectures. The only thing each of the thirteen architectures changes is <em>where</em> the corner
+$f_{c,\mathrm{arch}}$ sits — the loop bandwidth, the reset rate, the injection lock range, or the
+ΔΣ-free bandwidth a FIR filter unlocks — never the underlying $1/f^2$ line built here from one
+number.</p>
+
+<div class="note">
+  <span class="callout-t">WORKED EXAMPLE 4 — the conventional PLL at the canonical point</span>
+  <p style="margin:.2em 0 0">A conventional loop puts the corner at its bandwidth,
+  $f_{c}=f_{\mathrm{BW}}=2$ MHz:</p>
+  $$ K_{\mathrm{conv}}=0.141\sqrt{\frac{14.4\times10^{9}}{2\times10^{6}}}
+     =0.141\sqrt{7200}=0.141\times84.85=11.97, $$
+  $$ \sigma_{\mathrm{PLL,VCO,conv}}=11.97\times30\ \mathrm{fs}=359\ \mathrm{fs}
+     \;\;(\approx0.52\,\%\text{ of }T_{\mathrm{vco}}). $$
+  <p style="margin:.4em 0 0">Why twelve times the per-cycle jitter? The loop reacts on a timescale
+  $1/(2\pi f_{\mathrm{BW}})\approx80$ ns $\approx1150$ VCO cycles; bookkeeping through the integral,
+  the steady-state pile-up equals $f_0/(16\pi f_{\mathrm{BW}})\approx143$ unchecked per-period
+  steps of $\sigma_T$: $\sqrt{143}\times21.21\ \mathrm{fs}\approx254\ \mathrm{fs}$… times
+  $\sqrt2$ back to c2c units gives the same 359 fs. Slow loop, long leash, big pile-up — and the
+  pile-up only shrinks as $1/\sqrt{f_c}$, which is why corner real estate is so expensive.</p>
+</div>
+
+<p>The snippet integrates Step 3 numerically (no closed form used) and then sweeps the corner across
+the architectures' distinct corner values at the canonical point — reproducing the table of Section 6
+(SSPLL, OSPLL, ADPLL and Bang-Bang all share the conventional corner, DTC-FracN the FIR-FracN corner, so the sweep lists each value once):</p>
+
+<pre><code>import numpy as np
+f0, fBW, sigma_c2c = 14.4e9, 2e6, 30e-15
+D  = 0.5*sigma_c2c**2*f0                      # 6.48e-18 s
+f  = np.logspace(2, 12, 200001)               # 100 Hz .. 1 THz, log grid
+fc = fBW                                      # conventional: corner = loop BW
+Sx   = D/(2*np.pi*f)**2                       # timing-jitter PSD  [s^2/Hz]
+Hhp2 = f**2/(f**2 + fc**2)                    # first-order high-pass |H|^2
+var_num = np.trapezoid(Hhp2*Sx, f)            # np.trapz on NumPy &lt; 2.0
+sig_num = np.sqrt(var_num)
+sig_cf  = np.sqrt(D/(8*np.pi*fc))             # closed form D/(8*pi*fc)
+c = 1/np.sqrt(16*np.pi)                       # = 0.141
+print(f"numeric integral : {sig_num*1e15:6.1f} fs")
+print(f"closed form      : {sig_cf*1e15:6.1f} fs  (K = {c*np.sqrt(f0/fc):.2f})")
+corners = {'conv':2e6, 'sspll':2e6, 'afpll':8e6, 'fpec':10e6,
+           'casc':360e6, 'injpll':90.71e6, 'firfn':900e6}  # casc: f_int/20; firfn: f_REF/4
+for a, fca in corners.items():
+    K = c*np.sqrt(f0/fca)
+    print(f"{a:7s} fc = {fca/1e6:6.2f} MHz  K = {K:5.2f}  sigma = {K*sigma_c2c*1e15:6.1f} fs")
+K_mdll = 0.5*np.sqrt(4)                       # discrete reset: c = 1/2, fc = fref
+print(f"mdll    fc = 3600.00 MHz  K = {K_mdll:5.2f}  sigma = {K_mdll*sigma_c2c*1e15:6.1f} fs")</code></pre>
+
+<p>Output: numeric integral 359.0 fs, closed form 359.0 fs — agreement to four digits — then
+$K=11.97/11.97/5.98/5.35/0.89/1.78/0.56$ for conv/sspll/afpll/fpec/casc/injpll/firfn and $K=1.00$ for the
+MDLL, exactly the engine's <code>PLL.jitterRatioTable</code>.</p>
+
+<div class="warnbox">
+  <span class="callout-t">Where the clean formula bends</span>
+  <p style="margin:.2em 0 0">Three honest caveats. (1) <em>White FM only:</em> real VCOs add a
+  $1/f^3$ flicker region below the device flicker corner; the master integral counts only the
+  white-FM part, so a corner $f_c$ placed below the flicker corner under-counts the residual.
+  (2) <em>First-order high-pass:</em> real type-II loops peak near $f_{\mathrm{BW}}$; peaking
+  multiplies $\sigma$ by an O(1) factor above 1. (3) <em>Continuous vs discrete:</em> corrections
+  applied once per reference edge — the MDLL's hard reset, the injection-locked PLL's once-per-$N$-cycles
+  pulse — need a discrete analysis. The MDLL replaces $c$ by $\tfrac12$ with $f_c=f_{\mathrm{ref}}$
+  (SPEC §3.2), and the discrete AR treatment of injection sits an O(1) factor above the continuous
+  form (SPEC §3.3, derived on Pages 7–8). The $\sqrt{f_0/f_c}$ scaling survives all three.</p>
+</div>
+
+<h2>6 · Where each architecture puts the corner</h2>
+
+<p>Each architecture page now reduces to exactly one question: <em>what high-pass corner does this
+loop impose on today's $1/f^2$ line?</em> Here is the answer sheet at the canonical point
+($f_0=14.4$ GHz, $f_{\mathrm{ref}}=3.6$ GHz, $N=4$, $f_{\mathrm{BW}}=2$ MHz,
+$\sigma_{\mathrm{VCO,c2c}}=30$ fs), every number from <code>PLL.kArch</code>:</p>
+
+<div class="tablewrap">
+<table>
+<thead><tr><th>Architecture</th><th>Corner $f_{c,\mathrm{arch}}$ imposed on the $1/f^2$ line</th><th>Value</th><th>$K_{\mathrm{arch}}$</th><th>$\sigma_{\mathrm{PLL,VCO}}$</th><th>rel. to conv</th><th>Derived on</th></tr></thead>
+<tbody>
+<tr><td><span class="chip c-conv"></span>Conventional</td><td>$f_{\mathrm{BW}}$ — the loop bandwidth itself</td><td>2 MHz</td><td>11.97</td><td>359 fs</td><td><span class="tag bad">1.00</span></td><td><a href="03-conventional-pll.html">Page 3</a></td></tr>
+<tr><td><span class="chip c-sspll"></span>SSPLL</td><td>$f_{\mathrm{BW}}$ (unchanged at fixed BW; input-referred noise is what drops)</td><td>2 MHz</td><td>11.97</td><td>359 fs</td><td><span class="tag bad">1.00</span></td><td><a href="04-sspll.html">Page 4</a></td></tr>
+<tr><td><span class="chip c-afpll"></span>AFPLL</td><td>$(1+A_{\mathrm{ff}})f_{\mathrm{BW}}$ — feedforward extends the corner</td><td>8 MHz</td><td>5.98</td><td>179.5 fs</td><td><span class="tag mid">0.50</span></td><td><a href="05-afpll.html">Page 5</a></td></tr>
+<tr><td><span class="chip c-fpec"></span>Fast Phase-Error Corr.</td><td>$(1+\beta_{\mathrm{fpec}})f_{\mathrm{BW}}$ — fast correction widens the effective BW</td><td>10 MHz</td><td>5.35</td><td>160.6 fs</td><td><span class="tag mid">0.45</span></td><td><a href="06-fpec.html">Page 6</a></td></tr>
+<tr><td><span class="chip c-mdll"></span>MDLL</td><td>$\approx f_{\mathrm{ref}}$ — hard reset every $N$ cycles ($c=\tfrac12$, $K\approx\tfrac12\sqrt N$)</td><td>3.6 GHz</td><td>1.00</td><td>30.0 fs</td><td><span class="tag good">0.084</span></td><td><a href="07-mdll.html">Page 7</a></td></tr>
+<tr><td><span class="chip c-injpll"></span>Injection-Locked PLL</td><td>$\approx f_L$ — the lock range, set by injection, not by the loop</td><td>90.7 MHz</td><td>1.78</td><td>53.3 fs</td><td><span class="tag good">0.148</span></td><td><a href="08-injection-locked.html">Page 8</a></td></tr>
+<tr><td><span class="chip c-ilcm"></span>Calibrated ILCM</td><td>$\approx 2f_L$ — a reference doubler injects at $2f_{\mathrm{ref}}$ ($\sqrt2$ wider than plain injection's $f_L$), pulling directly on the VCO</td><td>181 MHz</td><td>1.26</td><td>37.7 fs</td><td><span class="tag good">0.105</span></td><td><a href="15-ilcm.html">Page 15</a></td></tr>
+<tr><td><span class="chip c-firfn"></span>FIR Fractional-N PLL</td><td>$\approx f_{\mathrm{REF}}/4$ — FIR strips the ΔΣ noise, so the loop itself runs this wide</td><td>900 MHz</td><td>0.564</td><td>16.9 fs</td><td><span class="tag good">0.047</span></td><td><a href="09-fir-fractional-n.html">Page 9</a></td></tr>
+<tr><td><span class="chip c-dtcqnc"></span>DTC Fractional-N PLL</td><td>$\approx f_{\mathrm{REF}}/4$ — a DTC cancels the ΔΣ noise, so the loop runs the same width</td><td>900 MHz</td><td>0.564</td><td>16.9 fs</td><td><span class="tag good">0.047</span></td><td><a href="10-dtc-fractional-n.html">Page 10</a></td></tr>
+<tr><td><span class="chip c-ospll"></span>Reference-Oversampling PLL</td><td>$f_{\mathrm{BW}}$ (same as conv; oversampling cuts input-referred noise, not the VCO corner)</td><td>2 MHz</td><td>11.97</td><td>359 fs</td><td><span class="tag bad">1.00</span></td><td><a href="11-reference-oversampling.html">Page 11</a></td></tr>
+<tr><td><span class="chip c-adpll"></span>All-Digital PLL</td><td>$f_{\mathrm{BW}}$ (digital loop filter; same corner as conv, quantization aside)</td><td>2 MHz</td><td>11.97</td><td>359 fs</td><td><span class="tag bad">1.00</span></td><td><a href="12-adpll.html">Page 12</a></td></tr>
+<tr><td><span class="chip c-bbpll"></span>Bang-Bang PLL</td><td>$f_{\mathrm{BW}}$ (binary phase detector; linearized corner sits at the loop BW)</td><td>2 MHz</td><td>11.97</td><td>359 fs</td><td><span class="tag bad">1.00</span></td><td><a href="13-bbpll.html">Page 13</a></td></tr>
+<tr><td><span class="chip c-casc"></span>Cascaded PLL</td><td>$\approx f_{\mathrm{int}}/20$ — the intermediate stage's wide BW sets the corner</td><td>360 MHz</td><td>0.892</td><td>26.8 fs</td><td><span class="tag good">0.075</span></td><td><a href="14-cascaded.html">Page 14</a></td></tr>
+</tbody>
+</table>
+</div>
+
+<div id="cornerPreview" class="chart"></div>
+<p class="figcap"><b>Fig. 2.3 — Thirteen architectures, eight distinct corners on one line.</b> The free-running
+$1/f^2$ line of Fig. 2.1 with each architecture's VCO-suppression corner $f_{c,\mathrm{arch}}$
+marked (values and $K$ labels computed live from <code>PLL.fcArch</code> / <code>PLL.kArch</code>):
+conv, SSPLL, OSPLL, ADPLL &amp; Bang-Bang at $f_{\mathrm{BW}}=2$ MHz, AFPLL at 8 MHz, FPEC at 10 MHz, the
+injection-locked PLL at $f_L=90.7$ MHz, the cascaded PLL at $f_{\mathrm{int}}/20=360$ MHz, the FIR and
+DTC fractional-N PLLs at $f_{\mathrm{REF}}/4=900$ MHz, and the MDLL's
+reset rate at $f_{\mathrm{ref}}=3.6$ GHz (just beyond the engine's 2-GHz plotting grid). Below its
+corner, each loop flattens this line; $K_{\mathrm{arch}}$ shrinks as $\sqrt{f_{c,\mathrm{arch}}}$
+grows.</p>
+
+<p>Read the table as a ranking and the new operating point bites. At $N=4$ the two
+<strong>discrete-correction</strong> architectures are in a different league:
+the MDLL keeps only $0.084\times$ and the injection-locked PLL $0.148\times$ the conventional VCO
+residual, against $0.50$–$0.45\times$ for the analog corner-extenders. The reasons are structural,
+not incremental. The MDLL's reset rate equals $f_{\mathrm{ref}}=3.6$ GHz — three full decades above
+$f_{\mathrm{BW}}$ — and between resets the walk accrues only $N\sigma_T^2$: the error just before a
+reset is $\sqrt N\,\sigma_T=42.4$ fs, and averaging over the $N$-cycle ramp gives
+$\approx\tfrac12\sqrt N\,\sigma_{\mathrm{VCO,c2c}}=30$ fs. (At this low $N$ the exact discrete
+average $\tfrac12\sqrt{N+1}\,\sigma_{\mathrm{VCO,c2c}}=33.5$ fs sits 12 % above the
+$N\gg1$ approximation the site uses — SPEC §3.2 — a bias worth remembering whenever $N$ is small.)
+The injection-locked PLL's corner is the lock range $f_L=90.7$ MHz from Eq. 7 at
+$Q=10$, $I_{\mathrm{inj}}/I_{\mathrm{osc}}=0.5$, $N=4$ — a corner $45\times$ wider than the loop
+bandwidth, granted by the injection physics rather than by the feedback loop. The seventh row
+undercuts them both by yet another route: the FIR fractional-N PLL's corner
+$f_{\mathrm{REF}}/4=900$ MHz <em>is</em> a loop bandwidth — one the FIR filter makes legal by
+stripping the fractional-N ΔΣ quantization noise — leaving $0.047\times$, though that figure rides
+on the generous canonical $f_{\mathrm{REF}}=3.6$ GHz (Page 9 keeps it honest).</p>
+
+<p>Could a conventional loop simply chase that corner by widening $f_{\mathrm{BW}}$? At $N=4$ the
+stability cap $f_{\mathrm{BW}}\le f_{\mathrm{ref}}/20=180$ MHz nominally leaves room — but the loop
+would swallow input-referred noise that grows as $\sqrt{f_{\mathrm{BW}}}$, and
+<a href="17-optimum-bandwidth.html">Page 17</a> shows the conventional optimum lands near 11.6 MHz
+(total jitter 207.6 fs), nowhere near 90 MHz. Injection widens the VCO corner <em>without</em>
+opening the input-noise gate; the reset does it without a loop at all; and the
+<a href="09-fir-fractional-n.html">FIR fractional-N PLL</a> removes the ΔΣ cap so the loop itself
+can run at $f_{\mathrm{REF}}/4$. That asymmetry — corners you buy with feedback versus corners you
+get from correction physics — is the single thread running through the next thirteen pages.</p>
+
+<div class="note">
+  <span class="callout-t">Forward to Page 3</span>
+  <p style="margin:.2em 0 0">The conventional PLL sets the corner at its loop bandwidth,
+  $f_c=f_{\mathrm{BW}}$, giving
+  $K_{\mathrm{conv}}=\tfrac{1}{\sqrt{16\pi}}\sqrt{f_0/f_{\mathrm{BW}}}=11.97$ at the canonical
+  point. <a href="03-conventional-pll.html">Page 3</a> derives the high-pass that bends today's
+  straight line at $f_{\mathrm{BW}}=2$ MHz — and shows why that corner cannot simply be pushed out.
+  <a href="16-fixed-bandwidth.html">Page 16</a> then puts all thirteen $K_{\mathrm{arch}}$ side by side,
+  and <a href="17-optimum-bandwidth.html">Page 17</a> re-optimizes each loop's bandwidth once input
+  noise joins the budget.</p>
+</div>
+
+<!-- ===== shared script stack (identical on every page) ===== -->
+<script src="vendor/plotly/plotly.min.js" charset="utf-8"></script>
+<script defer src="vendor/katex/katex.min.js"></script>
+<script defer src="vendor/katex/contrib/auto-render.min.js"></script>
+<script src="js/pll-core.js"></script>
+<script src="js/charts.js"></script>
+<script src="js/nav.js"></script>
+<script defer src="js/katex-setup.js"></script>
+<!-- PAGE SCRIPT -->
+<script>
+/* page-specific chart drawing. Runs after nav.js has restructured the body.
+   Chart divs keep their ids. Use PLL.* (engine) + PLLCharts.* (theme).
+   All numeric labels are COMPUTED from the engine so they can never drift. */
+(function(){
+  var C = PLL.COLORS, d = PLL.defaults;
+  var f0G   = d.f0 / 1e9;                  // 14.4 (computed, not hardcoded)
+  var c2cFs = d.sigmaC2C * 1e15;           // 30
+
+  // ---- Figure 1: free-running VCO phase noise, canonical point ----
+  var pn = PLL.phaseNoise('conv', {});     // defaults: f0 = 14.4 GHz, σ_c2c = 30 fs
+  var f = pn.f, free = pn.free;
+
+  // engine line value at a given offset, interpolated in log10(f)
+  // (exact on the pure -20 dB/dec line; used for the slope anchor + 1 MHz spot check)
+  function dbcAt(fq){
+    var lx = Math.log10(fq);
+    for (var i = 1; i < f.length; i++){
+      if (f[i] >= fq){
+        var l0 = Math.log10(f[i-1]), l1 = Math.log10(f[i]);
+        return free[i-1] + (free[i]-free[i-1])*(lx-l0)/(l1-l0);
+      }
+    }
+    return free[free.length-1];
+  }
+  var fA = 1e4, fB = 1e7;                  // slope guide span (three decades)
+  var yA = dbcAt(fA);
+  var slopeGuide = {
+    x:[fA, fB], y:[yA, yA - 20*Math.log10(fB/fA)],
+    mode:'lines', name:'-20 dB/dec',
+    line:{color:PLLCharts.DIM, width:1.4, dash:'dash'}, hoverinfo:'skip'
+  };
+  var freeTrace = {
+    x:f, y:free, mode:'lines', name:'free-running VCO',
+    line:{color:C.conv, width:2.4},
+    hovertemplate:'%{x:.2s} Hz<br>%{y:.1f} dBc/Hz<extra></extra>'
+  };
+  var y1M = dbcAt(1e6);                    // engine value at the 1 MHz spot check (-91.7)
+  PLLCharts.plot('freePN', [freeTrace, slopeGuide], {
+    title:'Free-running VCO phase noise  L(f)  —  f0 = ' + f0G + ' GHz, σ_c2c = ' + c2cFs + ' fs',
+    legendH:true,
+    x:{type:'log', title:'Offset frequency  f  (Hz)'},
+    y:{title:'L(f)  (dBc/Hz)'},
+    shapes:[ PLLCharts.vline(Math.log10(1e6), C.injpll) ],   // log-x axis: shape coords in log10
+    annotations:[
+      PLLCharts.ann(Math.log10(3e4), 0.62, 'slope −20 dB/dec  (1/f²)', PLLCharts.DIM),
+      PLLCharts.ann(Math.log10(1e6), 0.10, 'L(1 MHz) = ' + y1M.toFixed(1) + ' dBc/Hz', C.injpll)
+    ]
+  });
+
+  // ---- Figure 2: overlay of free-running line vs σ_c2c (×0.5, ×1, ×2 of canonical) ----
+  var vals  = [0.5, 1, 2].map(function(m){ return m * d.sigmaC2C; });   // 15, 30, 60 fs
+  var tints = [C.mdll, C.conv, C.injpll];   // distinct architecture palette tints
+  var traces2 = vals.map(function(v, i){
+    var p = PLL.phaseNoise('conv', {sigmaC2C: v});
+    return {
+      x:p.f, y:p.free, mode:'lines',
+      name: Math.round(v*1e15) + ' fs',
+      line:{color:tints[i], width:2.2},
+      hovertemplate: Math.round(v*1e15)+' fs<br>%{x:.2s} Hz<br>%{y:.1f} dBc/Hz<extra></extra>'
+    };
+  });
+  PLLCharts.plot('pnVsC2C', traces2, {
+    title:'Free-running L(f) vs σ_VCO,c2c  —  +6 dB per doubling, slope unchanged',
+    legendH:true,
+    x:{type:'log', title:'Offset frequency  f  (Hz)'},
+    y:{title:'L(f)  (dBc/Hz)'},
+    annotations:[ PLLCharts.ann(Math.log10(2e6), 0.30, 'every ×2 in σ_c2c → +6 dB', PLLCharts.DIM) ]
+  });
+
+  // ---- Figure 3: the thirteen architecture corners marked on the free-running line ----
+  //      (eight distinct corners: SSPLL/OSPLL/ADPLL/Bang-Bang share conv's, DTC-FracN shares FIR-FracN's; ILCM adds 2f_L)
+  function fmtF(fc){
+    if (fc >= 1e9) return (fc/1e9).toFixed(1) + ' GHz';
+    var m = fc/1e6;
+    return (m === Math.round(m) ? m.toFixed(0) : m.toFixed(1)) + ' MHz';
+  }
+  var f3 = [], L3 = [];
+  for (var i = 0; i < f.length; i++){       // slice the engine curve to the visible window
+    if (f[i] >= 8e4){ f3.push(f[i]); L3.push(free[i]); }
+  }
+  var freeTrace3 = {
+    x:f3, y:L3, mode:'lines', name:'free-running VCO',
+    line:{color:C.conv, width:2.4},
+    hovertemplate:'%{x:.2s} Hz<br>%{y:.1f} dBc/Hz<extra></extra>'
+  };
+  var marks = [
+    {key:'conv',   label:'conv, sspll, ospll, adpll & bbpll', col:C.sspll,  yp:0.96},
+    {key:'afpll',  label:'afpll',        col:C.afpll,  yp:0.82},
+    {key:'fpec',   label:'fpec',         col:C.fpec,   yp:0.68},
+    {key:'injpll', label:'injpll',       col:C.injpll, yp:0.92},
+    {key:'ilcm',   label:'ilcm (2f_L)',  col:C.ilcm,   yp:0.48},
+    {key:'casc',   label:'casc',         col:C.casc,   yp:0.62},
+    {key:'firfn',  label:'firfn',        col:C.firfn,  yp:0.78},
+    {key:'mdll',   label:'mdll (reset)', col:C.mdll,   yp:0.55}
+  ];
+  var shapes3 = [], ann3 = [];
+  marks.forEach(function(m){
+    var fc = PLL.fcArch(m.key, {});
+    var K  = PLL.kArch(m.key, {});
+    shapes3.push(PLLCharts.vline(Math.log10(fc), m.col));
+    ann3.push(PLLCharts.ann(Math.log10(fc), m.yp,
+      m.label + '  fc = ' + fmtF(fc) + ',  K = ' + K.toFixed(2), m.col));
+  });
+  PLLCharts.plot('cornerPreview', [freeTrace3], {
+    title:'Where each architecture bends this line — VCO-suppression corners (engine fcArch)',
+    showlegend:false,
+    x:{type:'log', title:'Offset frequency  f  (Hz)',
+       range:[Math.log10(8e4), Math.log10(8e9)]},
+    y:{title:'L(f)  (dBc/Hz)'},
+    shapes:shapes3,
+    annotations:ann3
+  });
+})();
+</script>
+</body>
+</html>

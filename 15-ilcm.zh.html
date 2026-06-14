@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="校正型注入鎖定時脈倍頻器（ILCM）深入解析，採用標準 14.4-GHz、N=4 工作點：reference doubler 把注入 corner 拓寬到 2·f_L=181 MHz（K=1.26，低於 injpll 的 1.78），背景頻率追蹤校正把 f0,free 對中以消除 injection spur（−70 dBc）。十三種架構中 optimum-bandwidth 的冠軍，46 fs — 校正後的注入勝過原始注入。">
+<link rel="icon" href="favicon.svg">
+<title>校正型 ILCM 深入解析 — 把注入做對 | 十三種 PLL 架構</title>
+<link rel="stylesheet" href="vendor/katex/katex.min.css">
+<link rel="stylesheet" href="css/site.css">
+</head>
+<body data-page="15" data-lang="zh">
+
+<!-- CONTENT -->
+<div class="crumb">第 15 頁 · 第 13 種架構（共 13 種）· 注入軸線，為矽製程而工程化</div>
+<h1>校正型注入鎖定時脈倍頻器<br><span style="font-size:.62em;color:var(--ink-dim)">把注入鎖定 PLL 的 direct-VCO 抑制能力拿來，並修掉實務上限制它的兩件事</span></h1>
+<p class="subtitle"><a href="08-injection-locked.zh.html">注入鎖定 PLL</a>（第 8 頁）已經做到傳統迴路做不到的一件事：它<em>直接</em>抑制輸出 VCO，一路抑到 lock range
+$f_L=90.7$&nbsp;MHz —— 這個 corner 比 2-MHz 迴路寬 $45\times$，而且不必動 loop filter。這替它賺到
+$K_{\mathrm{inj}}=1.78$，以及全站第二好的 optimum（59.4&nbsp;fs）。但有兩件實務事實讓它搆不到矽製程紀錄。第一，自由振盪 VCO 頻率
+$f_{0,\mathrm{free}}$ 會隨製程、電壓、溫度（PVT）<em>漂移</em>；當它偏離 $N f_{\mathrm{ref}}$ 時，注入的邊緣會落在一個靜態相位偏移上，這既縮小有效 corner，也丟出一個
+<b>reference spur</b>（$-46$&nbsp;dBc）—— 而在 lock range 邊緣，甚至完全失鎖。第二，corner 被釘死在 $f_L$，由 tank $Q$ 與注入強度一次性決定。<b>校正型
+ILCM</b> 正好攻擊這兩個極限：一個<b>背景頻率追蹤迴路</b>持續把 $f_{0,\mathrm{free}}$ 重新對中到 $N f_{\mathrm{ref}}$（把 spur 壓到 $-70$&nbsp;dBc，並保證鎖永遠不會漂走），以及一個
+<b>reference doubler</b> 在 $2f_{\mathrm{ref}}$ 注入，使修正落點的頻率加倍、有效 corner 拓寬到 $\approx 2f_L=181$&nbsp;MHz。結果是
+$K_{\mathrm{ilcm}}=0.141\sqrt{f_0/2f_L}=\mathbf{1.26}$（固定頻寬下介於 MDLL 的 1.00 與 injpll 的 1.78 之間）—— 而且因為它直接抑制 VCO、因此停在輸入雜訊地板上，optimum-bandwidth 總抖動為
+<b>46&nbsp;fs，十三種架構中最低</b>。這就是把注入軸線做對：不是注入鎖定 PLL 的改名，而是同一個機制、把兩個實務失效模式工程化地除掉。</p>
+
+<div class="note">
+  <span class="callout-t">什麼是真實矽，什麼是本站的模型</span>
+  <p style="margin:.2em 0 0">校正型 ILCM 是一連串 FoM 紀錄級倍頻時脈產生器背後的架構（Elkholy &amp; Hanumolu, JSSC
+  2015/2019；數位背景校正的想法可追溯到 Helal &amp; Perrott 的 pulse-injection-locked oscillator, JSSC 2009）。那些晶片用它們自己的 reference、報告它們自己的數字；本站則用與其他十二種相同的 master formula 來評分，工作點是標準的
+  $f_0=14.4$ GHz、$f_{\mathrm{ref}}=3.6$ GHz、$N=4$、$f_{\mathrm{BW}}=2$ MHz、$\sigma_{\mathrm{VCO,c2c}}=30$ fs。兩個工程動作 —— doubler（$f_c\to 2f_L$）與校正（spur $\to -70$ dBc）—— 在引擎裡以
+  <code>ilcmDoubler&nbsp;=&nbsp;2</code> 與 <code>ilcmCalSpur&nbsp;=&nbsp;-70&nbsp;dBc</code> 進入；其餘一切都繼承自第 8 頁的注入模型。</p>
+</div>
+
+<h2>1. 它所校正的：原始注入的兩個極限</h2>
+<p>回顧注入鎖定 PLL 的機制（<a href="08-injection-locked.zh.html">第 8 頁</a>，§3）。每個 reference 週期，一個乾淨的 reference 邊緣被注入輸出 tank；在 lock range 內它把 VCO 相位逼回 reference，因此 VCO 自身的雜訊被高通的位置不是 loop bandwidth，而是寬得多的 lock range：</p>
+$$ f_{c,\mathrm{inj}} = \max(f_{\mathrm{BW}},\,f_L) = f_L = 90.7\ \mathrm{MHz},\qquad
+   K_{\mathrm{inj}} = \frac{1}{\sqrt{16\pi}}\sqrt{\frac{f_0}{f_L}} = 0.141\sqrt{\frac{14.4\times10^9}{90.7\times10^6}} = 1.78. $$
+<p>這已經很出色 —— direct VCO 抑制，沒有 loop-bandwidth 的代價。麻煩完全出在<em>邊緣</em>這個詞上：它必須在<b>正確的相位</b>到達。注入的邊緣把 VCO 修正到某個讓注入電流平衡頻率誤差的相位。當自由振盪 VCO 恰好坐在
+$N f_{\mathrm{ref}}$ 上時，修正在零相位、不花成本。當 $f_{0,\mathrm{free}}$ 漂到 $N f_{\mathrm{ref}}+\Delta f$ 時，鎖只能靠停在一個靜態相位偏移上而存活（<a href="08-injection-locked.zh.html">第 8 頁</a> §6 的 Adler 穩態）：</p>
+$$ \theta_0 = \sin^{-1}\!\left(\frac{\Delta f}{f_L}\right), $$
+<p>而那單一個偏移造成兩種損害：</p>
+<ul>
+<li><b>corner 縮小。</b>注入的回復斜率正比於 $\cos\theta_0$，因此有效抑制 corner 不是 $f_L$ 而是 $f_L\cos\theta_0$。$\Delta f=45$-MHz 的漂移（lock range 的一半）給出 $\theta_0=30^\circ$、$\cos\theta_0=0.87$ —— 直接打進 $K$ 的 13% corner 損失。</li>
+<li><b>出現 reference spur。</b>一個每個 reference 週期重複的靜態相位偏移，依定義就是在 $f_{\mathrm{ref}}$ 的週期性誤差 —— 在 $3.6$-GHz offset 的確定性 <b>reference spur</b>。注入鎖定 PLL 的引擎預設是 $-46$&nbsp;dBc；漂移越糟，spur 越大，而在 $|\Delta f|\to f_L$ 時偏移達 $90^\circ$、回復 corner 崩潰到零，迴路<b>滑一個 cycle</b>（失鎖）。</li>
+</ul>
+<p>所以原始注入是個帶兩個負債的短跑選手：它的 corner 釘死在 $f_L$，而它整個好處假設 $f_{0,\mathrm{free}}\approx N f_{\mathrm{ref}}$ —— 一個 PVT 整天都在打破的假設。兩者都可修，且兩個修法彼此獨立。</p>
+
+<div class="key">
+  <span class="callout-t">兩個想法 —— 校正中心、加倍速率</span>
+  <p style="margin:.2em 0 0"><b>(1) 背景頻率追蹤校正。</b>加一個慢速數位迴路，量測注入相位偏移，並調 VCO 的粗調頻率（一個 cap-DAC）把 $\Delta f$ 逼到 $0$，亦即 $\theta_0\to 0$。靜態偏移消失，因此 spur 被消掉（引擎：$-70$&nbsp;dBc）、完整的
+  $\cos\theta_0\to 1$ corner 被還原 —— 而且跨 PVT 永久成立。<b>(2) Reference doubler。</b>產生 $2f_{\mathrm{ref}}$ 並在<em>兩個</em> reference 邊緣注入。修正現在每個 reference 週期落兩次，因此注入每個 cycle 能把 VCO 拉回的頻帶 —— 即有效 lock range、也就是 VCO 抑制 corner —— 以 doubler 倍率拓寬到
+  $\approx 2f_L=181$&nbsp;MHz。一個動作修掉 spur 與漂移；另一個拓寬 corner。兩者合起來，把注入鎖定 PLL 變成全站抖動最低的架構。</p>
+</div>
+
+<h2>2. Reference doubler —— 把 corner 拓寬到 $2f_L$</h2>
+<p>在<a href="08-injection-locked.zh.html">第 8 頁</a>的注入模型（§5，Eq. 7–8）裡，lock range 由每次注入的強度 $a_{\mathrm{inj}}$ 與注入速率決定。把速率明寫出來，lock range 隨修正邊緣多常到達而縮放：</p>
+$$ f_L \;\approx\; \frac{a_{\mathrm{inj}}}{2\pi}\,f_{\mathrm{inj}},\qquad
+   f_{\mathrm{inj}} = \text{（注入速率）}. $$
+<p>原始注入每個 reference 週期修正一次，$f_{\mathrm{inj}}=f_{\mathrm{ref}}$，給出 $f_L=90.7$&nbsp;MHz。Reference doubler 從晶體產生乾淨的
+$2f_{\mathrm{ref}}=7.2$&nbsp;GHz（把 reference 與延遲半週期的副本做 edge-combining，或一個 XOR），並在兩個邊緣注入，因此 $f_{\mathrm{inj}}=2f_{\mathrm{ref}}$、有效 lock range —— 即 VCO 抑制 corner —— 大致加倍：</p>
+$$ \boxed{\;f_{c,\mathrm{ilcm}} \;=\; \mathrm{doubler}\cdot f_L \;=\; 2\times 90.7\ \mathrm{MHz}
+   \;=\; 181\ \mathrm{MHz}\;} $$
+<p>把那個 corner 代進 master formula。常數仍是每個連續高通架構相同的 $1/\sqrt{16\pi}=0.141$，因為 VCO 仍看到一個普通的 $s/(s+\omega_c)$ 高通 —— 只是 corner 被 doubler 倍率往外推：</p>
+$$ K_{\mathrm{ilcm}} = \frac{1}{\sqrt{16\pi}}\sqrt{\frac{f_0}{2f_L}}
+   = 0.141\sqrt{\frac{14.4\times10^9}{181\times10^6}}
+   = 0.141\sqrt{79.4} = 0.141\times8.91 = \mathbf{1.26}, $$
+$$ \sigma_{\mathrm{PLL,VCO,ilcm}} = K_{\mathrm{ilcm}}\,\sigma_{\mathrm{VCO,c2c}}
+   = 1.26\times 30\ \mathrm{fs} = \mathbf{37.7}\ \mathrm{fs}. $$
+<p>與原始注入的關係精確而乾淨：corner 加倍，$K$ 就除以 $\sqrt2$。</p>
+
+<div class="note">
+  <span class="callout-t">數值例題 —— doubler 買到的 $\sqrt2$，以及 ILCM 的位置</span>
+  <ul style="margin:.2em 0 0">
+    <li><b>corner 比值：</b>$f_0/f_{c,\mathrm{ilcm}} = 14.4\,\mathrm{GHz}/181\,\mathrm{MHz}=79.4$，因此 $K=0.141\sqrt{79.4}=\mathbf{1.26}$、$\sigma=\mathbf{37.7}$ fs。</li>
+    <li><b>對比原始注入：</b>$K_{\mathrm{ilcm}}/K_{\mathrm{inj}}=\sqrt{f_L/2f_L}=1/\sqrt2=0.707$ —— doubler 恰好買到 $\sqrt2$ 的降低（1.78&nbsp;→&nbsp;1.26、53.3&nbsp;→&nbsp;37.7 fs），即 corner 比值的平方根，與 cascade 的 $\sqrt{N_1}$ corner win 完全同理（<a href="14-cascaded.zh.html">第 14 頁</a> §3）。</li>
+    <li><b>固定頻寬下在十三種之中：</b>ILCM 的 1.26 <em>介於</em> MDLL（1.00，reset 到 $f_{\mathrm{ref}}$ 的 corner）與原始注入（1.78）之間。它在固定頻寬 $K$ 上贏不過 MDLL —— MDLL 的 reset corner 更寬 —— 但在真正重要的 optimum bandwidth 上（§6）把 MDLL 壓制，因為注入抑制 VCO 所附帶的抖動遠少於硬 reset。</li>
+    <li><b>對比傳統：</b>$K_{\mathrm{ilcm}}/K_{\mathrm{conv}}=1.26/11.97=\mathbf{0.105}$ —— 相對 2-MHz 傳統基準，VCO 貢獻降低 $9.5\times$。</li>
+  </ul>
+</div>
+
+<div id="ilcmCorner" class="chart"></div>
+<p class="figcap"><b>圖 15.1 —— 加倍的 corner，來自引擎。</b>輸出相位雜訊取自
+<code>PLL.phaseNoise('ilcm',&nbsp;{})</code>，對比 <code>PLL.phaseNoise('injpll',&nbsp;{})</code>、
+<code>PLL.phaseNoise('conv',&nbsp;{})</code> 與自由振盪 VCO。傳統迴路（灰）在 $f_{\mathrm{BW}}=2$&nbsp;MHz 把頻譜交還給自由振盪線（虛線）；原始注入（粉）把 VCO 抑到 $f_L=90.7$&nbsp;MHz；校正型 ILCM（玫瑰）把它抑到
+$2f_L=181$&nbsp;MHz —— 遠了一倍 —— 因為 doubler 在 $2f_{\mathrm{ref}}$ 注入。兩個菱形標出 3.6-GHz offset 的 reference spur：原始注入的 $-46$&nbsp;dBc 對上 ILCM 校正後的 $-70$&nbsp;dBc（§3）。雙對數。</p>
+
+<h2>3. 校正 —— 消掉 spur、守住 corner</h2>
+<p>doubler 拓寬 corner；校正讓那個寬 corner 跨 PVT <em>成真</em>，並除掉原始注入帶著的 spur。背景迴路很慢（kHz 級，遠在每個重要雜訊頻帶內側）且為數位：它觀察注入相位偏移 $\theta_0$ 的正負與大小 —— 例如從注入每週期送出的電荷極性 —— 並步進 VCO 上的一個粗調 cap-DAC，把
+$f_{0,\mathrm{free}}\to N f_{\mathrm{ref}}$，亦即 $\Delta f\to 0$：</p>
+$$ \theta_0 = \sin^{-1}\!\left(\frac{\Delta f}{f_L}\right)\ \xrightarrow[\ \text{calibration}\ ]{\ \Delta f\to0\ }\ 0
+   \quad\Longrightarrow\quad
+   \begin{cases}\ \cos\theta_0 \to 1 & \text{（還原完整 corner }f_L\text{）}\\[2pt]
+   \ \text{reference spur} \to \text{消除} & (-46\ \mathrm{dBc}\ \to\ -70\ \mathrm{dBc}).\end{cases} $$
+<p>一個慢迴路換來兩個回報。<b>corner</b> 不再流失到 $f_L\cos\theta_0$：把 $\Delta f$ 守在零附近，抑制 corner 就保持在完整的加倍值 $2f_L$，無論 VCO 原本會怎麼漂。<b>spur</b> —— 一個確定性 tone，不是隨機雜訊，所以 master formula 的 $\sigma$ 永遠看不到它、但真實頻譜會 —— 從注入鎖定 PLL 的 $-46$&nbsp;dBc 掉到
+$-70$&nbsp;dBc，改善 $24$&nbsp;dB，因為產生它的週期性相位誤差已被校正到零。而那個災難性失效模式 —— 漂到 $|\Delta f|=f_L$ 並滑一個 cycle —— 被直接除掉：校正永遠不讓 $\Delta f$ 接近 lock-range 邊緣。</p>
+
+<div class="note">
+  <span class="callout-t">數值例題 —— 漂移要付什麼代價，校正又省下什麼</span>
+  <ul style="margin:.2em 0 0">
+    <li><b>未校正、45-MHz 漂移</b>（$\Delta f=f_L/2$）：$\theta_0=\sin^{-1}(0.5)=30^\circ$、$\cos\theta_0=0.866$ —— corner 從 $2f_L=181$ 掉到 $157$&nbsp;MHz，把 $K$ 抬高 $1/\sqrt{0.866}=1.07$（7% 抖動代價），<em>同時</em>丟出一個隨 $\theta_0$ 變大的 spur。</li>
+    <li><b>未校正、82-MHz 漂移</b>（$\Delta f=0.9f_L$）：$\theta_0=64^\circ$、$\cos\theta_0=0.44$ —— corner 縮減一半以上、spur 嚴重；再漂一步迴路就滑。</li>
+    <li><b>校正後：</b>背景迴路把 $\Delta f\approx 0$ 守住，因此 $\theta_0\approx0^\circ$、$\cos\theta_0\approx1$ —— 完整 $181$-MHz corner、spur 消到 $-70$&nbsp;dBc、無滑鎖風險。校正把注入從脆弱、對漂移敏感的把戲，轉成穩健、可重複的架構。</li>
+  </ul>
+</div>
+
+<div id="ilcmCal" class="chart"></div>
+<p class="figcap"><b>圖 15.2 —— 校正為何重要，參數化計算。</b>注入靜態相位偏移 $\theta_0=\sin^{-1}(\Delta f/f_L)$（玫瑰，左軸）與隨之而來的 corner 保留因子 $\cos\theta_0$（灰虛線，右軸），對自由振盪頻率誤差 $\Delta f$ 作圖，取自
+$f_L=$<code>PLL.fL({})</code>。沒有校正時，PVT 讓 $\Delta f$ 在整個範圍游走 —— corner 隨 $\cos\theta_0$ 流失、spur 隨 $\theta_0$ 變大，並在 $|\Delta f|=f_L$ 崩潰成滑 cycle（空心標記）。背景頻率追蹤迴路把工作點釘在綠色標記（$\Delta f\approx0$、$\theta_0\approx0$、$\cos\theta_0\approx1$）：完整 corner、消除的 spur、無滑鎖。校正正是讓圖 15.1 的加倍 corner 可靠的關鍵。</p>
+
+<h2>4. Optimum-bandwidth 的故事 —— 為何 ILCM 是冠軍</h2>
+<p>固定頻寬 $K$ 排序的是在釘死的 2-MHz 迴路下的 VCO 抑制；真正的設計問題是在各架構<em>自己最佳頻寬</em>、且輸入雜訊回到預算裡時的總抖動。這正是注入家族 —— 尤其是 ILCM —— 與傳統家族分道揚鑣之處，原因是 master formula 講得很清楚的一個事實：注入抑制 VCO 是<b>獨立於 loop bandwidth</b> 的。依 SPEC §10，傳統總抖動是一條 U 曲線，下降的 VCO 項
+$A/f_{\mathrm{BW}}$ 對上上升的輸入項 $B f_{\mathrm{BW}}$。對 direct-VCO 架構而言，VCO 項<em>不</em>隨頻寬下降 —— 注入已經把它釘住 —— 所以它變成常數，而 loop bandwidth 只管迴路放進多少輸入雜訊：</p>
+$$ \sigma_{\mathrm{total}}^2(f_{\mathrm{BW}}) = \underbrace{(K_{\mathrm{ilcm}}\sigma_{\mathrm{VCO,c2c}})^2}_{\text{常數，}37.7\text{ fs}}
+   + \underbrace{\frac{B}{G_{\mathrm{inj}}}\,f_{\mathrm{BW}}}_{\text{隨 BW 上升}}
+   + \underbrace{(N\sigma_{\mathrm{inj}})^2}_{\text{注入源地板，}12\text{ fs}}. $$
+<p>VCO 項既然平坦，就沒有 U —— 總抖動對 $f_{\mathrm{BW}}$ <em>單調遞增</em>，因此最佳作法是把 loop bandwidth 開到 acquisition 與 PVT 追蹤允許的<b>最低</b>。頻寬最佳化相對傳統迴路<em>反轉</em>了：在那裡你把
+$f_{\mathrm{BW}}$ 往上推到甜蜜點；在這裡你把它往下拉到地板。注入修正 VCO；迴路只需要足夠頻寬把 $f_{0,\mathrm{free}}$ 對中 —— 而那恰好是 §3 校正已經在做的工作。引擎的輸入項帶有注入的輸入雜訊抑制
+$G_{\mathrm{inj}}=6$（注入也對 reference 相位做平均），而僅剩的不可約地板是 $37.7$-fs 的 VCO 固定項與 $N\sigma_{\mathrm{inj}}=4\times3=12$-fs 的注入源抖動：</p>
+
+<div class="note">
+  <span class="callout-t">數值例題 —— 手算 ILCM 的 optimum</span>
+  <p style="margin:.2em 0 0">在掃描的低頻寬地板（$f_{\mathrm{BW}}\approx1.8$ MHz，引擎網格觸底處），輸入項為
+  $\sigma_{\mathrm{in}}=\sigma_{\mathrm{in,0}}\sqrt{(f_{\mathrm{BW}}/2\,\mathrm{MHz})/G_{\mathrm{inj}}}
+  =60\,\mathrm{fs}\sqrt{0.9/6}=23.2$&nbsp;fs。把三個獨立項平方相加開根號：</p>
+  <ul style="margin:.2em 0 0">
+    <li>VCO 固定項：$K_{\mathrm{ilcm}}\sigma_{\mathrm{VCO,c2c}}=1.26\times30=\mathbf{37.7}$ fs（常數）。</li>
+    <li>BW 地板處的輸入：$\mathbf{23.2}$ fs。</li>
+    <li>注入源地板：$N\sigma_{\mathrm{inj}}=4\times3=\mathbf{12}$ fs。</li>
+    <li>總和：$\sqrt{37.7^2+23.2^2+12^2}=\sqrt{1421+538+144}=\sqrt{2103}=\mathbf{45.9}$&nbsp;fs（引擎：1.8&nbsp;MHz 處 45.9&nbsp;fs）—— <b>十三種架構中最低</b>，領先原始注入的 59.4&nbsp;fs，遠低於傳統的 207.6&nbsp;fs。</li>
+  </ul>
+</div>
+
+<p>把冠軍與場上對手並列，每個架構都在自己的引擎 optimum（<code>PLL.optimumBW</code>，標準預設）：</p>
+<div class="tablewrap"><table>
+<thead><tr><th>架構</th><th>$f_{\mathrm{BW,opt}}$（引擎）</th><th>$\sigma_{\mathrm{total,min}}$</th><th>optimum BW 下的評語</th></tr></thead>
+<tbody>
+<tr><td><span class="chip c-ilcm"></span><b>校正型 ILCM</b></td><td><b>1.8 MHz（地板）</b></td><td><b>45.9 fs</b></td><td><span class="tag good">冠軍</span></td></tr>
+<tr><td><span class="chip c-injpll"></span>注入鎖定 PLL</td><td>1.8 MHz（地板）</td><td>59.4 fs</td><td><span class="tag good">亞軍</span></td></tr>
+<tr><td><span class="chip c-firfn"></span>FIR 分數-N PLL</td><td>116.4 MHz</td><td>67.5 fs</td><td><span class="tag good">固定頻寬最佳級</span></td></tr>
+<tr><td><span class="chip c-mdll"></span>MDLL</td><td>—</td><td>≈70 fs</td><td><span class="tag good">direct-VCO，reset</span></td></tr>
+<tr><td><span class="chip c-conv"></span>傳統</td><td>11.6 MHz</td><td>207.6 fs</td><td><span class="tag bad">基準</span></td></tr>
+</tbody></table></div>
+<p style="font-size:13px;color:var(--ink-dim);margin-top:-.6em">完整的十三種架構 optimum 排名在<a href="17-optimum-bandwidth.zh.html">第 17 頁</a>；ILCM 的 45.9&nbsp;fs 是表中最低的一項。它與固定頻寬位置（1.26，只是第五低的 $K$）的對比，正是 §6 的課題。</p>
+
+<div id="ilcmU" class="chart"></div>
+<p class="figcap"><b>圖 15.3 —— 反轉的 optimum，ILCM 對 injpll 對傳統。</b>總輸出抖動對 loop bandwidth，取自
+<code>PLL.totalJitterCurve('ilcm',&nbsp;{})</code>、<code>('injpll',&nbsp;{})</code> 與 <code>('conv',&nbsp;{})</code>。傳統總抖動（灰虛線）是一條 U，最小值在 11.6&nbsp;MHz / 207.6&nbsp;fs。ILCM（玫瑰）與 injpll（粉）的 VCO 項<em>平坦</em> —— 注入把它們釘住 —— 所以它們的總抖動只隨頻寬上升，並在低頻寬地板達到最小：ILCM 在
+<b>45.9&nbsp;fs</b>、injpll 在 59.4&nbsp;fs（空心標記）。水平虛線是 ILCM 合併後的 VCO+注入地板；它在 injpll 線下方的差距，恰好就是 doubler 的 $\sqrt2$ corner win。雙軸對數。</p>
+
+<h2>5. 跑一遍 —— doubler、校正、optimum，四十行</h2>
+<p>一段程式重現 corner 驅動的 $K$、勝過原始注入的 $\sqrt2$ 優勢、校正的 $\cos\theta_0$ corner 保留、以及冠軍 optimum。每個印出的數字都符合引擎與上面的例題。</p>
+<pre><code>import numpy as np
+
+# 標準工作點與注入機制
+f0, fref, sig_c2c = 14.4e9, 3.6e9, 30e-15
+N        = round(f0/fref)                       # 4
+fL       = 90.71e6                              # 原始注入 lock range（第 8 頁 Eq. 7）
+doubler  = 2                                    # reference doubler：在 2*fref 注入
+fc_ilcm  = doubler*fL                           # 拓寬後的 VCO 抑制 corner = 2*fL
+C_HP     = 1/np.sqrt(16*np.pi)                  # 0.141，連續高通常數
+
+K_ilcm   = C_HP*np.sqrt(f0/fc_ilcm)
+K_inj    = C_HP*np.sqrt(f0/fL)
+print(f"fc_ilcm  : {fc_ilcm/1e6:.0f} MHz  (= 2*fL, vs injpll's {fL/1e6:.0f} MHz)")
+print(f"K_ilcm   : 0.141*sqrt(f0/2fL) = {K_ilcm:.3f}  -&gt; sigma = {K_ilcm*sig_c2c*1e15:.1f} fs")
+print(f"K_inj    : {K_inj:.3f}   ratio K_ilcm/K_inj = {K_ilcm/K_inj:.3f}  (= 1/sqrt2, the doubler's win)")
+
+# 校正：靜態偏移，以及未校正的代價
+for df in [0.0, 0.5*fL, 0.9*fL]:
+    th = np.arcsin(df/fL)
+    print(f"  dF={df/1e6:5.1f} MHz: theta0={np.degrees(th):4.1f} deg, "
+          f"cos(theta0)={np.cos(th):.3f} -&gt; corner {fc_ilcm*np.cos(th)/1e6:5.0f} MHz")
+# 校正把 dF->0：theta0->0、cos->1、完整 corner、spur 消除（-70 dBc vs -46）
+
+# Optimum bandwidth：direct-VCO 項平坦，所以總抖動只隨 BW 上升 -> 把 BW 開低
+G_inj    = 6.0                                  # 注入輸入雜訊抑制（引擎）
+sig_in0  = 60e-15                               # 在 2 MHz 定義的輸入抖動
+sig_inj  = 3e-15                                # 注入源 c2c 抖動
+fbw      = 1.8e6                                # 掃描的低 BW 地板
+vco_fixed= K_ilcm*sig_c2c                       # 37.7 fs，頻寬無關
+sig_in   = sig_in0*np.sqrt((fbw/2e6)/G_inj)     # 地板處 23.2 fs
+floor    = N*sig_inj                            # 12 fs 注入源地板
+tot      = np.sqrt(vco_fixed**2 + sig_in**2 + floor**2)
+print(f"\noptimum (BW floor {fbw/1e6:.1f} MHz): "
+      f"VCO {vco_fixed*1e15:.1f} (+) in {sig_in*1e15:.1f} (+) floor {floor*1e15:.0f} "
+      f"= {tot*1e15:.1f} fs  -- LOWEST of thirteen")
+# 印出：fc 181 MHz ; K_ilcm 1.257 -&gt; 37.7 fs ; ratio 0.707 ; cos 掃描 1.000/0.866/0.436 ;
+#   optimum 45.9 fs (vs injpll 59.4, conv 207.6)
+</code></pre>
+<p>corner 區塊把 $K=1.26$ 與勝過原始注入的 $1/\sqrt2$ 優勢重現到三位數；校正區塊印出 $\cos\theta_0$ 隨漂移變大從 1.000 掉到 0.436（校正所保護的 corner）；optimum 區塊落在 45.9&nbsp;fs，全站最低。</p>
+
+<h3 style="margin-top:1.4em">看鎖收緊 —— random-walk 的圖像</h3>
+<p>master formula 是一個頻域的陳述；同一套物理在<em>時域</em>裡更清楚，你可以在那裡看 doubler 做工。一個自由振盪 VCO 的時序誤差是一個 random walk（<a href="02-c2c-to-phase-noise.zh.html">第 2 頁</a>）；注入每個注入事件把它拉回 reference 一次，因此事件之間殘餘的擺動就是存活下來的部分。原始注入每個 reference 週期修正一次；ILCM 的 reference doubler 修正得<em>兩倍</em>頻繁，因此每段未修正的區段只有一半長、walk 被守得成比例地更緊。下面這段程式把同一個 seeded walk 跑過三種架構 —— 自由振盪、原始注入、加倍速率的 ILCM —— 並量測各自的 RMS，正是引擎所用的離散逐脈衝模型（<code>PLL.rwInjectionSim</code>）。</p>
+<pre><code>import numpy as np
+
+f0, fref, N, sig_c2c = 14.4e9, 3.6e9, 4, 30e-15
+sigT   = sig_c2c/np.sqrt(2)                     # per-cycle period jitter
+a_inj  = 0.158                                  # per-event injection pull (a_inj = 2π f_L/f_ref)
+Tv     = 1/f0
+rng    = np.random.default_rng(7)
+Ncyc   = 2400
+x = {'free':0.0, 'inj':0.0, 'ilcm':0.0}
+hist = {k:[] for k in x}
+for k in range(Ncyc):
+    eta = sigT*rng.standard_normal()            # SAME draw for a fair race
+    x['free'] += eta
+    x['inj']  += eta
+    if k % N == 0:            x['inj']  -= a_inj*(Tv/(2*np.pi))*np.sin(2*np.pi*x['inj']/Tv)   # every N cycles
+    x['ilcm'] += eta
+    if k % (N//2) == 0:       x['ilcm'] -= a_inj*(Tv/(2*np.pi))*np.sin(2*np.pi*x['ilcm']/Tv)  # DOUBLED rate: every N/2
+    for key in x: hist[key].append(x[key])
+rms = {k: np.std(hist[k])*1e15 for k in x}
+print(f"RMS  free {rms['free']:.0f} fs   plain-inj {rms['inj']:.1f} fs   ILCM {rms['ilcm']:.1f} fs")
+print(f"ILCM/inj ratio = {rms['ilcm']/rms['inj']:.2f}  (doubled correction rate ⇒ a tighter lock)")
+# the unbounded free walk dwarfs both; ILCM's doubled-rate correction holds the walk tighter than plain injection
+</code></pre>
+<div id="ilcmTraj" class="chart"></div>
+<p class="figcap"><b>圖 15.5 —— doubler 在時域裡收緊鎖。</b>來自 <code>PLL.rwInjectionSim({})</code> 的 seeded random-walk 時序誤差軌跡：自由振盪 VCO（灰，它的 walk 跑出畫面上緣）、每個 reference 週期修正一次的原始注入（粉），以及透過 reference doubler 修正<em>兩倍</em>頻繁的校正型 ILCM（玫瑰）。三者看到<em>相同</em>的雜訊抽樣，因此唯一的差別是修正<em>速率</em> —— ILCM 加倍的速率把每段未修正區段砍半，明顯把 walk 守得比原始注入更緊（圖例顯示引擎 RMS，單位 fs）。MDLL 的硬 reset（綠虛線）更緊，但要付注入家族避開的 $\tfrac12\sqrt N$ reset 代價。這就是 optimum-BW 數字所依據的同一個逐脈衝模型 —— 這張圖正是 $\sqrt2$ 背後的圖像。</p>
+
+<h2>6. 兩張表、一個課題 —— 固定頻寬排名 ≠ optimum 頻寬排名</h2>
+<p>ILCM 是全站對一個貫穿整個比較之主題最乾淨的示範：固定頻寬 $K$ 與 optimum 頻寬總抖動量測的是<em>不同的東西</em>，一個架構在兩者上的排名可以天差地遠。在<b>固定 2-MHz 頻寬</b>下，ILCM 只是十三種裡第五低的 $K$ —— 分數-N 雙人組、cascade 與 MDLL 的 $K$ 都更低，因為它們搆到更寬的 corner（ΔΣ 移除後的
+$f_{\mathrm{ref}}/4$、split-N 的 $f_{\mathrm{int}}/20$、reset 到 $f_{\mathrm{ref}}$）：</p>
+<div class="tablewrap"><table>
+<thead><tr><th>架構</th><th>corner $f_{c,\mathrm{arch}}$</th><th>$K=\sigma_{\mathrm{PLL,VCO}}/\sigma_{\mathrm{VCO,c2c}}$</th><th>相對傳統</th></tr></thead>
+<tbody>
+<tr><td><span class="chip c-firfn"></span>FIR / DTC 分數-N</td><td>$f_{\mathrm{ref}}/4=900$ MHz</td><td>0.564</td><td>0.047</td></tr>
+<tr><td><span class="chip c-casc"></span>串接式 PLL</td><td>$f_{\mathrm{int}}/20=360$ MHz</td><td>0.892</td><td>0.075</td></tr>
+<tr><td><span class="chip c-mdll"></span>MDLL</td><td>reset $\approx f_{\mathrm{ref}}=3.6$ GHz</td><td>1.00</td><td>0.084</td></tr>
+<tr><td><span class="chip c-ilcm"></span><b>校正型 ILCM</b></td><td><b>$2f_L=181$ MHz</b></td><td><b>1.26</b></td><td><b>0.105</b></td></tr>
+<tr><td><span class="chip c-injpll"></span>注入鎖定 PLL</td><td>$f_L=90.7$ MHz</td><td>1.78</td><td>0.148</td></tr>
+<tr><td><span class="chip c-conv"></span>傳統與輸入側家族</td><td>$f_{\mathrm{BW}}=2$ MHz</td><td>11.97</td><td>1.00</td></tr>
+</tbody></table></div>
+<p>然而在<b>各架構自己的 optimum 頻寬</b>下，ILCM 是<em>第一</em>（45.9 fs），而在固定 $K$ 上勝過它的分數-N 雙人組落在後面（67.5 fs）。原因正是 §4 的全部重點：ILCM <em>直接</em>抑制 VCO，因此在極小的 loop bandwidth 就停在輸入雜訊地板上，而分數-N 迴路只有靠跑<em>寬迴路</em>（116 MHz）才達到它們的寬 corner，那放進了成比例更多的輸入雜訊。Direct-VCO 抑制贏的是真實時脈真正在乎的度量 —— 最佳工作點下的總抖動 —— 即使它在固定頻寬選美比賽裡輸了。</p>
+
+<div class="key">
+  <span class="callout-t">要教的對比：doubler 拓寬 corner、校正守住它、direct-VCO 贏 optimum</span>
+  <p style="margin:.2em 0 0">把 ILCM 讀成栓在一個已知優良機制上的兩個獨立工程動作。<b>doubler</b> 把注入 corner 拓寬 $f_L\to2f_L$，在 $K$ 上乾淨地改善 $\sqrt2$（1.78&nbsp;→&nbsp;1.26）。<b>校正</b>讓那個 corner 跨 PVT 可靠、並把 $-46$-dBc 的 spur 消到
+  $-70$&nbsp;dBc —— 這是實驗室展示與量產產品的差別。而底層的 <b>direct-VCO</b> 機制（繼承自注入鎖定 PLL），是讓 ILCM 能把 loop bandwidth 跑在地板、並在 optimum 頻寬奪冠（45.9&nbsp;fs）、領先全站每一個架構的原因。固定頻寬 $K$ 把它排第五；真正重要的度量把它排第一。</p>
+</div>
+
+<div id="ilcmK" class="chart"></div>
+<p class="figcap"><b>圖 15.4 —— 固定頻寬 VCO 抖動比 $K$，全部十三種架構。</b>取自 <code>PLL.jitterRatioTable({})</code>，標準工作點。ILCM 的 1.26（玫瑰）介於 MDLL（1.00）與原始注入（1.78）之間 —— 它的 $2f_L=181$-MHz corner 是 injpll 的兩倍、傳統 2-MHz corner 的 $90\times$。分數-N 雙人組、cascade 與 MDLL 在固定頻寬下 $K$ 更低，但 ILCM 在 <em>optimum</em> 頻寬下（§6）反超它們全部；bar chart 與 optimum 排名刻意講相反的故事。</p>
+<div class="readout" id="ilcmReadout">正在計算引擎數值…</div>
+
+<h2>7. 代價 —— 校正與 doubler 要付什麼</h2>
+<ul>
+<li><b>校正迴路複雜度與 dither。</b>背景頻率追蹤迴路是真硬體：一個相位偏移偵測器、一個數位累加器、一個 VCO 上的粗調 cap-DAC。它的量化與為了維持對中而注入的 dither 增加一個小雜訊地板與一段沉降時間；設計不良的校正本身若把更新 tone 落在頻帶內，反而會變成 spur 源。</li>
+<li><b>doubler 路徑雜訊。</b>產生乾淨的 $2f_{\mathrm{ref}}$ 需要一個 edge-combiner 或 XOR，它自己的抖動與 duty-cycle 誤差會餵進注入。加倍時脈的 duty-cycle 誤差會在不等的邊緣注入，重新引入校正正試圖消掉的那種週期性誤差 —— 仔細的 duty-cycle correction 是設計的一部分。</li>
+<li><b>殘餘 PVT 與有限的校正頻寬。</b>校正追蹤得慢；快速的電源或溫度暫態會在迴路追上之前，瞬間把 $\Delta f$ 推離中心，短暫重新打開 $\cos\theta_0$ corner 損失與 spur。這架構穩健，但不是無限快。</li>
+<li><b>注入源地板。</b>跟每個注入架構一樣，注入邊緣的乾淨度設下一個硬地板（這裡是 $N\sigma_{\mathrm{inj}}=12$ fs）：ILCM 把 VCO 抑到注入自身抖動以下的程度，不會超過注入所允許。加倍注入速率也加倍了注入源雜訊進入的機會。</li>
+</ul>
+
+<h3>校正迴路的設計空間 —— 真正的工程在這裡</h3>
+<p>master formula 不替這些評分，但校正型 ILCM 的成敗繫於背景頻率追蹤迴路（FTL）如何被定尺寸。三個旋鈕決定它的性格，且彼此互相權衡：</p>
+<ul>
+<li><b>FTL 頻寬 $f_{\mathrm{cal}}$。</b>追蹤迴路必須<em>夠快</em>以追上 PVT 漂移（一段溫度斜坡在毫秒到秒的尺度移動 $f_{0,\mathrm{free}}$），又<em>夠慢</em>到它自己的量化與更新活動不會在頻帶內調變輸出。標準法則是 $f_{\mathrm{cal}}\ll f_{\mathrm{BW}}$ —— 這裡是幾 kHz，比 2-MHz 迴路低三個數量級 —— 因此 FTL 坐在積分抖動數字所見的每個雜訊頻帶之下很遠。太快，FTL 就變成雜訊源；太慢，§3 的 $\cos\theta_0$ corner 損失就在暫態期間重新打開。</li>
+<li><b>dither 頻譜。</b>數位 FTL 把 cap-DAC 停在兩個碼之間並 dither 以解析次-LSB 的對中。那個 dither 是一個確定性序列 —— 若它的 tone 落在頻帶內，就會以 spur 出現，正是校正存在的目的所要除掉的東西。好的設計把 dither 整形（一個高通 / ΣΔ 樣式），讓它的能量落在 loop bandwidth 之上或打散成雜訊，與 <a href="10-dtc-fractional-n.zh.html">DTC 分數-N</a> 迴路對它的增益校正所施加的相同紀律。</li>
+<li><b>追蹤時間常數與 acquisition。</b>$\tau_{\mathrm{cal}}\sim1/(2\pi f_{\mathrm{cal}})$ 設定迴路在一個擾動後重新對中所需的時間，而粗調 cap-DAC 的範圍/解析度設定它能涵蓋的 PVT 跨度、以及它在碼之間留下的殘餘 $\Delta f$。那個殘餘是 $\theta_0$ —— 因而 spur 與 $\cos\theta_0$ corner 損失 —— 能被逼到多小的地板；它正是 spur 落在 $-70$ dBc 而非 $-\infty$ 的量化原因。</li>
+</ul>
+<p>這個課題就是<a href="18-modern-digital-landscape.zh.html">全景調查</a>（§4）替整個站所畫的：一個校正迴路永遠不會以 $f_c$ 出現在 $K=c\sqrt{f_0/f_c}$ 裡 —— 它整個工作就是讓那個<em>被假設的</em> $f_c$ 與<em>被假設的</em> $\theta_0\approx0$ 在矽上、跨溫度成真。ILCM 的招牌 46 fs 是一個閉式數字；FTL 是讓它成真的工程，而把它定尺寸正是設計者實際花時間的地方。</p>
+
+<div class="note">
+  <span class="callout-t">它的舞台 —— injpll 的使用情境，被做得穩健</span>
+  <p style="margin:.2em 0 0">任何注入鎖定 PLL 是正確答案的地方 —— 一個需要把 VCO 抑到遠超穩定 loop bandwidth 的低抖動倍頻時脈產生器 —— 校正型 ILCM 就是<em>同一個答案、但沒有那些星號註腳</em>。原始注入要求 $f_{0,\mathrm{free}}$ 被修整到 $N f_{\mathrm{ref}}$ 並停在那；ILCM 的背景迴路持續且免費地做那個修整，所以設計撐得過 PVT、spur 保持被埋住、鎖永遠不會漂到滑鎖。那份穩健，加上 doubler 的 $\sqrt2$ corner win，正是這個拓樸保有 integer-N 倍頻時脈 FoM 紀錄的原因（Elkholy &amp; Hanumolu 2015/2019）。當規格是「量產矽上、倍頻時脈的最低絕對抖動」時，ILCM 就是本站能交付它的架構。</p>
+</div>
+
+<h2>8. 在十三種之中的位置</h2>
+<p>ILCM 以這樣的姿態收尾整個深入解析序列：它拿全站最好的<em>機制</em> —— 注入的 direct VCO 抑制 —— 並除掉那些把它的原始形式（注入鎖定 PLL）擋在紀錄簿外的兩個實務極限。固定頻寬下它在 $K$ 上排第五（1.26，介於 MDLL 與 injpll）；在每個架構實際運行的頻寬下，它在總抖動上排<b>第一</b>（45.9 fs）。固定頻寬的排序（SPEC §9）：</p>
+<p style="margin:.3em 0 1em"><b>FIR-FracN ≈ DTC-FracN &lt; Cascaded &lt; MDLL &lt; ILCM &lt; InjPLL ≪ FPEC ≲
+AFPLL ≪ SSPLL ≈ OSPLL ≈ ADPLL ≈ BangBang ≈ Conventional</b> —— 但在 optimum BW 下頂端順序反轉，ILCM 為冠軍、injpll 第二、MDLL 第三、分數-N 雙人組第四。</p>
+
+<h2>9. 最終解答</h2>
+<div class="key">
+  <span class="callout-t">最終解答卡 —— 校正型 ILCM（SPEC §11）</span>
+  <ul style="margin:.3em 0 0">
+  <li><b>固定頻寬 VCO 比：</b>$K_{\mathrm{ilcm}}=0.141\sqrt{f_0/2f_L}\approx\mathbf{1.26}$（37.7 fs）—— 介於 MDLL（1.00）與原始注入（1.78），doubler 拓寬後的注入 corner $2f_L=181$ MHz；$0.105\times$ 傳統。doubler 恰好買到相對注入鎖定 PLL 的 1.78 之 $\sqrt2$ 降低。</li>
+  <li><b>optimum 頻寬總抖動：</b>direct-VCO，所以 VCO 項平坦、迴路跑在頻寬地板 ⇒ $\sigma_{\mathrm{total,min}}\approx\mathbf{46}$ fs —— <b>十三種架構中最低</b>，領先 injpll 的 59.4 fs 與分數-N 雙人組的 67.5。</li>
+  <li><b>機制：</b><span class="tag good">direct VCO 降低（校正型注入）</span> —— reference doubler 把 corner 拓寬到 $2f_L$，背景頻率追蹤迴路把 $f_{0,\mathrm{free}}$ 對中以消除 spur（$-70$ dBc）並跨 PVT 守住 corner。</li>
+  <li><b>主要代價：</b>校正迴路複雜度/dither、doubler 路徑雜訊與 duty-cycle 誤差、快速暫態下的殘餘 PVT，以及注入源地板 $N\sigma_{\mathrm{inj}}=12$ fs。</li>
+  <li><b>最適合：</b><b>注入鎖定 PLL 的使用情境、在矽上做得穩健</b> —— 倍頻時脈的最低絕對抖動，把限制原始注入的 spur 與 PVT 漂移工程化地除掉（Elkholy &amp; Hanumolu 2015/2019 FoM 紀錄級；Helal &amp; Perrott 2009 背景校正起源）。</li>
+  </ul>
+</div>
+
+<p style="margin-top:1.6em">ILCM 就是把兩個實務極限除掉的<a href="08-injection-locked.zh.html">注入鎖定 PLL</a> —— 那一頁有 Adler 模型、lock range $f_L$、以及這個架構所校正掉的 pseudo-locking 與 spur 機制。把它與其他 direct-VCO 架構對比 —— <a href="07-mdll.zh.html">MDLL</a> 的 reset 與
+<a href="14-cascaded.zh.html">cascade</a> 的 split-N —— 並看它在<a href="16-fixed-bandwidth.zh.html">固定頻寬</a>（第五低 $K$）與<a href="17-optimum-bandwidth.zh.html">optimum 頻寬</a>（冠軍）下、對上其他十二種的位置。在<a href="19-simulator.zh.html">互動模擬器</a>裡調 doubler 與校正，並在<a href="20-appendix.zh.html">附錄</a>找到每條方程式與完整引擎。隨著這第十三種架構，深入解析已完成；<a href="18-modern-digital-landscape.zh.html">現代 PLL 全景</a>調查接著問 master formula 還漏掉了什麼。</p>
+
+<!-- ===== shared script stack (identical on every page) ===== -->
+<script src="vendor/plotly/plotly.min.js" charset="utf-8"></script>
+<script defer src="vendor/katex/katex.min.js"></script>
+<script defer src="vendor/katex/contrib/auto-render.min.js"></script>
+<script src="js/pll-core.js"></script>
+<script src="js/charts.js"></script>
+<script src="js/nav.js"></script>
+<script defer src="js/katex-setup.js"></script>
+<!-- PAGE SCRIPT -->
+<script>
+/* page-specific chart drawing. Runs after nav.js has restructured the body.
+   Chart divs keep their ids. Use PLL.* (engine) + PLLCharts.* (theme).
+   All numeric labels are COMPUTED from the engine so they can never drift. */
+(function () {
+  var C = PLL.COLORS, P = PLL.defaults, LBL = PLL.LABELS;
+  var fL = PLL.fL({});                          // 90.7 MHz plain-injection lock range
+  var fcI = PLL.fcArch('ilcm', {});             // 181 MHz = 2*fL doubler-widened corner
+  var fBW = P.fBW;                              // 2 MHz canonical loop
+  function lg(v) { return Math.log10(v); }      // log-axis shapes/annotations take log10 coords
+
+  // Fig 15.1 — the doubled VCO-suppression corner: ilcm vs injpll vs conv vs free-running
+  (function () {
+    var il = PLL.phaseNoise('ilcm', {});
+    var ij = PLL.phaseNoise('injpll', {});
+    var cv = PLL.phaseNoise('conv', {});
+    var traces = [
+      { x: il.f, y: il.free, name: 'free-running VCO (1/f²)', mode: 'lines',
+        line: { color: C.conv, width: 1.5, dash: 'dash' } },
+      { x: cv.f, y: cv.L, name: 'Conventional PLL (f_c = 2 MHz)', mode: 'lines',
+        line: { color: C.conv, width: 2 } },
+      { x: ij.f, y: ij.L, name: 'Injection-Locked PLL (f_c = f_L = 91 MHz)', mode: 'lines',
+        line: { color: C.injpll, width: 2 } },
+      { x: il.f, y: il.L, name: 'Calibrated ILCM (f_c = 2f_L = 181 MHz)', mode: 'lines',
+        line: { color: C.ilcm, width: 2.6 } }
+    ];
+    // injection spur diamonds: injpll (−46 dBc) vs ilcm calibrated (−70 dBc)
+    function spurPt(pn, color, nm) {
+      if (!pn.spurs || !pn.spurs.length) return null;
+      var s = pn.spurs[0];
+      // place the diamond on the in-band noise level + spur height is conveyed by the dBc label
+      return { x: [s.f], y: [s.dBc + (-90)], mode: 'markers+text', name: nm,
+               marker: { color: color, size: 11, symbol: 'diamond' },
+               text: ['  ' + s.dBc + ' dBc'], textposition: 'middle right',
+               textfont: { color: color, size: 11 } };
+    }
+    var sj = spurPt(ij, C.injpll, 'injpll spur'); if (sj) traces.push(sj);
+    var si = spurPt(il, C.ilcm, 'ILCM spur (calibrated)'); if (si) traces.push(si);
+    PLLCharts.plot('ilcmCorner', traces, {
+      x: { type: 'log', title: 'Offset frequency (Hz)' },
+      y: { title: 'L(f)  (dBc/Hz)' }, legendH: true,
+      shapes: [PLLCharts.vline(lg(fBW), C.conv), PLLCharts.vline(lg(fL), C.injpll, 'dash'),
+               PLLCharts.vline(lg(fcI), C.ilcm, 'dash')],
+      annotations: [PLLCharts.ann(lg(fBW), 0.06, ' f_BW = 2 MHz', C.conv),
+                    PLLCharts.ann(lg(fL), 0.16, ' f_L = ' + (fL / 1e6).toFixed(0) + ' MHz', C.injpll),
+                    PLLCharts.ann(lg(fcI), 0.06, ' 2f_L = ' + (fcI / 1e6).toFixed(0) + ' MHz', C.ilcm)]
+    });
+  })();
+
+  // Fig 15.2 — calibration: static offset θ0 and corner-retention cosθ0 vs frequency error Δf
+  (function () {
+    var n = 121, df = [], th = [], cosr = [];
+    for (var i = 0; i < n; i++) {
+      var x = (i / (n - 1)) * fL;                // Δf from 0 to f_L
+      df.push(x / 1e6);
+      var t = Math.asin(Math.min(0.999999, x / fL));
+      th.push(t * 180 / Math.PI);
+      cosr.push(Math.cos(t));
+    }
+    PLLCharts.plot('ilcmCal', [
+      { x: df, y: th, name: 'θ₀ = sin⁻¹(Δf/f_L)  (deg)', mode: 'lines',
+        line: { color: C.ilcm, width: 2.6 }, yaxis: 'y' },
+      { x: df, y: cosr, name: 'corner retention  cos θ₀', mode: 'lines',
+        line: { color: PLLCharts.DIM, width: 1.8, dash: 'dash' }, yaxis: 'y2' },
+      { x: [0], y: [0], mode: 'markers+text', name: 'calibrated (Δf→0)',
+        marker: { color: '#7ee0c0', size: 12, symbol: 'circle', line: { width: 1.5, color: '#1b2435' } },
+        text: ['  calibrated: θ₀≈0, full corner, spur nulled'], textposition: 'top right',
+        textfont: { color: '#7ee0c0', size: 11 }, yaxis: 'y' },
+      { x: [fL / 1e6], y: [90], mode: 'markers+text', name: 'cycle slip (|Δf|=f_L)',
+        marker: { color: C.injpll, size: 11, symbol: 'x' },
+        text: ['slip  '], textposition: 'middle left', textfont: { color: C.injpll, size: 11 }, yaxis: 'y' }
+    ], {
+      x: { title: 'free-running frequency error  Δf = f₀,free − N·f_ref  (MHz)' },
+      y: { title: 'static phase offset θ₀ (deg)', range: [0, 95] },
+      y2: { title: 'cos θ₀ (corner retention)', overlaying: 'y', side: 'right', range: [0, 1.05] },
+      legendH: true
+    });
+  })();
+
+  // Fig 15.3 — inverted optimum: ilcm vs injpll vs conv U-curves
+  (function () {
+    var il = PLL.totalJitterCurve('ilcm', {});
+    var ij = PLL.totalJitterCurve('injpll', {});
+    var cv = PLL.totalJitterCurve('conv', {});
+    var oi = PLL.optimumBW('ilcm', {});
+    var oj = PLL.optimumBW('injpll', {});
+    var oc = PLL.optimumBW('conv', {});
+    var fl = Math.sqrt(il.vcoFixed + il.floor2) * 1e15;   // combined VCO+injection floor
+    function mhz(a) { return a.fBW.map(function (v) { return v / 1e6; }); }
+    function fs(a) { return a.total.map(function (v) { return v * 1e15; }); }
+    PLLCharts.plot('ilcmU', [
+      { x: mhz(cv), y: fs(cv), name: 'conventional total (U-curve)', mode: 'lines',
+        line: { color: C.conv, width: 1.8, dash: 'dash' } },
+      { x: mhz(ij), y: fs(ij), name: 'injpll total (flat VCO)', mode: 'lines',
+        line: { color: C.injpll, width: 2 } },
+      { x: mhz(il), y: fs(il), name: 'ILCM total (flat VCO)', mode: 'lines',
+        line: { color: C.ilcm, width: 2.6 } },
+      { x: mhz(il), y: mhz(il).map(function () { return fl; }),
+        name: 'ILCM VCO+injection floor (' + fl.toFixed(0) + ' fs)', mode: 'lines',
+        line: { color: PLLCharts.DIM, width: 1.4, dash: 'dot' } },
+      { x: [oi.fBWopt / 1e6], y: [oi.sigmaTotalMin * 1e15], mode: 'markers+text', name: 'ILCM optimum',
+        marker: { color: C.ilcm, size: 11, symbol: 'circle-open', line: { width: 2 } },
+        text: ['  ' + (oi.sigmaTotalMin * 1e15).toFixed(0) + ' fs — champion'], textposition: 'bottom right',
+        textfont: { color: C.ilcm, size: 11 } },
+      { x: [oj.fBWopt / 1e6], y: [oj.sigmaTotalMin * 1e15], mode: 'markers+text', name: 'injpll optimum',
+        marker: { color: C.injpll, size: 9, symbol: 'circle-open', line: { width: 2 } },
+        text: ['  ' + (oj.sigmaTotalMin * 1e15).toFixed(0) + ' fs'], textposition: 'top right',
+        textfont: { color: C.injpll, size: 11 } },
+      { x: [oc.fBWopt / 1e6], y: [oc.sigmaTotalMin * 1e15], mode: 'markers', name: 'conv optimum',
+        marker: { color: C.conv, size: 8, symbol: 'circle-open', line: { width: 2 } } }
+    ], {
+      x: { type: 'log', title: 'Loop bandwidth f_BW (MHz)' },
+      y: { type: 'log', title: 'total output jitter (fs)' }, legendH: true
+    });
+  })();
+
+  // Fig 15.4 — fixed-BW K bar chart, all thirteen, plus engine readouts
+  (function () {
+    var rows = PLL.jitterRatioTable({});
+    PLLCharts.plot('ilcmK', [{
+      type: 'bar', orientation: 'h',
+      x: rows.map(function (r) { return r.K; }).reverse(),
+      y: rows.map(function (r) { return LBL[r.arch]; }).reverse(),
+      marker: { color: rows.map(function (r) { return C[r.arch]; }).reverse() },
+      text: rows.map(function (r) { return r.K.toFixed(r.K < 1 ? 3 : 2); }).reverse(),
+      textposition: 'outside', cliponaxis: false
+    }], { x: { title: 'K = σ_PLL,VCO / σ_VCO,c2c   (fixed f_BW = 2 MHz)' }, y: {},
+          showlegend: false, margin: { l: 170, r: 46, t: 12, b: 46 } });
+    var ro = document.getElementById('ilcmReadout');
+    if (ro) {
+      var k = PLL.kArch('ilcm', {}), kj = PLL.kArch('injpll', {}), kc = PLL.kArch('conv', {});
+      var oi = PLL.optimumBW('ilcm', {});
+      ro.innerHTML =
+        "<div class='r'><b>" + k.toFixed(3) + "</b><span>K_ilcm (PLL.kArch), corner 2·f_L = " + (fcI / 1e6).toFixed(0) + " MHz</span></div>" +
+        "<div class='r'><b>" + (PLL.sigmaVco('ilcm', {}) * 1e15).toFixed(1) + " fs</b><span>σ_PLL,VCO,ilcm = K·σ_c2c at σ_c2c = 30 fs</span></div>" +
+        "<div class='r'><b>" + (k / kj).toFixed(3) + "</b><span>relative to plain injection (1/√2 — the doubler's corner win)</span></div>" +
+        "<div class='r'><b>" + (k / kc).toFixed(3) + "</b><span>relative to conventional — a " + (kc / k).toFixed(1) + "× reduction</span></div>" +
+        "<div class='r'><b>" + (oi.fBWopt / 1e6).toFixed(1) + " MHz / " + (oi.sigmaTotalMin * 1e15).toFixed(0) + " fs</b><span>optimum-BW point — the LOWEST of thirteen (PLL.optimumBW('ilcm'))</span></div>";
+    }
+  })();
+
+  // Fig 15.5 — random-walk trajectories: the doubler tightening the lock (time domain)
+  (function () {
+    var d = PLL.rwInjectionSim({});
+    PLLCharts.plot('ilcmTraj', [
+      { x: d.t, y: d.series.none, name: 'free-running VCO (' + d.rms.none.toFixed(2) + ' ps)',
+        mode: 'lines', line: { color: C.conv, width: 1.3, dash: 'dot' } },
+      { x: d.t, y: d.series.mdll, name: 'ideal MDLL reset (' + d.rms.mdll.toFixed(3) + ')',
+        mode: 'lines', line: { color: C.mdll, width: 1.4, dash: 'dash' } },
+      { x: d.t, y: d.series.inj, name: 'plain injection, rate f_ref (' + d.rms.inj.toFixed(3) + ')',
+        mode: 'lines', line: { color: C.injpll, width: 1.7 } },
+      { x: d.t, y: d.series.ilcm, name: 'calibrated ILCM, rate 2·f_ref (' + d.rms.ilcm.toFixed(3) + ')',
+        mode: 'lines', line: { color: C.ilcm, width: 2.4 } }
+    ], { x: { title: 'VCO cycle  (plain injection every N = ' + P.N + ', ILCM every N/2)' },
+         y: { title: 'timing error  x(k)  (ps)' }, legendH: true });
+  })();
+})();
+</script>
+</body>
+</html>

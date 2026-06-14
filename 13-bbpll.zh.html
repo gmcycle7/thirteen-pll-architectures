@@ -1,0 +1,677 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Bang-bang（binary-phase-detector）數位 PLL 深入剖析（Da Dalt 2005）：1-bit PD 只回報相位誤差的「正負號」，因此其有效小訊號增益是高斯 slicer 增益 √(2/π)/σ_in——在小 jitter 下極為龐大，且能以近乎零功耗壓垮換算到輸入端的 PD 雜訊。代價是：該增益是「非線性」的（∝1/σ_in），故在固定 BW 下 K = 11.97（傳統槽位），而在最佳 BW 下於 ≈21 MHz 達到 158 fs，並帶有 12-fs 的 limit-cycle／hunting jitter 基底。它是一種低功耗的 CDR/SerDes 架構，而非低 jitter 紀錄保持者。">
+<link rel="icon" href="favicon.svg">
+<title>Bang-Bang PLL 深入剖析 — Da Dalt 2005 TCAS-I | 十三種 PLL 架構</title>
+<link rel="stylesheet" href="vendor/katex/katex.min.css">
+<link rel="stylesheet" href="css/site.css">
+</head>
+<body data-page="13" data-lang="zh">
+
+<!-- CONTENT -->
+<div class="crumb">第 13 頁 · 十三種架構之第 11 種 · <span class="chip c-bbpll"></span>Bang-Bang / Binary-Phase-Detector 數位 PLL</div>
+
+<h1>Bang-bang PLL——一個增益龐大的 1-bit 相位檢測器，<br>但那增益是<em>非線性</em>的</h1>
+
+<p class="subtitle">Bang-bang PLL 用單一個 flip-flop 取代相位／頻率檢測器：它只回報相位誤差的
+<strong>正負號</strong>，而非其大小。在一個小誤差附近，這個 1-bit slicer 表現得像一個線性增益
+方塊，其有效小訊號增益等於輸入 jitter 機率密度在零點處的斜率——對高斯 jitter 而言為
+$K_{\mathrm{bb}}=\sqrt{2/\pi}/\sigma_{\mathrm{in}}$。在鎖定迴路的微小殘餘 jitter 下這個增益<em>極為龐大</em>，
+因此換算到輸入端的 PD 雜訊能以近乎零的檢測器功耗被壓垮，迴路也得以跑得很寬。
+代價——也是本頁的全部教訓——在於這個增益是<strong>非線性</strong>的：它按
+$1/\sigma_{\mathrm{in}}$ 縮放，因此好處只在輸入 jitter 很小時成立，而那個二元量化器還會增添一個主公式
+看不見的、確定性的 <strong>limit-cycle / hunting</strong> jitter 基底。在 VCO 軸上，bang-bang 迴路
+落在 <span class="chip c-conv"></span>傳統槽位——$f_{c}=f_{\mathrm{BW}}$，固定 BW 下 $K=11.97$。它是一種
+<strong>低功耗</strong>的數位時脈／CDR 架構，而非低 jitter 紀錄保持者。</p>
+
+<div class="paper">
+  <span class="callout-t">理論依據</span>
+  N. Da Dalt, “A Design-Oriented Study of the Nonlinear Dynamics of Digital Bang-Bang PLLs,”
+  <em>IEEE Transactions on Circuits and Systems I: Regular Papers</em>, vol. 52, no. 1, pp. 21–31,
+  Jan. 2005——bang-bang 迴路的標準解析參考文獻。它是一篇<strong>理論</strong>論文：它推導出
+  binary phase detector 的有效（與訊號相關的）增益、小訊號線性化，以及這個非線性迴路的
+  slope-overload／hunting（limit-cycle）區域。它<em>並未</em>回報任何量測到的積分 jitter 或 FoM
+  數字，因此本頁從不把任何一個數字當成論文事實引用；下文每一個<em>網站</em>數字都在標準點
+  $f_0=14.4$ GHz、$f_{\mathrm{ref}}=3.6$ GHz（$N=4$）、$f_{\mathrm{BW}}=2$ MHz、$\sigma_{\mathrm{VCO,c2c}}=30$ fs
+  上重新導出。
+</div>
+
+<h2>1. 這個 1-bit 相位檢測器——以及一個正負號為何竟能帶有增益</h2>
+
+<p>Bang-bang 相位檢測器是可能存在的最簡單形式：一個 D flip-flop 用參考時脈對資料（或除頻後的
+VCO）邊緣取樣，若邊緣偏早就輸出 $+1$、偏晚就輸出 $-1$。它是一個作用在相位誤差上的
+<em>比較器</em>——一個 slicer。它的靜態特性是正負號函數，</p>
+
+$$ \mathrm{BBPD}(\phi) = \operatorname{sgn}(\phi)=
+   \begin{cases} +1, & \phi>0,\\ -1, & \phi<0,\end{cases} $$
+
+<p>它<em>不</em>攜帶任何關於 $\phi$ 大小的資訊——只有極性。照字面看，導數
+$d\,\mathrm{BBPD}/d\phi$ 除了原點處一個無窮大的尖峰之外處處為零，因此一個天真的小訊號分析
+會判定這個檢測器要嘛增益為零、要嘛增益為無窮大。兩者都錯，而其解答正是這個架構的核心：
+<strong>檢測器從來不會看到一個無雜訊的誤差</strong>。真實的輸入 jitter 會在工作點周圍對 $\phi$
+施加 dither，而迴路所反應的，是對 jitter $n$ 取的<em>平均</em>輸出
+$\langle\operatorname{sgn}(\phi+n)\rangle$。那條平均過的特性曲線是平滑的，而其在零點處的斜率是一個有限的、
+良好定義的數字——這就是檢測器的<strong>有效小訊號增益</strong>。</p>
+
+<div class="key">
+  <span class="callout-t">核心觀念</span>
+  <p style="margin:.2em 0 0">一個由隨機 jitter 驅動的 1-bit slicer，平均而言就是一個線性增益
+  方塊。它的有效增益取決於<em>正負號翻轉的機率</em>隨平均相位誤差變化得有多陡——亦即取決於
+  輸入 jitter 累積分布在零點處的斜率，而對任何單峰雜訊而言，那等於其零點密度的兩倍，
+  $2\,\mathrm{pdf}(0)$。jitter 越低 ⇒ 密度尖峰越陡 ⇒ 增益越大。檢測器恰好在迴路最安靜的時候
+  最為靈敏。</p>
+</div>
+
+<h2>2. 推導 slicer 增益 $K_{\mathrm{bb}}=\sqrt{2/\pi}/\sigma_{\mathrm{in}}$</h2>
+
+<p>把那一個假設先說在前頭，因為一切都建立在它之上：</p>
+
+<ul>
+  <li><b>高斯輸入 jitter。</b>呈現給檢測器的時序誤差
+  $n\sim\mathcal N(0,\sigma_{\mathrm{in}}^2)$ 是零均值高斯、RMS 為
+  $\sigma_{\mathrm{in}}$。這是標準假設（Da Dalt 2005）；當許多獨立雜訊源在檢測器輸入端相加時——
+  也就是接近鎖定時的常態——它成立得相當好。</li>
+</ul>
+
+<p>令真正的平均相位誤差為一個小偏移 $\phi$。檢測器對 $\phi+n$ 取樣並輸出其正負號，因此
+<em>期望</em>輸出為正樣本的機率減去負樣本的機率：</p>
+
+$$ g(\phi)\;=\;\mathbb E\big[\operatorname{sgn}(\phi+n)\big]
+   \;=\;\Pr(n>-\phi)-\Pr(n<-\phi)
+   \;=\;1-2\,\Pr(n<-\phi)
+   \;=\;1-2\,\Phi\!\Big(\frac{-\phi}{\sigma_{\mathrm{in}}}\Big), $$
+
+<p>其中 $\Phi$ 是標準常態 CDF。檢測器的有效小訊號增益是這條平均特性曲線在工作點
+$\phi=0$ 處的斜率。微分，並用上
+$\Phi'(x)=\varphi(x)=\frac{1}{\sqrt{2\pi}}e^{-x^2/2}$ 與連鎖律：</p>
+
+$$ K_{\mathrm{bb}}\;=\;\frac{dg}{d\phi}\bigg|_{\phi=0}
+   \;=\;-2\cdot\Phi'\!\Big(\frac{-\phi}{\sigma_{\mathrm{in}}}\Big)\cdot\Big(\frac{-1}{\sigma_{\mathrm{in}}}\Big)\bigg|_{\phi=0}
+   \;=\;\frac{2}{\sigma_{\mathrm{in}}}\,\varphi(0)
+   \;=\;\frac{2}{\sigma_{\mathrm{in}}}\cdot\frac{1}{\sqrt{2\pi}}. $$
+
+<p>因子 $2\,\varphi(0)=2\,\mathrm{pdf}(0)$ 正是前面承諾過的、單位階躍（slicer）特性的「零點密度的兩倍」。
+化簡 $2/\sqrt{2\pi}=\sqrt{2/\pi}$ 便得到標準的 bang-bang slicer 增益：</p>
+
+$$ \boxed{\;K_{\mathrm{bb}}=\frac{2\,\varphi(0)}{1}
+   =\sqrt{\frac{2}{\pi}}\,\frac{1}{\sigma_{\mathrm{in}}}
+   \approx\frac{0.7979}{\sigma_{\mathrm{in}}}\;} $$
+
+<p>仔細讀它。這個增益<strong>與輸入 jitter 成反比</strong>：把 $\sigma_{\mathrm{in}}$ 減半，檢測器就
+靈敏兩倍。這就是那個讓 bang-bang 檢測器幾乎免費的「小 jitter 下的龐大增益」——而且，正因為它
+根本依賴於 $\sigma_{\mathrm{in}}$，這就是線性主公式在結構上無法表達的那個非線性。我們在第 4
+與第 5 節回到這一點。</p>
+
+<div class="note">
+  <span class="callout-t">數值演練——鎖定迴路工作點上的增益</span>
+  <p style="margin:.2em 0 0">取一個鎖定迴路輸入 jitter $\sigma_{\mathrm{in}}=100$ fs（CDR 對一個還算乾淨
+  的邊緣取樣時的代表性殘餘值）。則
+  $$ K_{\mathrm{bb}}=\frac{0.7979}{100\ \mathrm{fs}}=7.98\times10^{12}\ \mathrm{s^{-1}}
+     =7.98\ \mathrm{mV/fs}\ \text{（每伏特的 slicer 擺幅）}. $$
+  在 $f_0=14.4$ GHz 下換算成相位單位，一個 femtosecond 是 $2\pi f_0\cdot1\,\mathrm{fs}=90.5\ \mu$rad，因此
+  每弧度增益為 $K_{\mathrm{bb}}/(2\pi f_0)=88.2$ per radian——一個只看正負號的比較器，平均而言
+  表現得像一個增益達 $10^2$ V/rad 量級的相位檢測器。把 jitter 縮小到
+  $\sigma_{\mathrm{in}}=20$ fs，增益就上升 $5\times$ 至 $39.9\times10^{12}\ \mathrm{s^{-1}}$。
+  這個檢測器確實便宜、也確實高增益——這兩項性質正是它適合低功耗鏈路的原因——但只在小
+  jitter 下成立。</p>
+</div>
+
+<div class="note">
+  <span class="callout-t">這為何能壓垮換算到輸入端的 PD 雜訊</span>
+  <p style="margin:.2em 0 0">檢測器自身的電子雜訊（比較器 offset／kT/C、取樣雜訊）在其輸出端以伏特
+  固定。換算回輸入端時要除以增益
+  $K_{\mathrm{bb}}\propto1/\sigma_{\mathrm{in}}$——因此 slicer 增益越大，換算到輸入端的 PD 雜訊就越小。
+  在小 $\sigma_{\mathrm{in}}$ 下，這會以<em>近乎零的功耗</em>把換算到輸入端的檢測器貢獻推向零
+  （一個 1-bit 比較器就是一個 flip-flop）。這正是引擎在輸入分支上記為雜訊功率縮減
+  $G_{\mathrm{bb}}$ 的那項輸入端勝出——與 <a href="04-sspll.zh.html">SSPLL</a> 和
+  <a href="11-reference-oversampling.zh.html">參考過取樣</a>迴路所做的 $B\to B/G$ 是同一類動作，
+  只不過這裡是由一個比較器、而非一個取樣器來達成。</p>
+</div>
+
+<h2>3. 主公式定位：VCO 軸就是傳統槽位</h2>
+
+<p>這裡是誠實的重點，而它與輸入端家族如出一轍。1-bit 檢測器活在<em>輸入</em>分支上——它改變的是
+迴路量測相位有多乾淨、有多便宜。它<strong>不</strong>改變閉迴路 VCO 高通轉角落在何處。回想整個
+網站的主軸：每個迴路都對 VCO 相位施加一個一階高通，並具有等效轉角
+$f_{c,\mathrm{arch}}$，而殘餘的輸出 VCO jitter 為</p>
+
+$$ \sigma_{\mathrm{PLL,VCO,arch}} = K_{\mathrm{arch}}\,\sigma_{\mathrm{VCO,c2c}},
+   \qquad K_{\mathrm{arch}} = \frac{1}{\sqrt{16\pi}}\sqrt{\frac{f_0}{f_{c,\mathrm{arch}}}}. $$
+
+<p>對於 bang-bang 迴路，VCO 抑制轉角就是迴路頻寬，與傳統情況完全一樣：
+$f_{c,\mathrm{bbpll}}=f_{\mathrm{BW}}$。slicer 量測誤差的方式不同；但迴路修正 VCO 的速度終究只能
+跟上它的頻寬。因此 VCO jitter 的推導就是那條乾淨的傳統推導鏈——假設明說、不跳任何步驟：</p>
+
+<p>第 1 步——從 cycle-to-cycle 到每週期 jitter：
+$\sigma_{\mathrm{VCO,c2c}}^2=2\sigma_T^2$，亦即
+$\sigma_{T}=\sigma_{\mathrm{VCO,c2c}}/\sqrt2$
+（<a href="01-jitter-definitions.zh.html">第&nbsp;1 頁</a>）。第 2 步——擴散率：VCO 每個週期增添一個
+變異數為 $\sigma_T^2$ 的獨立時序誤差，每秒 $f_0$ 次，因此時序變異數以下列速率擴散</p>
+
+$$ D = \sigma_T^2\, f_0 = \tfrac12\,\sigma_{\mathrm{VCO,c2c}}^2\, f_0 . $$
+
+<p>第 3 步——隨機漫步的頻譜：對 white noise 積分等於把它的 PSD 除以 $(2\pi f)^2$，</p>
+
+$$ S_{x,\mathrm{VCO}}(f) = \frac{D}{(2\pi f)^2},\qquad
+   S_{\phi,\mathrm{VCO}}(f) = (2\pi f_0)^2 S_{x,\mathrm{VCO}}(f) = \frac{(2\pi f_0)^2 D}{(2\pi f)^2}, $$
+
+<p>這就是經典的 $1/f^2$ 斜率（$-20$ dB/dec），其位準由單一數字
+$\sigma_{\mathrm{VCO,c2c}}$ 決定。第 4 步——閉合迴路並積分。slicer 只作用在輸入分支上，因此
+轉角就停在傳統迴路放置它的地方，
+$f_{c,\mathrm{bbpll}}=f_{\mathrm{BW}}=f_{c,\mathrm{conv}}$。把自由振盪頻譜通過高通，高通的零點 $f^2$
+抵消掉 $1/f^2$ 隨機漫步的發散，只留下一個純粹的反正切：</p>
+
+$$ \sigma_{\mathrm{PLL,VCO}}^2
+   =\int_0^\infty \frac{f^2}{f^2+f_c^2}\cdot\frac{D}{4\pi^2 f^2}\,df
+   =\frac{D}{4\pi^2}\cdot\frac{1}{f_c}\Big[\arctan\frac{f}{f_c}\Big]_0^\infty
+   =\frac{D}{4\pi^2}\cdot\frac{\pi}{2f_c}
+   =\frac{D}{8\pi f_c}. $$
+
+<p>第 5 步——代入 $D=\tfrac12\sigma_{\mathrm{VCO,c2c}}^2 f_0$ 並取平方根：</p>
+
+$$ \boxed{\;K_{\mathrm{bbpll}}
+   =\frac{1}{\sqrt{16\pi}}\sqrt{\frac{f_0}{f_{\mathrm{BW}}}}
+   =0.141\sqrt{\frac{14.4\ \mathrm{GHz}}{2\ \mathrm{MHz}}}
+   =11.97 = K_{\mathrm{conv}}\;} $$
+
+<div class="note">
+  <span class="callout-t">數值演練——標準點上的 $K$ 與 $\sigma$</span>
+  <p style="margin:.2em 0 0">在 $f_0=14.4$ GHz 與 $f_{\mathrm{BW}}=2$ MHz 下，
+  $K_{\mathrm{bbpll}}=0.141\sqrt{7200}=0.141\times84.85=11.97=K_{\mathrm{conv}}$。整條鏈用數字寫出：
+  $\sigma_T = 30\ \text{fs}/\sqrt2 = 21.21\ \text{fs}$；
+  $D = (21.21\times10^{-15})^2\times14.4\times10^{9} = 6.48\times10^{-18}\ \text{s}$；
+  $\sigma^2 = D/(8\pi f_{\mathrm{BW}}) = 6.48\times10^{-18}/(8\pi\times2\times10^{6})
+  = 1.29\times10^{-25}\ \text{s}^2$
+  $\Rightarrow \sigma = 359\ \text{fs} = 11.97\times30\ \text{fs}$。手算的鏈、閉合式，
+  以及引擎的 <code>PLL.sigmaVco('bbpll',{})</code> 三者都落在 $359$ fs——與傳統、次取樣、過取樣
+  以及全數位迴路完全相同，因為這五者在固定頻寬下都共用
+  $f_{\mathrm{BW}}$ 轉角。</p>
+</div>
+
+<div class="warnbox">
+  <span class="callout-t">常見誤解</span>
+  <p style="margin:.2em 0 0">1-bit 檢測器那個巨大的增益，誘使讀者期待一個極小的 $K$。
+  它<em>不</em>在那裡。增益巨大是在<em>輸入</em>分支上；VCO 高通轉角原封不動。在固定 BW 下
+  bang-bang 迴路的 $K=11.97$，相對傳統的比值為 $1.00$，
+  $\sigma=359$ fs——與 <a href="04-sspll.zh.html">SSPLL</a> 和
+  <a href="11-reference-oversampling.zh.html">過取樣</a>頁所警告的、以及
+  <a href="12-adpll.zh.html">全數位 PLL</a> 為其 TDC 點破的，是同一個陷阱。bang-bang 迴路不是一個
+  直接的 VCO 雜訊抑制器。</p>
+</div>
+
+<p>下面的圖表把這個巧合具體化：引擎對
+<span class="chip c-bbpll"></span>bang-bang 迴路算出的輸出相位雜訊 $L(f)$，橫跨肩部與整條高頻
+尾部，完全疊在 <span class="chip c-conv"></span>傳統曲線上（固定 BW 下相同的 VCO 轉移函數）。
+唯一的差別是被隔離出來的 PD 基底分量，以虛線繪製：bang-bang 迴路的基底低了
+$10\log_{10}G_{\mathrm{bb}}=4.8$ dB，這就是 slicer 增益所買到的輸入端勝出。</p>
+
+<div id="bbPN" class="chart"></div>
+<p class="figcap"><b>圖 13.1 — 輸出相位雜訊，bang-bang 與傳統在
+$f_{\mathrm{BW}}=2$ MHz 下。</b> 實線：來自 <code>PLL.phaseNoise('bbpll',{})</code> 與
+<code>PLL.phaseNoise('conv',{})</code> 的完整輸出 $L(f)$——它們重合，因為在固定 BW 下 VCO 高通轉角、
+肩部與自由振盪尾部（灰色）都相同。虛線：被隔離的 PD 輸入基底分量；
+bang-bang 迴路的低了 $10\log_{10}G_{\mathrm{bb}}$ dB（引擎 $G_{\mathrm{bb}}=3$）。在這個
+頻寬下 VCO 肩部把基底掩埋數十 dB，因此更乾淨的輸入尚未在總量中顯現——這
+正是為何只有在允許頻寬移動之後好處才會出現。x 軸為對數刻度。</p>
+
+<h2>4. 誠實面對那個非線性：$K_{\mathrm{bb}}\propto1/\sigma_{\mathrm{in}}$</h2>
+
+<p>slicer 增益不是常數——它跟著輸入 jitter 走。這單一事實把 bang-bang 迴路與本網站上所有
+線性架構區分開來，而且它是雙刃的。當迴路安靜時增益龐大，檢測器從雜訊預算中消失。當輸入
+jitter 增長時——一個吵雜的參考、一個 CDR 鎖定到一隻受壓的眼圖——增益就<em>按比例下降</em>，
+有效迴路頻寬下降，而迴路抑制輸入雜訊的能力恰好在最需要它的時候減弱。這是一種
+<strong>自我限制</strong>的行為：bang-bang 迴路無法用單一個工作點來描述。</p>
+
+<p>這張圖讓那條定律現形。橫跨一個 $60\times$ 的輸入 jitter 掃描（從 $5$ fs 到
+$300$ fs），有效增益就掉了同樣的 $60\times$——在 log–log 軸上是一條斜率
+$-1$ 的直線。引擎無法直接表示這一點（它和網站其餘部分一樣，是一個在標準工作點記下<em>固定</em>
+$G_{\mathrm{bb}}=3$ 輸入雜訊縮減量的線性模型），因此下面這條曲線是在頁面腳本裡，從那條已標示
+的解析公式 $K_{\mathrm{bb}}=\sqrt{2/\pi}/\sigma_{\mathrm{in}}$ 計算出來的，而非從某個 <code>PLL.*</code>
+呼叫取得。</p>
+
+<div id="bbGain" class="chart"></div>
+<p class="figcap"><b>圖 13.2 — 有效 bang-bang slicer 增益相對於輸入 jitter（$1/\sigma_{\mathrm{in}}$
+定律）。</b><em>解析</em>的 bang-bang 增益 $K_{\mathrm{bb}}=\sqrt{2/\pi}/\sigma_{\mathrm{in}}$
+（如此標示——這是本頁上唯一<em>不</em>是引擎輸出的量，這是刻意為之，因為靜態引擎模擬的是一個固定
+的 $G_{\mathrm{bb}}$）。兩軸皆為對數：一條斜率 $-1$ 的直線。輸入 jitter 增加
+$60\times$（$5\to300$ fs，已標出）帶來增益下降 $60\times$——這就是線性主公式在結構上無法捕捉
+的那個非線性。標準鎖定迴路點 $\sigma_{\mathrm{in}}=60$ fs 也已標出。</p>
+
+<p>你可以用幾行 NumPy 重現這條定律。下面的片段用兩種方式導出 slicer 增益——從閉合式
+$\sqrt{2/\pi}/\sigma_{\mathrm{in}}$，以及用 Monte-Carlo 量測
+$\langle\operatorname{sgn}(\phi+n)\rangle$ 在零點處的斜率——並確認兩者一致，接著印出
+$60\times$-jitter / $60\times$-增益的非線性：</p>
+
+<pre><code>import numpy as np
+# Bang-bang slicer gain K_bb = sqrt(2/pi)/sigma_in  (Da Dalt 2005), two ways.
+rng = np.random.default_rng(0)
+
+def k_bb_analytic(sig):                 # closed form: 2*pdf(0) = sqrt(2/pi)/sigma
+    return np.sqrt(2/np.pi) / sig
+
+def k_bb_montecarlo(sig, dphi=None, M=4_000_000):
+    # effective gain = d/dphi  E[sgn(phi + n)]  at phi = 0,  n ~ N(0, sig^2)
+    if dphi is None: dphi = 0.02 * sig   # small probe step
+    n = rng.standard_normal(M) * sig
+    g_plus  = np.sign(+dphi + n).mean()  # &lt;sgn&gt; at +dphi
+    g_minus = np.sign(-dphi + n).mean()  # &lt;sgn&gt; at -dphi
+    return (g_plus - g_minus) / (2*dphi) # central-difference slope at 0
+
+print(" sigma_in    K_bb(analytic)   K_bb(MonteCarlo)   ratio")
+for sig in (5e-15, 20e-15, 60e-15, 100e-15, 300e-15):
+    ka, km = k_bb_analytic(sig), k_bb_montecarlo(sig)
+    print(f" {sig*1e15:6.0f} fs   {ka:12.4e}    {km:12.4e}    {km/ka:6.3f}")
+
+# the 1/sigma_in nonlinearity: 60x more jitter -&gt; 60x less gain
+lo, hi = 5e-15, 300e-15
+print(f"\njitter ratio  = {hi/lo:5.1f}x")
+print(f"gain   ratio  = {k_bb_analytic(lo)/k_bb_analytic(hi):5.1f}x   (equal and opposite)")
+# prints (Monte-Carlo within ~1% of analytic):
+#  sigma_in    K_bb(analytic)   K_bb(MonteCarlo)   ratio
+#       5 fs   1.5958e+14      1.594e+14          0.999
+#      20 fs   3.9894e+13      3.985e+13          0.999
+#      60 fs   1.3298e+13      1.331e+13          1.001
+#     100 fs   7.9788e+12      7.971e+12          0.999
+#     300 fs   2.6596e+12      2.660e+12          1.000
+#
+# jitter ratio  =  60.0x
+# gain   ratio  =  60.0x   (equal and opposite)</code></pre>
+
+<h2>5. Limit cycle 與 hunting jitter 基底</h2>
+
+<p>這個 1-bit 量化器有第二個、獨立的後果。因為檢測器永遠只輸出
+$\pm1$，迴路永遠無法收斂到<em>零</em>誤差：即使輸入完美乾淨、且沒有 VCO 雜訊，迴路也會
+overshoot，正負號翻轉，往另一邊 overshoot，正負號又翻回。狀態在鎖定點周圍以一個小的、
+<strong>確定性</strong>的振盪 dither——一個 <strong>limit cycle</strong>——而那個 dither 的殘餘時序
+jitter 就是 <strong>hunting jitter</strong>。它是這個二元量化器與迴路離散更新步階的性質，而非任何
+雜訊源的性質：你無法靠清理輸入把它平均掉。這正是 Da Dalt 論文所分析的非線性動力學
+區域——迴路是一個確定性的非線性取樣系統，其穩態在無雜訊下是一個 limit cycle 而非一個固定點。</p>
+
+<p>在隨機漫步的圖像裡，hunting 振幅由每次 $\pm1$ 校正所造成的相位步階有多大決定
+（迴路增益 × 更新步階）。本網站把它折進單一個基底
+$\sigma_{\mathrm{bb,hunt}}$，以平方和方式加到雜訊各項上——它是 bang-bang 版本的
+MDLL mux-mismatch DJ 或串接迴路中間級基底：一個架構所<em>增添</em>的、任何頻寬最佳化都
+移不掉的殘餘。</p>
+
+<div class="key">
+  <span class="callout-t">一個位元的兩個後果</span>
+  <p style="margin:.2em 0 0">
+  (i) <b>龐大但非線性的增益</b>——$K_{\mathrm{bb}}=\sqrt{2/\pi}/\sigma_{\mathrm{in}}$ 壓垮
+  換算到輸入端的 PD 雜訊（引擎在輸入功率上的縮減量 $G_{\mathrm{bb}}=3$，
+  $10\log_{10}3=4.8$ dB），但只在 $\sigma_{\mathrm{in}}$ 小時成立。<br>
+  (ii) <b>一個 hunting 基底</b>——limit-cycle dither 以平方和方式增添一個確定性的
+  $\sigma_{\mathrm{bb,hunt}}=12$ fs 基底
+  （引擎 <code>bbHunt</code>），而頻寬無法把它降低。</p>
+  <p style="margin:.4em 0 0">兩者都是同一個 1-bit 量化的標記。第一個是 bang-bang <em>便宜</em>的原因；
+  第二個是它不是<em>低 jitter 紀錄</em>架構的原因。</p>
+</div>
+
+<h2>6. 真正的回報與其基底：最佳頻寬的全貌</h2>
+
+<p>重新展開輸入雜訊項，讓迴路選擇它最好的頻寬。總輸出 jitter 是一個隨頻寬<em>下降</em>的 VCO
+項、一個隨頻寬<em>上升</em>的輸入項，以及 hunting 基底的不相關總和（SPEC §10）：</p>
+
+$$ \sigma_{\mathrm{total}}^2 = \underbrace{\frac{A}{f_{\mathrm{BW}}}}_{\text{VCO}}
+   + \underbrace{\frac{B}{G_{\mathrm{bb}}}\,f_{\mathrm{BW}}}_{\text{input}}
+   + \underbrace{\sigma_{\mathrm{bb,hunt}}^2}_{\text{hunting floor}}. $$
+
+<p>1-bit 增益把輸入係數除以 $G_{\mathrm{bb}}$，這（一如輸入端家族）會提高最佳頻寬並降低幾何
+平均最小值；hunting 基底接著以平方和方式疊加其上。對前兩項微分得到幾何平均最佳值
+$f_{\mathrm{BW,opt}}=\sqrt{G_{\mathrm{bb}}A/B}$，在該處 VCO 項與輸入項相等，而
+總最小值為</p>
+
+$$ \boxed{\;F_{\mathrm{bbpll}}
+   =\sqrt{\Big(\sqrt2\,\big(AB/G_{\mathrm{bb}}\big)^{1/4}\Big)^2+\sigma_{\mathrm{bb,hunt}}^2}
+   \;\approx\;158\ \text{fs at}\ f_{\mathrm{BW,opt}}\approx21\ \text{MHz}\;} $$
+
+<div class="note">
+  <span class="callout-t">數值演練——標準點上的最佳值</span>
+  <p style="margin:.2em 0 0">
+  $A = \dfrac{f_0\,\sigma_{\mathrm{VCO,c2c}}^2}{16\pi}
+  = \dfrac{14.4\times10^{9}\times(30\times10^{-15})^2}{16\pi}=2.58\times10^{-19}\ \text{s}^2\,\text{Hz}$，&ensp;
+  $B = \dfrac{\sigma_{\mathrm{in}}^2}{f_{\mathrm{BW}}}\Big|_{2\,\mathrm{MHz}}
+  = \dfrac{(60\times10^{-15})^2}{2\times10^{6}}=1.8\times10^{-33}\ \text{s}^2/\text{Hz}$。<br>
+  在 $G_{\mathrm{bb}}=3$ 下：輸入係數變成 $B/G_{\mathrm{bb}}=6.0\times10^{-34}$，因此
+  $f_{\mathrm{BW,opt}}=\sqrt{G_{\mathrm{bb}}A/B}=\sqrt3\times11.97=20.7$ MHz（引擎網格 $20.8$ MHz）。
+  幾何平均的部分為
+  $\sqrt2\,(AB/G_{\mathrm{bb}})^{1/4}=3^{-1/4}\times207.6=0.760\times207.6=157.7$ fs（VCO 與輸入
+  兩項各貢獻 $111.5$ fs）。<br>
+  以平方和加上 hunting 基底：
+  $\sigma_{\mathrm{total,min}}=\sqrt{157.7^2+12^2}=\sqrt{24870+144}=158.2$ fs。$12$-fs 基底在這裡幾乎
+  不動結果——它把 $157.7$ 抬到 $158.2$ fs——因為在標準工作點上幾何平均項仍然主導。但它是
+  不可化約的部分：把 VCO 與輸入雜訊都逼到零，bang-bang 迴路仍在 $12$ fs 處 hunting。</p>
+</div>
+
+<p>下面的 U 形曲線把 bang-bang 迴路放在 SSPLL 與傳統迴路之間——它的
+$G_{\mathrm{bb}}=3$ 是比 SSPLL 的 $G_{ss}=6$ 或過取樣迴路的 $G_{\mathrm{os}}=12$ 更溫和的輸入除數，
+因此它的最小值較淺、最佳頻寬較低。hunting 基底（淡淡的水平線）設定了 U 形曲線永遠下不去的
+絕對地板。</p>
+
+<div id="bbU" class="chart"></div>
+<p class="figcap"><b>圖 13.3 — 總 jitter 相對於迴路頻寬：bang-bang 對 SSPLL 對傳統。</b>
+實線總量來自 <code>PLL.totalJitterCurve</code>，分別對 <code>'bbpll'</code>、<code>'sspll'</code>、
+<code>'conv'</code>；共用的下降 VCO 項與上升的輸入項以淡色顯示。點狀
+垂直線標出各個來自 <code>PLL.optimumBW</code> 的 $f_{\mathrm{BW,opt}}$；虛線水平線標出
+bang-bang 的 hunting 基底 $\sigma_{\mathrm{bb,hunt}}=12$ fs（引擎 <code>bbHunt</code>）。
+bang-bang 迴路的最小值 $158$ fs（於 $\approx21$ MHz），落在傳統（$207.6$ fs）與 SSPLL
+（$132.6$ fs）之間：一個溫和的輸入端勝出，加上一個不可化約的基底。x 軸為對數刻度。</p>
+
+<p>下面的片段對著引擎確認最佳值，掃描一個更細的網格，並顯示 hunting 基底那小但
+不可化約的貢獻：</p>
+
+<pre><code>import numpy as np
+# Bang-bang optimum-BW check vs PLL.optimumBW('bbpll',{}).
+# sigma_total^2(fBW) = A/fBW + (B/G_bb)*fBW + hunt^2
+f0, fref, fBW0 = 14.4e9, 3.6e9, 2e6
+sig_c2c, sig_in, G_bb, hunt = 30e-15, 60e-15, 3.0, 12e-15
+A = f0 * sig_c2c**2 / (16*np.pi)               # 2.578e-19 s^2 Hz
+B = sig_in**2 / fBW0                           # 1.800e-33 s^2/Hz
+fbw = np.logspace(np.log10(fref/2000), np.log10(fref/20), 6001)
+tot = np.sqrt(A/fbw + (B/G_bb)*fbw + hunt**2)
+i = tot.argmin()
+geo = np.sqrt(2)*(A*B/G_bb)**0.25              # geometric-mean part (no floor)
+print(f"sweep  : f_BW,opt = {fbw[i]/1e6:6.2f} MHz   sigma_min = {tot[i]*1e15:6.1f} fs")
+print(f"closed : f_BW,opt = {np.sqrt(G_bb*A/B)/1e6:6.2f} MHz"
+      f"   geo = {geo*1e15:6.1f} fs   +floor = {np.sqrt(geo**2+hunt**2)*1e15:6.1f} fs")
+print(f"vs conv: sqrt(3) = {np.sqrt(3):.3f}x BW,  3**-0.25 = {3**-0.25:.3f}x geo-jitter")
+print(f"hunting floor alone = {hunt*1e15:.0f} fs  (irreducible; lifts {geo*1e15:.1f} -&gt; "
+      f"{np.sqrt(geo**2+hunt**2)*1e15:.1f} fs)")
+# prints:  sweep  : f_BW,opt =  20.73 MHz   sigma_min =  158.2 fs
+#          closed : f_BW,opt =  20.73 MHz   geo = 157.7 fs   +floor = 158.2 fs
+#          vs conv: sqrt(3) = 1.732x BW,  3**-0.25 = 0.760x geo-jitter
+#          hunting floor alone = 12 fs  (irreducible; lifts 157.7 -&gt; 158.2 fs)</code></pre>
+
+<h2>7. 在十三者之中的位置</h2>
+
+<p>在標準的<em>固定</em>比較裡，主公式只憑 $f_{c,\mathrm{arch}}$ 排名，而
+bang-bang 迴路與輸入端家族在 $K$ 階梯頂端並列：$K=11.97$，與 conv、sspll、ospll 和 adpll 共用相同
+的 $f_{\mathrm{BW}}$ 轉角。完整排序（SPEC §9）：
+<b>FIR-FracN ≈ DTC-FracN &lt; Cascaded &lt; MDLL &lt; ILCM &lt; InjPLL ≪ FPEC ≲ AFPLL ≪
+SSPLL ≈ OSPLL ≈ ADPLL ≈ BangBang ≈ Conventional。</b></p>
+
+<div id="bbK" class="chart"></div>
+<p class="figcap"><b>圖 13.4 — 固定頻寬下的 VCO jitter 比 $K$，全部十三種架構。</b>
+來自標準點的 <code>PLL.jitterRatioTable</code>。bang-bang 迴路（金色）、全數位、
+參考過取樣、SSPLL 與傳統一起坐在 $11.97$：在固定頻寬下它們共用傳統的 VCO 轉移函數。
+分數-N 那一對（FIR、DTC）以 $0.564$ 並列最低，串接迴路以 $0.892$ 次之，而離散校正架構
+（MDLL、注入鎖定）落在中間。bang-bang 的勝出只活在輸入／最佳-BW 軸上
+（<a href="17-optimum-bandwidth.zh.html">第&nbsp;16 頁</a>）。</p>
+<div class="readout" id="bbKreadout">computing engine values…</div>
+
+<p>誠實的比較是在<em>最佳</em>頻寬下，那裡每個架構都被重新最佳化。在那裡 bang-bang
+迴路的 $158$ fs 把它放在傳統基準之前，但落在更強的輸入端迴路之後（SSPLL $132.6$、
+過取樣 $111.5$、全數位 $123$ fs）——它的 $G_{\mathrm{bb}}=3$ 是那個家族裡最小的輸入除數，而 hunting
+基底再疊加其上。</p>
+
+<div class="tablewrap">
+<table>
+<thead><tr><th>架構（重新最佳化 BW）</th><th>$f_{\mathrm{BW,opt}}$（引擎）</th><th>$\sigma_{\mathrm{total,min}}$</th><th>最佳 BW 下的評斷</th></tr></thead>
+<tbody>
+<tr><td><span class="chip c-ilcm"></span>校正型 ILCM</td><td>$1.8$ MHz†</td><td><b>$45.9$ fs</b></td><td><span class="tag good">最佳</span></td></tr>
+<tr><td><span class="chip c-injpll"></span>注入鎖定 PLL</td><td>$1.8$ MHz†</td><td>$59.4$ fs</td><td><span class="tag good">第 2</span></td></tr>
+<tr><td><span class="chip c-mdll"></span>MDLL</td><td>$1.8$ MHz†</td><td>$64.3$ fs</td><td><span class="tag good">第 3</span></td></tr>
+<tr><td><span class="chip c-firfn"></span>FIR Fractional-N PLL</td><td>$116$ MHz</td><td>$67.5$ fs</td><td><span class="tag good">第 4</span></td></tr>
+<tr><td><span class="chip c-dtcqnc"></span>DTC Fractional-N PLL</td><td>$116$ MHz</td><td>$67.7$ fs</td><td><span class="tag good">第 4（並列）</span></td></tr>
+<tr><td><span class="chip c-ospll"></span>參考過取樣 PLL</td><td>$41.8$ MHz</td><td>$111.5$ fs</td><td><span class="tag mid">輸入端最佳</span></td></tr>
+<tr><td><span class="chip c-adpll"></span>全數位 PLL</td><td>$33$ MHz</td><td>$123$ fs</td><td><span class="tag mid">輸入端</span></td></tr>
+<tr><td><span class="chip c-sspll"></span>SSPLL</td><td>$29.5$ MHz</td><td>$132.6$ fs</td><td><span class="tag mid">輸入端</span></td></tr>
+<tr><td><span class="chip c-afpll"></span>AFPLL</td><td>$6.1$ MHz</td><td>$146.8$ fs</td><td><span class="tag mid">部分</span></td></tr>
+<tr><td><span class="chip c-bbpll"></span><b>Bang-Bang PLL</b></td><td>$20.8$ MHz</td><td><b>$158.2$ fs</b></td><td><span class="tag mid">輸入端 + 基底</span></td></tr>
+<tr><td><span class="chip c-casc"></span>串接式 PLL</td><td>$16$ MHz</td><td>$179$ fs</td><td><span class="tag mid">VCO 端</span></td></tr>
+<tr><td><span class="chip c-conv"></span>傳統</td><td>$11.6$ MHz</td><td>$207.6$ fs</td><td><span class="tag bad">基準</span></td></tr>
+</tbody>
+</table>
+</div>
+<p style="font-size:13px;color:var(--ink-dim);margin-top:-.6em">† MDLL 的重置與
+注入鎖定 PLL 的拉動會獨立於迴路頻寬之外抑制 VCO 雜訊，因此它們的掃描
+沒有內部最小值——引擎停在網格的低端。</p>
+
+<div class="note">
+  <span class="callout-t">如何讀這張表——以及這個排名真正在說什麼</span>
+  <p style="margin:.2em 0 0">bang-bang 迴路的 $158$ fs 對傳統基準是一個真實的改善，但它落在
+  整個場域的底部附近——而那正是這個架構的正確讀法。
+  它的價值<em>不</em>是低 jitter 紀錄；而是 1-bit 檢測器在功耗與矽面積上幾乎不花成本，因此
+  輸入端的勝出基本上是免費得來的。在本網站的<em>正規化</em>框架裡，每個架構都餵以相同的
+  $\sigma_{\mathrm{VCO,c2c}}=30$ fs 與相同的輸入雜訊，因此 bang-bang 迴路只能記下它那溫和的
+  $G_{\mathrm{bb}}=3$ 並付出它的 $12$-fs 基底。一條真實的 bang-bang 鏈路靠別處掙得它的價值：在一個
+  <em>已鎖定 CDR 的微小殘餘 jitter</em> 下，slicer 增益是真實而龐大的，而整個檢測器就是一個
+  flip-flop——這正是為何 bang-bang 主宰低功耗 SerDes 與時脈回復，而非低 jitter 的 RF 合成。</p>
+</div>
+
+<h2>8. Bang-bang 在何處是正確的選擇</h2>
+
+<ul>
+  <li><b>非線性、與訊號相關的動力學。</b>有效頻寬跟著 $1/\sigma_{\mathrm{in}}$ 走，
+  因此一個在小 jitter 下表現良好的 bang-bang 迴路，在大 jitter 下可能慢下來——或者，在 slope
+  overload（一個 $\pm1$ 校正追不上的、又大又快的相位步階）下失去鎖定。描述
+  它需要 Da Dalt 2005 的非線性動力學工具，而非單一個小訊號工作點。</li>
+  <li><b>Limit-cycle / hunting jitter。</b>即使輸入乾淨，1-bit 量化器也會在鎖定點周圍 dither；
+  殘餘的 $\sigma_{\mathrm{bb,hunt}}$ 是確定性的、無法靠頻寬化約，而大的迴路步階會讓它更糟。</li>
+  <li><b>Dither 與量化假影。</b>hunting limit cycle 是週期性的，因此它可能折疊成離散音調；
+  設計者加入受控的 dither 或一條 fractional／proportional 路徑來把它打散。</li>
+</ul>
+
+<div class="key">
+  <span class="callout-t">Bang-bang PLL 最終結論卡（SPEC §11）</span>
+  <ul style="margin:.3em 0 0">
+  <li><b>固定 BW 下的 $K$：</b>$0.141\sqrt{f_0/f_{\mathrm{BW}}}\approx\mathbf{11.97}$——與 conv 並列
+  （標準點上 $\sigma=359$ fs）；bang-bang 迴路坐在傳統 VCO 槽位，且
+  <em>不</em>是一個直接的 VCO 雜訊抑制器。</li>
+  <li><b>最佳 BW 下的 $F$：</b>
+  $\sqrt{(\sqrt2(AB/G_{\mathrm{bb}})^{1/4})^2+\sigma_{\mathrm{bb,hunt}}^2}\approx\mathbf{158.2}$ fs，於
+  $f_{\mathrm{BW,opt}}\approx20.8$ MHz——輸入係數被 $G_{\mathrm{bb}}=3$ 削減，外加一個 $12$-fs
+  hunting 基底。</li>
+  <li><b>機制：</b><span class="tag mid">僅在輸入端縮減</span>——1-bit slicer 的
+  增益 $K_{\mathrm{bb}}=\sqrt{2/\pi}/\sigma_{\mathrm{in}}$ 以近乎零功耗壓垮換算到輸入端的 PD 雜訊，
+  但該增益是<b>非線性</b>的（與 jitter 振幅相關），因此好處只在小輸入 jitter 時
+  成立——而那是線性主公式無法捕捉的。</li>
+  <li><b>主要懲罰：</b>limit-cycle / hunting jitter 基底；與訊號相關的（非線性）動力學；
+  在大／快相位步階下的 slope overload；量化音調。</li>
+  <li><b>最佳情境：</b><b>低功耗數位時脈、CDR 與 SerDes</b>（Da Dalt 2005），其中
+  1-bit PD 幾乎免費，且一條已鎖定鏈路的微小殘餘 jitter 讓那個高 slicer 增益
+  成為真實。</li>
+  </ul>
+</div>
+
+<p style="margin-top:1.6em">所以 bang-bang PLL 就是那個從單一個位元就取得龐大相位檢測器
+增益的架構——但用非線性為它付帳。它在固定頻寬下不會彎曲 VCO 高通（在標準點
+$K_{\mathrm{bbpll}}=K_{\mathrm{conv}}=11.97$）；它的勝出是 slicer 增益 $\sqrt{2/\pi}/\sigma_{\mathrm{in}}$
+以近乎零功耗交付的輸入端雜訊壓垮，記為 $G_{\mathrm{bb}}=3$，把最佳值重新定位到 $20.8$ MHz / $158.2$ fs——
+溫和，並被一個 $12$-fs hunting limit cycle 設下基底。它最親近的親戚是
+<a href="12-adpll.zh.html">全數位 PLL</a>（第&nbsp;12 頁）：兩者都是坐在傳統 VCO 槽位的數位輸入端
+迴路，而 bang-bang 檢測器事實上是現代 ADPLL 內部最常見的相位檢測器。在 VCO 軸上它與
+<a href="03-conventional-pll.zh.html">傳統 PLL</a>（第&nbsp;3 頁）成雙，後者共用它的 $f_{\mathrm{BW}}$
+轉角與 $K=11.97$。看它在<a href="16-fixed-bandwidth.zh.html">固定頻寬</a>下（它在那裡與輸入端
+群並列）以及在<a href="17-optimum-bandwidth.zh.html">最佳頻寬</a>下（它在那裡落在場域底部附近）的
+排名，在<a href="19-simulator.zh.html">互動式模擬器</a>裡掃描它的增益與 hunting 基底，並在
+<a href="20-appendix.zh.html">附錄</a>裡找到每一道方程式。接下來，
+<a href="14-cascaded.zh.html">串接／兩級 PLL</a> 把倍乘拆開，以抬高 VCO 轉角本身。</p>
+
+<!-- ===== shared script stack (identical on every page) ===== -->
+<script src="vendor/plotly/plotly.min.js" charset="utf-8"></script>
+<script defer src="vendor/katex/katex.min.js"></script>
+<script defer src="vendor/katex/contrib/auto-render.min.js"></script>
+<script src="js/pll-core.js"></script>
+<script src="js/charts.js"></script>
+<script src="js/nav.js"></script>
+<script defer src="js/katex-setup.js"></script>
+<!-- PAGE SCRIPT -->
+<script>
+/* page-specific chart drawing. Runs after nav.js has restructured the body.
+   Chart divs keep their ids. Use PLL.* (engine) + PLLCharts.* (theme).
+   All numeric labels are COMPUTED from the engine (or, for Fig. 13.2 only, from the
+   labelled analytic bang-bang gain) so they can never drift. */
+(function () {
+  var C = PLL.COLORS, P = PLL.defaults, LBL = PLL.LABELS;
+  var GBB = P.bbGin;                       // input-noise reduction, mirrors pll-core (3)
+  function lg(v) { return Math.log10(v); }
+  var fs = function (arr) { return arr.map(function (v) { return v * 1e15; }); }; // s -> fs
+
+  // ---------- Fig. 13.1 : output phase noise, bbpll vs conventional ----------
+  (function () {
+    var pnC = PLL.phaseNoise('conv', {});
+    var pnB = PLL.phaseNoise('bbpll', {});
+
+    // Isolated PD input-floor component, built from the SAME engine primitives
+    // (loop low-pass on the PD/CP white floor, ×N^2, reduced by G for bbpll).
+    function pdcpFloor(G) {
+      var fcI = P.fBW, f = pnC.f, L = new Array(f.length);
+      var pdcp = Math.pow(10, (-145) / 10) * P.N * P.N / G;   // mirrors pll-core phaseNoise()
+      for (var i = 0; i < f.length; i++) {
+        var Hi2 = (fcI * fcI) / (f[i] * f[i] + fcI * fcI);
+        L[i] = 10 * Math.log10(Math.max(Hi2 * pdcp, 1e-30) / 2);
+      }
+      return L;
+    }
+    var floorC = pdcpFloor(1.0);
+    var floorB = pdcpFloor(GBB);
+    var gapdB = (10 * Math.log10(GBB)).toFixed(1);           // 4.8 dB
+
+    var traces = [
+      { x: pnC.f, y: pnC.free, mode: 'lines', name: 'free-running VCO',
+        line: { color: PLLCharts.DIM, width: 1.4, dash: 'dot' } },
+      { x: pnC.f, y: pnC.L, mode: 'lines', name: 'Conventional — output L(f)',
+        line: { color: C.conv, width: 2.4 } },
+      { x: pnB.f, y: pnB.L, mode: 'lines', name: 'Bang-bang — output L(f)',
+        line: { color: C.bbpll, width: 2.4, dash: 'dash' } },
+      { x: pnC.f, y: floorC, mode: 'lines', name: 'Conv PD input floor',
+        line: { color: C.conv, width: 1.3 }, opacity: 0.55 },
+      { x: pnB.f, y: floorB, mode: 'lines', name: 'Bang-bang PD floor (−' + gapdB + ' dB)',
+        line: { color: C.bbpll, width: 1.3, dash: 'dot' }, opacity: 0.85 }
+    ];
+
+    var opts = {
+      x: { type: 'log', title: 'offset frequency  f  [Hz]' },
+      y: { title: 'L(f)  [dBc/Hz]' },
+      shapes: [PLLCharts.vline(lg(P.fBW), '#5c6b7a')],
+      annotations: [PLLCharts.ann(lg(P.fBW), 0.06,
+                    ' f_BW = ' + (P.fBW / 1e6) + ' MHz', PLLCharts.DIM)],
+      legendH: false
+    };
+    PLLCharts.plot('bbPN', traces, opts);
+  })();
+
+  // ---------- Fig. 13.2 : analytic bang-bang slicer gain vs input jitter (1/sigma_in) ----------
+  // NOTE: this is the ONE non-engine curve on the page — the static engine books a fixed G_bb,
+  // so the jitter-dependent slicer gain is computed here from the labelled analytic formula
+  // K_bb = sqrt(2/pi)/sigma_in  (Da Dalt 2005), as the figcap states.
+  (function () {
+    var SQRT2OPI = Math.sqrt(2 / Math.PI);                   // 0.79788...
+    var kbb = function (sigFs) { return SQRT2OPI / (sigFs * 1e-15); };  // [1/s], sigma in fs
+    var sig = [], gain = [];
+    for (var s = 5; s <= 300; s += 1) { sig.push(s); gain.push(kbb(s)); }
+    var sLo = 5, sHi = 300;                                  // 60x sweep endpoints
+    var kCanon = kbb(P.sigmaIn * 1e15);                      // canonical sigma_in = 60 fs
+
+    var traces = [
+      { x: sig, y: gain, mode: 'lines', name: 'K_bb = √(2/π)/σ_in  (analytic)',
+        line: { color: C.bbpll, width: 2.8 } },
+      { x: [sLo, sHi], y: [kbb(sLo), kbb(sHi)], mode: 'markers+text',
+        name: '60× jitter → 60× gain drop',
+        marker: { color: C.bbpll, size: 9, symbol: 'diamond', line: { color: '#0b0f14', width: 1 } },
+        text: ['  σ_in=' + sLo + ' fs', '  σ_in=' + sHi + ' fs'],
+        textposition: 'middle right', textfont: { color: C.bbpll, size: 11 } },
+      { x: [P.sigmaIn * 1e15], y: [kCanon], mode: 'markers+text',
+        name: 'canonical σ_in = ' + (P.sigmaIn * 1e15).toFixed(0) + ' fs',
+        marker: { color: PLLCharts.INK, size: 9, symbol: 'circle-open', line: { width: 2 } },
+        text: ['  σ_in=' + (P.sigmaIn * 1e15).toFixed(0) + ' fs'],
+        textposition: 'top right', textfont: { color: PLLCharts.DIM, size: 11 } }
+    ];
+
+    PLLCharts.plot('bbGain', traces, {
+      x: { type: 'log', title: 'input jitter  σ_in  [fs]' },
+      y: { type: 'log', title: 'effective slicer gain  K_bb  [1/s]' },
+      legendH: true
+    });
+  })();
+
+  // ---------- Fig. 13.3 : total jitter vs loop bandwidth (U-curve) with hunting floor ----------
+  (function () {
+    var cc = PLL.totalJitterCurve('conv', {});
+    var cs = PLL.totalJitterCurve('sspll', {});
+    var cb = PLL.totalJitterCurve('bbpll', {});
+    var oc = PLL.optimumBW('conv', {});
+    var os = PLL.optimumBW('sspll', {});
+    var ob = PLL.optimumBW('bbpll', {});
+    var huntFs = Math.sqrt(cb.floor2) * 1e15;   // bbHunt floor read straight from the engine curve
+
+    var traces = [
+      // faint shared VCO law + input terms
+      { x: cc.fBW, y: fs(cc.vco), mode: 'lines', name: 'VCO term (∝ f_BW^-1/2)',
+        line: { color: PLLCharts.DIM, width: 1.1, dash: 'dot' }, opacity: 0.6 },
+      { x: cc.fBW, y: fs(cc.inp), mode: 'lines', name: 'input term, conv (∝ √f_BW)',
+        line: { color: C.conv, width: 1.1, dash: 'dot' }, opacity: 0.5 },
+      { x: cb.fBW, y: fs(cb.inp), mode: 'lines', name: 'input term, bbpll (B/' + GBB.toFixed(0) + ')',
+        line: { color: C.bbpll, width: 1.1, dash: 'dot' }, opacity: 0.5 },
+      // totals
+      { x: cc.fBW, y: fs(cc.total), mode: 'lines', name: 'Conventional — total',
+        line: { color: C.conv, width: 2.4 } },
+      { x: cs.fBW, y: fs(cs.total), mode: 'lines', name: 'SSPLL — total',
+        line: { color: C.sspll, width: 2.4, dash: 'dash' } },
+      { x: cb.fBW, y: fs(cb.total), mode: 'lines', name: 'Bang-bang — total',
+        line: { color: C.bbpll, width: 2.8 } },
+      // optimum markers (labels computed from the engine)
+      { x: [oc.fBWopt], y: [oc.sigmaTotalMin * 1e15], mode: 'markers',
+        name: 'conv optimum ≈ ' + (oc.sigmaTotalMin * 1e15).toFixed(0) + ' fs',
+        marker: { color: C.conv, size: 9, symbol: 'circle', line: { color: '#0b0f14', width: 1 } } },
+      { x: [os.fBWopt], y: [os.sigmaTotalMin * 1e15], mode: 'markers',
+        name: 'SSPLL optimum ≈ ' + (os.sigmaTotalMin * 1e15).toFixed(0) + ' fs',
+        marker: { color: C.sspll, size: 9, symbol: 'square', line: { color: '#0b0f14', width: 1 } } },
+      { x: [ob.fBWopt], y: [ob.sigmaTotalMin * 1e15], mode: 'markers',
+        name: 'Bang-bang optimum ≈ ' + (ob.sigmaTotalMin * 1e15).toFixed(0) + ' fs',
+        marker: { color: C.bbpll, size: 11, symbol: 'diamond', line: { color: '#0b0f14', width: 1 } } }
+    ];
+
+    var opts = {
+      x: { type: 'log', title: 'loop bandwidth  f_BW  [Hz]' },
+      y: { title: 'RMS jitter  [fs]', range: [0, 600] },
+      shapes: [PLLCharts.vline(lg(oc.fBWopt), C.conv, 'dot'),
+               PLLCharts.vline(lg(os.fBWopt), C.sspll, 'dot'),
+               PLLCharts.vline(lg(ob.fBWopt), C.bbpll, 'dot'),
+               { type: 'line', xref: 'paper', x0: 0, x1: 1, y0: huntFs, y1: huntFs,
+                 line: { color: C.bbpll, width: 1.3, dash: 'dash' } }],
+      annotations: [
+        PLLCharts.ann(lg(ob.fBWopt), 0.9,
+          ' f_BW,opt(bbpll) ≈ ' + (ob.fBWopt / 1e6).toFixed(1) + ' MHz', C.bbpll),
+        { x: lg(cc.fBW[cc.fBW.length - 1]), y: huntFs + 14, xref: 'x', yref: 'y', showarrow: false,
+          text: 'hunting floor ' + huntFs.toFixed(0) + ' fs', xanchor: 'right',
+          font: { color: C.bbpll, size: 11 } }
+      ],
+      legendH: false
+    };
+    PLLCharts.plot('bbU', traces, opts);
+  })();
+
+  // ---------- Fig. 13.4 : fixed-BW K bar chart, all thirteen, plus engine readouts ----------
+  (function () {
+    var rows = PLL.jitterRatioTable({});
+    PLLCharts.plot('bbK', [{
+      type: 'bar', orientation: 'h',
+      x: rows.map(function (r) { return r.K; }).reverse(),
+      y: rows.map(function (r) { return LBL[r.arch]; }).reverse(),
+      marker: { color: rows.map(function (r) { return C[r.arch]; }).reverse() },
+      text: rows.map(function (r) { return r.K.toFixed(r.K < 1 ? 3 : 2); }).reverse(),
+      textposition: 'outside', cliponaxis: false
+    }], {
+      x: { title: 'K = σ_PLL,VCO / σ_VCO,c2c   (fixed f_BW = 2 MHz)' }, y: {},
+      showlegend: false, margin: { l: 170, r: 46, t: 12, b: 46 }
+    });
+    var ro = document.getElementById('bbKreadout');
+    if (ro) {
+      var k = PLL.kArch('bbpll', {}), kc = PLL.kArch('conv', {});
+      var opt = PLL.optimumBW('bbpll', {});
+      var huntFs = Math.sqrt(PLL.totalJitterCurve('bbpll', {}).floor2) * 1e15;
+      ro.innerHTML =
+        "<div class='r'><b>" + k.toFixed(2) + "</b><span>K_bbpll (PLL.kArch), corner f_c = f_BW = " + (PLL.fcArch('bbpll', {}) / 1e6).toFixed(0) + " MHz</span></div>" +
+        "<div class='r'><b>" + (PLL.sigmaVco('bbpll', {}) * 1e15).toFixed(1) + " fs</b><span>σ_PLL,VCO,bbpll = K·σ_c2c at σ_c2c = 30 fs — equals conv</span></div>" +
+        "<div class='r'><b>" + (k / kc).toFixed(2) + "×</b><span>vs conventional (K_conv = " + kc.toFixed(2) + ") — an exact tie at fixed BW</span></div>" +
+        "<div class='r'><b>" + (opt.fBWopt / 1e6).toFixed(1) + " MHz / " + (opt.sigmaTotalMin * 1e15).toFixed(1) + " fs</b><span>optimum-BW point, PLL.optimumBW('bbpll'); G_bb = " + GBB + ", hunting floor " + huntFs.toFixed(0) + " fs</span></div>";
+    }
+  })();
+})();
+</script>
+</body>
+</html>

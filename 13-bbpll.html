@@ -1,0 +1,706 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Bang-bang (binary-phase-detector) digital PLL deep dive (Da Dalt 2005): the 1-bit PD reports only the SIGN of the phase error, so its effective small-signal gain is the Gaussian-slicer gain √(2/π)/σ_in — enormous at small jitter, collapsing the input-referred PD noise at near-zero power. The catch: that gain is NONLINEAR (∝1/σ_in), so at fixed BW K = 11.97 (conv slot) and at optimum BW it reaches 158 fs at ≈21 MHz with a 12-fs limit-cycle/hunting floor. A low-power CDR/SerDes architecture, not a low-jitter record.">
+<link rel="icon" href="favicon.svg">
+<title>Bang-Bang PLL Deep Dive — Da Dalt 2005 TCAS-I | Thirteen PLL Architectures</title>
+<link rel="stylesheet" href="vendor/katex/katex.min.css">
+<link rel="stylesheet" href="css/site.css">
+</head>
+<body data-page="13">
+
+<!-- CONTENT -->
+<div class="crumb">Page 13 · Architecture 11 of 13 · <span class="chip c-bbpll"></span>Bang-Bang / Binary-Phase-Detector Digital PLL</div>
+
+<h1>Bang-bang PLL — a 1-bit phase detector with enormous gain,<br>but the gain is <em>nonlinear</em></h1>
+
+<p class="subtitle">A bang-bang PLL replaces the phase/frequency detector with a single flip-flop: it
+reports only the <strong>sign</strong> of the phase error, not its magnitude. Around a small error
+that 1-bit slicer behaves as a linear gain block whose effective small-signal gain is the slope of the
+input-jitter probability density at zero — $K_{\mathrm{bb}}=\sqrt{2/\pi}/\sigma_{\mathrm{in}}$ for
+Gaussian jitter. At the small residual jitter of a locked loop this gain is <em>huge</em>, so the
+input-referred PD noise collapses at essentially zero detector power, and the loop can run wide. The
+catch — and the entire lesson of this page — is that the gain is <strong>nonlinear</strong>: it scales
+as $1/\sigma_{\mathrm{in}}$, so the benefit holds only while input jitter is small, and the binary
+quantizer adds a deterministic <strong>limit-cycle / hunting</strong> jitter floor the master formula
+cannot see. On the VCO axis the bang-bang loop is the <span class="chip c-conv"></span>conventional
+slot — $f_{c}=f_{\mathrm{BW}}$, $K=11.97$ at fixed BW. It is a <strong>low-power</strong> digital
+clocking / CDR architecture, not a low-jitter record.</p>
+
+<div class="paper">
+  <span class="callout-t">Grounded in</span>
+  N. Da Dalt, “A Design-Oriented Study of the Nonlinear Dynamics of Digital Bang-Bang PLLs,”
+  <em>IEEE Transactions on Circuits and Systems I: Regular Papers</em>, vol. 52, no. 1, pp. 21–31,
+  Jan. 2005 — the standard analytical reference for the bang-bang loop. It is a <strong>theory</strong>
+  paper: it derives the binary phase detector’s effective (signal-dependent) gain, the small-signal
+  linearization, and the slope-overload / hunting (limit-cycle) regimes of the nonlinear loop. It does
+  <em>not</em> report a measured integrated-jitter or FoM number, so this page never quotes one as a
+  paper fact; every <em>site</em> number below is re-derived at the canonical point $f_0=14.4$ GHz,
+  $f_{\mathrm{ref}}=3.6$ GHz ($N=4$), $f_{\mathrm{BW}}=2$ MHz, $\sigma_{\mathrm{VCO,c2c}}=30$ fs.
+</div>
+
+<h2>1. The 1-bit phase detector — and why a sign carries gain at all</h2>
+
+<p>The bang-bang phase detector is the simplest possible: one D flip-flop samples the data (or
+divided VCO) edge with the reference clock and emits $+1$ if the edge is early and $-1$ if it is late.
+It is a <em>comparator</em> — a slicer — on the phase error. Its static characteristic is the sign
+function,</p>
+
+$$ \mathrm{BBPD}(\phi) = \operatorname{sgn}(\phi)=
+   \begin{cases} +1, & \phi>0,\\ -1, & \phi<0,\end{cases} $$
+
+<p>which carries <em>no</em> information about the magnitude of $\phi$ — only its polarity. Taken
+literally, the derivative $d\,\mathrm{BBPD}/d\phi$ is zero everywhere except an infinite spike at the
+origin, so a naive small-signal analysis would assign the detector either zero gain or infinite gain.
+Both are wrong, and the resolution is the heart of the architecture: <strong>the detector never sees a
+noiseless error</strong>. Real input jitter dithers $\phi$ around the operating point, and what the
+loop responds to is the <em>average</em> output, $\langle\operatorname{sgn}(\phi+n)\rangle$, taken over
+the jitter $n$. That averaged characteristic is smooth, and its slope at zero is a finite,
+well-defined number — the detector’s <strong>effective small-signal gain</strong>.</p>
+
+<div class="key">
+  <span class="callout-t">The central idea</span>
+  <p style="margin:.2em 0 0">A 1-bit slicer driven by random jitter is, on average, a linear gain
+  block. Its effective gain is set by how steeply the <em>probability of a sign flip</em> changes with
+  the mean phase error — i.e. by the slope of the input-jitter cumulative distribution at zero, which
+  for any unimodal noise equals twice its density at zero, $2\,\mathrm{pdf}(0)$. Lower jitter ⇒
+  a steeper density spike ⇒ a larger gain. The detector is most sensitive exactly when the loop is
+  quietest.</p>
+</div>
+
+<h2>2. Deriving the slicer gain $K_{\mathrm{bb}}=\sqrt{2/\pi}/\sigma_{\mathrm{in}}$</h2>
+
+<p>State the one assumption up front, because everything rests on it:</p>
+
+<ul>
+  <li><b>Gaussian input jitter.</b> The timing error presented to the detector,
+  $n\sim\mathcal N(0,\sigma_{\mathrm{in}}^2)$, is zero-mean Gaussian with RMS
+  $\sigma_{\mathrm{in}}$. This is the standard assumption (Da Dalt 2005); it holds well when many
+  independent noise sources sum at the detector input, which is the usual case near lock.</li>
+</ul>
+
+<p>Let the true mean phase error be a small offset $\phi$. The detector samples $\phi+n$ and outputs
+its sign, so the <em>expected</em> output is the probability of a positive sample minus the probability
+of a negative one:</p>
+
+$$ g(\phi)\;=\;\mathbb E\big[\operatorname{sgn}(\phi+n)\big]
+   \;=\;\Pr(n>-\phi)-\Pr(n<-\phi)
+   \;=\;1-2\,\Pr(n<-\phi)
+   \;=\;1-2\,\Phi\!\Big(\frac{-\phi}{\sigma_{\mathrm{in}}}\Big), $$
+
+<p>where $\Phi$ is the standard-normal CDF. The detector’s effective small-signal gain is the slope of
+this averaged characteristic at the operating point $\phi=0$. Differentiate, using
+$\Phi'(x)=\varphi(x)=\frac{1}{\sqrt{2\pi}}e^{-x^2/2}$ and the chain rule:</p>
+
+$$ K_{\mathrm{bb}}\;=\;\frac{dg}{d\phi}\bigg|_{\phi=0}
+   \;=\;-2\cdot\Phi'\!\Big(\frac{-\phi}{\sigma_{\mathrm{in}}}\Big)\cdot\Big(\frac{-1}{\sigma_{\mathrm{in}}}\Big)\bigg|_{\phi=0}
+   \;=\;\frac{2}{\sigma_{\mathrm{in}}}\,\varphi(0)
+   \;=\;\frac{2}{\sigma_{\mathrm{in}}}\cdot\frac{1}{\sqrt{2\pi}}. $$
+
+<p>The factor $2\,\varphi(0)=2\,\mathrm{pdf}(0)$ is exactly the “twice the density at zero” of the
+unit-step (slicer) characteristic promised above. Simplifying $2/\sqrt{2\pi}=\sqrt{2/\pi}$ gives the
+canonical bang-bang slicer gain:</p>
+
+$$ \boxed{\;K_{\mathrm{bb}}=\frac{2\,\varphi(0)}{1}
+   =\sqrt{\frac{2}{\pi}}\,\frac{1}{\sigma_{\mathrm{in}}}
+   \approx\frac{0.7979}{\sigma_{\mathrm{in}}}\;} $$
+
+<p>Read it carefully. The gain is <strong>inversely proportional to the input jitter</strong>: halve
+$\sigma_{\mathrm{in}}$ and the detector becomes twice as sensitive. This is the “huge gain at small
+jitter” that makes the bang-bang detector almost free — and, because it depends on
+$\sigma_{\mathrm{in}}$ at all, it is the nonlinearity the linear master formula structurally cannot
+represent. We return to that in Sections 4 and 5.</p>
+
+<div class="note">
+  <span class="callout-t">Worked example — the gain at a locked-loop operating point</span>
+  <p style="margin:.2em 0 0">Take a locked-loop input jitter of $\sigma_{\mathrm{in}}=100$ fs (a
+  representative residual for a CDR sampling a clean-ish edge). Then
+  $$ K_{\mathrm{bb}}=\frac{0.7979}{100\ \mathrm{fs}}=7.98\times10^{12}\ \mathrm{s^{-1}}
+     =7.98\ \mathrm{mV/fs}\ \text{(per volt of slicer swing)}. $$
+  In phase units at $f_0=14.4$ GHz one femtosecond is $2\pi f_0\cdot1\,\mathrm{fs}=90.5\ \mu$rad, so
+  the per-radian gain is $K_{\mathrm{bb}}/(2\pi f_0)=88.2$ per radian — a sign-only comparator behaving,
+  on average, as a phase detector with a gain of order $10^2$ V/rad. Shrink the jitter to
+  $\sigma_{\mathrm{in}}=20$ fs and the gain rises $5\times$ to $39.9\times10^{12}\ \mathrm{s^{-1}}$.
+  The detector is genuinely cheap and genuinely high-gain — the two properties that recommend it for
+  low-power links — but only at small jitter.</p>
+</div>
+
+<div class="note">
+  <span class="callout-t">Why this collapses the input-referred PD noise</span>
+  <p style="margin:.2em 0 0">The detector’s own electronic noise (comparator offset/kT/C, sampling
+  noise) is fixed in volts at its output. Referred back to the input it divides by the gain
+  $K_{\mathrm{bb}}\propto1/\sigma_{\mathrm{in}}$ — so the larger the slicer gain, the smaller the
+  input-referred PD noise. At small $\sigma_{\mathrm{in}}$ this drives the input-referred detector
+  contribution toward zero <em>at almost no power</em> (a 1-bit comparator is a flip-flop). That is the
+  input-side win the engine books as a noise-power reduction $G_{\mathrm{bb}}$ on the input branch —
+  the same kind of $B\to B/G$ move the <a href="04-sspll.html">SSPLL</a> and
+  <a href="11-reference-oversampling.html">reference-oversampling</a> loops make, but here delivered by
+  a comparator instead of a sampler.</p>
+</div>
+
+<h2>3. Master-formula placement: the VCO axis is the conventional slot</h2>
+
+<p>Here is the honest point, and it mirrors the input-side family exactly. The 1-bit detector lives on
+the <em>input</em> branch — it changes how cleanly and how cheaply the loop measures phase. It does
+<strong>not</strong> change where the closed-loop VCO high-pass corner sits. Recall the spine of the
+whole site: every loop imposes a first-order high-pass on VCO phase with effective corner
+$f_{c,\mathrm{arch}}$, and the residual output VCO jitter is</p>
+
+$$ \sigma_{\mathrm{PLL,VCO,arch}} = K_{\mathrm{arch}}\,\sigma_{\mathrm{VCO,c2c}},
+   \qquad K_{\mathrm{arch}} = \frac{1}{\sqrt{16\pi}}\sqrt{\frac{f_0}{f_{c,\mathrm{arch}}}}. $$
+
+<p>For the bang-bang loop the VCO-suppression corner is simply the loop bandwidth, exactly as in the
+conventional case: $f_{c,\mathrm{bbpll}}=f_{\mathrm{BW}}$. The slicer measures the error differently;
+the loop still corrects the VCO only as fast as its bandwidth allows. So the VCO-jitter derivation is
+the clean conventional chain — assumptions stated, no steps skipped:</p>
+
+<p>Step 1 — from cycle-to-cycle to per-period jitter:
+$\sigma_{\mathrm{VCO,c2c}}^2=2\sigma_T^2$, i.e.
+$\sigma_{T}=\sigma_{\mathrm{VCO,c2c}}/\sqrt2$
+(<a href="01-jitter-definitions.html">Page&nbsp;1</a>). Step 2 — diffusion rate: the VCO adds an
+independent timing error of variance $\sigma_T^2$ every period, $f_0$ times per second, so timing
+variance diffuses at rate</p>
+
+$$ D = \sigma_T^2\, f_0 = \tfrac12\,\sigma_{\mathrm{VCO,c2c}}^2\, f_0 . $$
+
+<p>Step 3 — spectrum of the random walk: integrating white noise divides its PSD by $(2\pi f)^2$,</p>
+
+$$ S_{x,\mathrm{VCO}}(f) = \frac{D}{(2\pi f)^2},\qquad
+   S_{\phi,\mathrm{VCO}}(f) = (2\pi f_0)^2 S_{x,\mathrm{VCO}}(f) = \frac{(2\pi f_0)^2 D}{(2\pi f)^2}, $$
+
+<p>the canonical $1/f^2$ slope ($-20$ dB/dec), its level fixed by the single number
+$\sigma_{\mathrm{VCO,c2c}}$. Step 4 — close the loop and integrate. The slicer acts on the input branch
+only, so the corner sits where the conventional loop puts it,
+$f_{c,\mathrm{bbpll}}=f_{\mathrm{BW}}=f_{c,\mathrm{conv}}$. Passing the free-running spectrum through the
+high-pass, the high-pass zero $f^2$ cancels the $1/f^2$ random-walk divergence, leaving a pure
+arctangent:</p>
+
+$$ \sigma_{\mathrm{PLL,VCO}}^2
+   =\int_0^\infty \frac{f^2}{f^2+f_c^2}\cdot\frac{D}{4\pi^2 f^2}\,df
+   =\frac{D}{4\pi^2}\cdot\frac{1}{f_c}\Big[\arctan\frac{f}{f_c}\Big]_0^\infty
+   =\frac{D}{4\pi^2}\cdot\frac{\pi}{2f_c}
+   =\frac{D}{8\pi f_c}. $$
+
+<p>Step 5 — substitute $D=\tfrac12\sigma_{\mathrm{VCO,c2c}}^2 f_0$ and take the square root:</p>
+
+$$ \boxed{\;K_{\mathrm{bbpll}}
+   =\frac{1}{\sqrt{16\pi}}\sqrt{\frac{f_0}{f_{\mathrm{BW}}}}
+   =0.141\sqrt{\frac{14.4\ \mathrm{GHz}}{2\ \mathrm{MHz}}}
+   =11.97 = K_{\mathrm{conv}}\;} $$
+
+<div class="note">
+  <span class="callout-t">Worked example — $K$ and $\sigma$ at the canonical point</span>
+  <p style="margin:.2em 0 0">With $f_0=14.4$ GHz and $f_{\mathrm{BW}}=2$ MHz,
+  $K_{\mathrm{bbpll}}=0.141\sqrt{7200}=0.141\times84.85=11.97=K_{\mathrm{conv}}$. The chain in raw
+  numbers: $\sigma_T = 30\ \text{fs}/\sqrt2 = 21.21\ \text{fs}$;
+  $D = (21.21\times10^{-15})^2\times14.4\times10^{9} = 6.48\times10^{-18}\ \text{s}$;
+  $\sigma^2 = D/(8\pi f_{\mathrm{BW}}) = 6.48\times10^{-18}/(8\pi\times2\times10^{6})
+  = 1.29\times10^{-25}\ \text{s}^2$
+  $\Rightarrow \sigma = 359\ \text{fs} = 11.97\times30\ \text{fs}$. The hand chain, the closed form,
+  and the engine’s <code>PLL.sigmaVco('bbpll',{})</code> all land on $359$ fs — identical to the
+  conventional, sub-sampling, oversampling and all-digital loops, because all five share the
+  $f_{\mathrm{BW}}$ corner at fixed bandwidth.</p>
+</div>
+
+<div class="warnbox">
+  <span class="callout-t">Common misconception</span>
+  <p style="margin:.2em 0 0">The 1-bit detector’s gigantic gain tempts a reader to expect a tiny $K$.
+  It is <em>not</em> there. The gain is huge on the <em>input</em> branch; the VCO high-pass corner is
+  untouched. At fixed BW the bang-bang loop’s $K=11.97$, ratio $1.00$ vs conventional,
+  $\sigma=359$ fs — the same trap the <a href="04-sspll.html">SSPLL</a> and
+  <a href="11-reference-oversampling.html">oversampling</a> pages warn about, and the same one the
+  <a href="12-adpll.html">all-digital PLL</a> spells out for its TDC. A bang-bang loop is not a direct
+  VCO-noise suppressor.</p>
+</div>
+
+<p>The chart below makes the coincidence concrete: the engine’s output phase noise $L(f)$ for the
+<span class="chip c-bbpll"></span>bang-bang loop sits exactly on top of the
+<span class="chip c-conv"></span>conventional curve across the shoulder and the whole high-frequency
+tail (identical VCO transfer at fixed BW). The only difference is the isolated PD-floor component,
+drawn dashed: the bang-bang loop’s sits $10\log_{10}G_{\mathrm{bb}}=4.8$ dB lower, the input-side win
+the slicer gain buys.</p>
+
+<div id="bbPN" class="chart"></div>
+<p class="figcap"><b>Fig. 13.1 — output phase noise, bang-bang vs conventional at
+$f_{\mathrm{BW}}=2$ MHz.</b> Solid: full output $L(f)$ from <code>PLL.phaseNoise('bbpll',{})</code> and
+<code>PLL.phaseNoise('conv',{})</code> — they coincide, because at fixed BW the VCO high-pass corner,
+shoulder, and free-running tail (grey) are identical. Dashed: the isolated PD input-floor component;
+the bang-bang loop’s sits $10\log_{10}G_{\mathrm{bb}}$ dB lower (engine $G_{\mathrm{bb}}=3$). At this
+bandwidth the VCO shoulder buries the floor by tens of dB, so the cleaner input does not yet show up in
+the total — which is exactly why the benefit appears only once the bandwidth is allowed to move.
+x-axis log.</p>
+
+<h2>4. The nonlinearity, honestly: $K_{\mathrm{bb}}\propto1/\sigma_{\mathrm{in}}$</h2>
+
+<p>The slicer gain is not a constant — it tracks the input jitter. That single fact separates the
+bang-bang loop from every linear architecture on this site, and it cuts both ways. When the loop is
+quiet the gain is enormous and the detector vanishes from the noise budget. When the input jitter
+grows — a noisy reference, a CDR locking to a stressed eye — the gain <em>drops</em> in proportion,
+the effective loop bandwidth falls, and the loop’s ability to suppress input noise weakens precisely
+when it is needed most. This is a <strong>self-limiting</strong> behaviour: the bang-bang loop cannot
+be characterized by one operating point.</p>
+
+<p>The plot makes the law visible. Across a $60\times$ sweep of input jitter (from $5$ fs to
+$300$ fs) the effective gain drops by the same $60\times$ — a straight line on log–log axes, slope
+$-1$. The engine cannot represent this directly (it is, like the rest of the site, a linear model that
+books a <em>fixed</em> $G_{\mathrm{bb}}=3$ input-noise reduction at the canonical operating point), so
+the curve below is computed in the page script from the labelled analytic formula
+$K_{\mathrm{bb}}=\sqrt{2/\pi}/\sigma_{\mathrm{in}}$, not pulled from a <code>PLL.*</code> call.</p>
+
+<div id="bbGain" class="chart"></div>
+<p class="figcap"><b>Fig. 13.2 — effective bang-bang slicer gain vs input jitter (the $1/\sigma_{\mathrm{in}}$
+law).</b> The <em>analytic</em> bang-bang gain $K_{\mathrm{bb}}=\sqrt{2/\pi}/\sigma_{\mathrm{in}}$
+(labelled as such — this is the one quantity on the page that is <em>not</em> an engine output, by
+design, because the static engine models a fixed $G_{\mathrm{bb}}$). Both axes log: a straight line of
+slope $-1$. A $60\times$ increase in input jitter ($5\to300$ fs, marked) yields a $60\times$ drop in
+gain — the nonlinearity the linear master formula structurally cannot capture. The canonical
+locked-loop point $\sigma_{\mathrm{in}}=60$ fs is marked.</p>
+
+<p>You can reproduce the law in a few lines of NumPy. The snippet below derives the slicer gain two
+ways — from the closed-form $\sqrt{2/\pi}/\sigma_{\mathrm{in}}$ and by Monte-Carlo measuring the slope
+of $\langle\operatorname{sgn}(\phi+n)\rangle$ at zero — and confirms they agree, then prints the
+$60\times$-jitter / $60\times$-gain nonlinearity:</p>
+
+<pre><code>import numpy as np
+# Bang-bang slicer gain K_bb = sqrt(2/pi)/sigma_in  (Da Dalt 2005), two ways.
+rng = np.random.default_rng(0)
+
+def k_bb_analytic(sig):                 # closed form: 2*pdf(0) = sqrt(2/pi)/sigma
+    return np.sqrt(2/np.pi) / sig
+
+def k_bb_montecarlo(sig, dphi=None, M=4_000_000):
+    # effective gain = d/dphi  E[sgn(phi + n)]  at phi = 0,  n ~ N(0, sig^2)
+    if dphi is None: dphi = 0.02 * sig   # small probe step
+    n = rng.standard_normal(M) * sig
+    g_plus  = np.sign(+dphi + n).mean()  # &lt;sgn&gt; at +dphi
+    g_minus = np.sign(-dphi + n).mean()  # &lt;sgn&gt; at -dphi
+    return (g_plus - g_minus) / (2*dphi) # central-difference slope at 0
+
+print(" sigma_in    K_bb(analytic)   K_bb(MonteCarlo)   ratio")
+for sig in (5e-15, 20e-15, 60e-15, 100e-15, 300e-15):
+    ka, km = k_bb_analytic(sig), k_bb_montecarlo(sig)
+    print(f" {sig*1e15:6.0f} fs   {ka:12.4e}    {km:12.4e}    {km/ka:6.3f}")
+
+# the 1/sigma_in nonlinearity: 60x more jitter -&gt; 60x less gain
+lo, hi = 5e-15, 300e-15
+print(f"\njitter ratio  = {hi/lo:5.1f}x")
+print(f"gain   ratio  = {k_bb_analytic(lo)/k_bb_analytic(hi):5.1f}x   (equal and opposite)")
+# prints (Monte-Carlo within ~1% of analytic):
+#  sigma_in    K_bb(analytic)   K_bb(MonteCarlo)   ratio
+#       5 fs   1.5958e+14      1.594e+14          0.999
+#      20 fs   3.9894e+13      3.985e+13          0.999
+#      60 fs   1.3298e+13      1.331e+13          1.001
+#     100 fs   7.9788e+12      7.971e+12          0.999
+#     300 fs   2.6596e+12      2.660e+12          1.000
+#
+# jitter ratio  =  60.0x
+# gain   ratio  =  60.0x   (equal and opposite)</code></pre>
+
+<h2>5. Limit cycles and the hunting jitter floor</h2>
+
+<p>The 1-bit quantizer has a second, independent consequence. Because the detector only ever outputs
+$\pm1$, the loop can never settle to <em>zero</em> error: even with a perfectly clean input and no VCO
+noise, the loop overshoots, the sign flips, it overshoots the other way, and the sign flips back. The
+state dithers around lock in a small, <strong>deterministic</strong> oscillation — a
+<strong>limit cycle</strong> — and the residual timing jitter of that dither is the
+<strong>hunting jitter</strong>. It is a property of the binary quantizer and the loop’s discrete
+update step, not of any noise source: you cannot average it away by cleaning the input. This is the
+nonlinear-dynamics regime Da Dalt’s paper analyzes — the loop is a deterministic nonlinear sampled
+system whose steady state, absent noise, is a limit cycle rather than a fixed point.</p>
+
+<p>In the random-walk picture the hunting amplitude is set by how big a phase step each $\pm1$
+correction makes (the loop-gain × update step). The site folds it into a single floor
+$\sigma_{\mathrm{bb,hunt}}$ that adds in quadrature to the noise terms — it is the bang-bang analogue
+of the MDLL’s mux-mismatch DJ or the cascaded loop’s intermediate-stage floor: a residual the
+architecture <em>adds</em> that no amount of bandwidth optimization removes.</p>
+
+<div class="key">
+  <span class="callout-t">Two consequences of one bit</span>
+  <p style="margin:.2em 0 0">
+  (i) <b>Huge but nonlinear gain</b> — $K_{\mathrm{bb}}=\sqrt{2/\pi}/\sigma_{\mathrm{in}}$ collapses
+  the input-referred PD noise (engine reduction $G_{\mathrm{bb}}=3$ on the input power,
+  $10\log_{10}3=4.8$ dB), but only while $\sigma_{\mathrm{in}}$ is small.<br>
+  (ii) <b>A hunting floor</b> — the limit-cycle dither adds a deterministic
+  $\sigma_{\mathrm{bb,hunt}}=12$ fs floor in quadrature
+  (engine <code>bbHunt</code>) that bandwidth cannot reduce.</p>
+  <p style="margin:.4em 0 0">Both are signatures of the same 1-bit quantization. The first is why
+  bang-bang is <em>cheap</em>; the second is why it is not a <em>record-low-jitter</em> architecture.</p>
+</div>
+
+<h2>6. The real payoff and its floor: the optimum-bandwidth picture</h2>
+
+<p>Re-open the input-noise term and let the loop choose its best bandwidth. Total output jitter is the
+uncorrelated sum of a VCO term that <em>falls</em> with bandwidth, an input term that <em>rises</em>
+with it, and the hunting floor (SPEC §10):</p>
+
+$$ \sigma_{\mathrm{total}}^2 = \underbrace{\frac{A}{f_{\mathrm{BW}}}}_{\text{VCO}}
+   + \underbrace{\frac{B}{G_{\mathrm{bb}}}\,f_{\mathrm{BW}}}_{\text{input}}
+   + \underbrace{\sigma_{\mathrm{bb,hunt}}^2}_{\text{hunting floor}}. $$
+
+<p>The 1-bit gain divides the input coefficient by $G_{\mathrm{bb}}$, which (as for the input-side
+family) raises the optimum bandwidth and lowers the geometric-mean minimum; the hunting floor then adds
+in quadrature on top. Differentiating the first two terms gives the geometric-mean optimum
+$f_{\mathrm{BW,opt}}=\sqrt{G_{\mathrm{bb}}A/B}$, at which the VCO and input terms are equal, and the
+total minimum is</p>
+
+$$ \boxed{\;F_{\mathrm{bbpll}}
+   =\sqrt{\Big(\sqrt2\,\big(AB/G_{\mathrm{bb}}\big)^{1/4}\Big)^2+\sigma_{\mathrm{bb,hunt}}^2}
+   \;\approx\;158\ \text{fs at}\ f_{\mathrm{BW,opt}}\approx21\ \text{MHz}\;} $$
+
+<div class="note">
+  <span class="callout-t">Worked example — the optimum at the canonical point</span>
+  <p style="margin:.2em 0 0">
+  $A = \dfrac{f_0\,\sigma_{\mathrm{VCO,c2c}}^2}{16\pi}
+  = \dfrac{14.4\times10^{9}\times(30\times10^{-15})^2}{16\pi}=2.58\times10^{-19}\ \text{s}^2\,\text{Hz}$,&ensp;
+  $B = \dfrac{\sigma_{\mathrm{in}}^2}{f_{\mathrm{BW}}}\Big|_{2\,\mathrm{MHz}}
+  = \dfrac{(60\times10^{-15})^2}{2\times10^{6}}=1.8\times10^{-33}\ \text{s}^2/\text{Hz}$.<br>
+  With $G_{\mathrm{bb}}=3$: the input coefficient becomes $B/G_{\mathrm{bb}}=6.0\times10^{-34}$, so
+  $f_{\mathrm{BW,opt}}=\sqrt{G_{\mathrm{bb}}A/B}=\sqrt3\times11.97=20.7$ MHz (engine grid $20.8$ MHz).
+  The geometric-mean part is
+  $\sqrt2\,(AB/G_{\mathrm{bb}})^{1/4}=3^{-1/4}\times207.6=0.760\times207.6=157.7$ fs (each of the VCO
+  and input terms contributing $111.5$ fs).<br>
+  Add the hunting floor in quadrature:
+  $\sigma_{\mathrm{total,min}}=\sqrt{157.7^2+12^2}=\sqrt{24870+144}=158.2$ fs. The $12$-fs floor barely
+  moves the result here — it lifts $157.7$ to $158.2$ fs — because at the canonical operating point the
+  geometric-mean term still dominates. But it is the irreducible part: drive the VCO and input noise to
+  zero and the bang-bang loop still hunts at $12$ fs.</p>
+</div>
+
+<p>The U-curve below places the bang-bang loop between the SSPLL and the conventional loop — its
+$G_{\mathrm{bb}}=3$ is a more modest input divisor than the SSPLL’s $G_{ss}=6$ or the oversampling
+loop’s $G_{\mathrm{os}}=12$, so its minimum is shallower and its optimum bandwidth lower. The hunting
+floor (faint horizontal line) sets the absolute basement the U-curve can never go below.</p>
+
+<div id="bbU" class="chart"></div>
+<p class="figcap"><b>Fig. 13.3 — total jitter vs loop bandwidth: bang-bang vs SSPLL vs conventional.</b>
+Solid totals from <code>PLL.totalJitterCurve</code> for <code>'bbpll'</code>, <code>'sspll'</code>,
+<code>'conv'</code>; the shared falling VCO term and the rising input terms shown faint. Dotted
+verticals mark each $f_{\mathrm{BW,opt}}$ from <code>PLL.optimumBW</code>; the dashed horizontal marks
+the bang-bang hunting floor $\sigma_{\mathrm{bb,hunt}}=12$ fs (engine <code>bbHunt</code>). The
+bang-bang loop’s minimum, $158$ fs at $\approx21$ MHz, sits between conventional ($207.6$ fs) and SSPLL
+($132.6$ fs): a modest input-side win plus an irreducible floor. x-axis log.</p>
+
+<p>The snippet below confirms the optimum against the engine, sweeping a finer grid, and shows the
+hunting floor’s small but irreducible contribution:</p>
+
+<pre><code>import numpy as np
+# Bang-bang optimum-BW check vs PLL.optimumBW('bbpll',{}).
+# sigma_total^2(fBW) = A/fBW + (B/G_bb)*fBW + hunt^2
+f0, fref, fBW0 = 14.4e9, 3.6e9, 2e6
+sig_c2c, sig_in, G_bb, hunt = 30e-15, 60e-15, 3.0, 12e-15
+A = f0 * sig_c2c**2 / (16*np.pi)               # 2.578e-19 s^2 Hz
+B = sig_in**2 / fBW0                           # 1.800e-33 s^2/Hz
+fbw = np.logspace(np.log10(fref/2000), np.log10(fref/20), 6001)
+tot = np.sqrt(A/fbw + (B/G_bb)*fbw + hunt**2)
+i = tot.argmin()
+geo = np.sqrt(2)*(A*B/G_bb)**0.25              # geometric-mean part (no floor)
+print(f"sweep  : f_BW,opt = {fbw[i]/1e6:6.2f} MHz   sigma_min = {tot[i]*1e15:6.1f} fs")
+print(f"closed : f_BW,opt = {np.sqrt(G_bb*A/B)/1e6:6.2f} MHz"
+      f"   geo = {geo*1e15:6.1f} fs   +floor = {np.sqrt(geo**2+hunt**2)*1e15:6.1f} fs")
+print(f"vs conv: sqrt(3) = {np.sqrt(3):.3f}x BW,  3**-0.25 = {3**-0.25:.3f}x geo-jitter")
+print(f"hunting floor alone = {hunt*1e15:.0f} fs  (irreducible; lifts {geo*1e15:.1f} -&gt; "
+      f"{np.sqrt(geo**2+hunt**2)*1e15:.1f} fs)")
+# prints:  sweep  : f_BW,opt =  20.73 MHz   sigma_min =  158.2 fs
+#          closed : f_BW,opt =  20.73 MHz   geo = 157.7 fs   +floor = 158.2 fs
+#          vs conv: sqrt(3) = 1.732x BW,  3**-0.25 = 0.760x geo-jitter
+#          hunting floor alone = 12 fs  (irreducible; lifts 157.7 -&gt; 158.2 fs)</code></pre>
+
+<h2>7. Standing among the thirteen</h2>
+
+<p>At the canonical <em>fixed</em> comparison the master formula ranks by $f_{c,\mathrm{arch}}$ alone,
+and the bang-bang loop ties the input-side family at the top of the $K$ ladder: $K=11.97$, the same
+$f_{\mathrm{BW}}$ corner as conv, sspll, ospll and adpll. The full ordering (SPEC §9):
+<b>FIR-FracN ≈ DTC-FracN &lt; Cascaded &lt; MDLL &lt; ILCM &lt; InjPLL ≪ FPEC ≲ AFPLL ≪
+SSPLL ≈ OSPLL ≈ ADPLL ≈ BangBang ≈ Conventional.</b></p>
+
+<div id="bbK" class="chart"></div>
+<p class="figcap"><b>Fig. 13.4 — fixed-bandwidth VCO-jitter ratio $K$, all thirteen architectures.</b>
+From <code>PLL.jitterRatioTable</code> at the canonical point. The bang-bang loop (gold), all-digital,
+reference-oversampling, SSPLL and conventional sit together at $11.97$: at fixed bandwidth they share
+the conventional VCO transfer. The fractional-N pair (FIR, DTC) is the joint-lowest at $0.564$, the
+cascaded loop next at $0.892$, and the discrete-correction architectures (MDLL, injection-locked) sit
+between. The bang-bang win lives only on the input/optimum-BW axis
+(<a href="17-optimum-bandwidth.html">Page&nbsp;16</a>).</p>
+<div class="readout" id="bbKreadout">computing engine values…</div>
+
+<p>The honest comparison is at <em>optimum</em> bandwidth, where every architecture is re-optimized.
+There the bang-bang loop’s $158$ fs places it ahead of the conventional baseline but behind the
+stronger input-side loops (SSPLL $132.6$, oversampling $111.5$, all-digital $123$ fs) — its
+$G_{\mathrm{bb}}=3$ is the smallest input divisor of that family, and the hunting floor adds on top.</p>
+
+<div class="tablewrap">
+<table>
+<thead><tr><th>Architecture (re-optimized BW)</th><th>$f_{\mathrm{BW,opt}}$ (engine)</th><th>$\sigma_{\mathrm{total,min}}$</th><th>verdict at optimum BW</th></tr></thead>
+<tbody>
+<tr><td><span class="chip c-ilcm"></span>Calibrated ILCM</td><td>$1.8$ MHz†</td><td><b>$45.9$ fs</b></td><td><span class="tag good">best</span></td></tr>
+<tr><td><span class="chip c-injpll"></span>Injection-Locked PLL</td><td>$1.8$ MHz†</td><td>$59.4$ fs</td><td><span class="tag good">2nd</span></td></tr>
+<tr><td><span class="chip c-mdll"></span>MDLL</td><td>$1.8$ MHz†</td><td>$64.3$ fs</td><td><span class="tag good">3rd</span></td></tr>
+<tr><td><span class="chip c-firfn"></span>FIR Fractional-N PLL</td><td>$116$ MHz</td><td>$67.5$ fs</td><td><span class="tag good">4th</span></td></tr>
+<tr><td><span class="chip c-dtcqnc"></span>DTC Fractional-N PLL</td><td>$116$ MHz</td><td>$67.7$ fs</td><td><span class="tag good">4th (tie)</span></td></tr>
+<tr><td><span class="chip c-ospll"></span>Reference-Oversampling PLL</td><td>$41.8$ MHz</td><td>$111.5$ fs</td><td><span class="tag mid">best input-side</span></td></tr>
+<tr><td><span class="chip c-adpll"></span>All-Digital PLL</td><td>$33$ MHz</td><td>$123$ fs</td><td><span class="tag mid">input-side</span></td></tr>
+<tr><td><span class="chip c-sspll"></span>SSPLL</td><td>$29.5$ MHz</td><td>$132.6$ fs</td><td><span class="tag mid">input-side</span></td></tr>
+<tr><td><span class="chip c-afpll"></span>AFPLL</td><td>$6.1$ MHz</td><td>$146.8$ fs</td><td><span class="tag mid">partial</span></td></tr>
+<tr><td><span class="chip c-bbpll"></span><b>Bang-Bang PLL</b></td><td>$20.8$ MHz</td><td><b>$158.2$ fs</b></td><td><span class="tag mid">input-side + floor</span></td></tr>
+<tr><td><span class="chip c-casc"></span>Cascaded PLL</td><td>$16$ MHz</td><td>$179$ fs</td><td><span class="tag mid">VCO-side</span></td></tr>
+<tr><td><span class="chip c-conv"></span>Conventional</td><td>$11.6$ MHz</td><td>$207.6$ fs</td><td><span class="tag bad">baseline</span></td></tr>
+</tbody>
+</table>
+</div>
+<p style="font-size:13px;color:var(--ink-dim);margin-top:-.6em">† The MDLL’s reset and the
+injection-locked PLL’s pull suppress VCO noise independently of the loop bandwidth, so their sweeps have
+no interior minimum — the engine parks at the grid’s low edge.</p>
+
+<div class="note">
+  <span class="callout-t">Reading the table — and what the ranking really says</span>
+  <p style="margin:.2em 0 0">The bang-bang loop’s $158$ fs is a genuine improvement on the conventional
+  baseline, but it sits near the bottom of the field — and that is the right read of the architecture.
+  Its value is <em>not</em> a low-jitter record; it is that the 1-bit detector costs almost nothing in
+  power and silicon, so the input-side win comes essentially for free. In the site’s
+  <em>normalized</em> framework every architecture is fed the same $\sigma_{\mathrm{VCO,c2c}}=30$ fs and
+  the same input noise, so the bang-bang loop can only book its modest $G_{\mathrm{bb}}=3$ and pay its
+  $12$-fs floor. A real bang-bang link earns its keep elsewhere: at the <em>small residual jitter of a
+  locked CDR</em> the slicer gain is real and large, and the whole detector is a flip-flop — which is
+  why bang-bang dominates low-power SerDes and clock-recovery, not low-jitter RF synthesis.</p>
+</div>
+
+<h2>8. Where bang-bang is the right choice</h2>
+
+<ul>
+  <li><b>Nonlinear, signal-dependent dynamics.</b> The effective bandwidth tracks $1/\sigma_{\mathrm{in}}$,
+  so a bang-bang loop that behaves well at small jitter can slow down — or, under slope overload (a
+  large fast phase step the $\pm1$ correction cannot track), lose lock — at large jitter. Characterizing
+  it requires the nonlinear-dynamics tools of Da Dalt 2005, not a single small-signal operating point.</li>
+  <li><b>Limit-cycle / hunting jitter.</b> The 1-bit quantizer dithers around lock even with a clean
+  input; the residual $\sigma_{\mathrm{bb,hunt}}$ is deterministic and irreducible by bandwidth, and
+  large loop steps make it worse.</li>
+  <li><b>Dither and quantization artifacts.</b> The hunting limit cycle is periodic, so it can fold to
+  discrete tones; designers add controlled dither or a fractional/proportional path to break it up.</li>
+</ul>
+
+<div class="key">
+  <span class="callout-t">Bang-bang PLL final-answer card (SPEC §11)</span>
+  <ul style="margin:.3em 0 0">
+  <li><b>$K$ at fixed BW:</b> $0.141\sqrt{f_0/f_{\mathrm{BW}}}\approx\mathbf{11.97}$ — ties conv
+  ($\sigma=359$ fs at the canonical point); the bang-bang loop sits in the conventional VCO slot and is
+  <em>not</em> a direct VCO-noise suppressor.</li>
+  <li><b>$F$ at optimum BW:</b>
+  $\sqrt{(\sqrt2(AB/G_{\mathrm{bb}})^{1/4})^2+\sigma_{\mathrm{bb,hunt}}^2}\approx\mathbf{158.2}$ fs at
+  $f_{\mathrm{BW,opt}}\approx20.8$ MHz — input coefficient cut by $G_{\mathrm{bb}}=3$, plus a $12$-fs
+  hunting floor.</li>
+  <li><b>Mechanism:</b> <span class="tag mid">input-side reduction only</span> — the 1-bit slicer’s
+  gain $K_{\mathrm{bb}}=\sqrt{2/\pi}/\sigma_{\mathrm{in}}$ collapses the input-referred PD noise at
+  near-zero power, but the gain is <b>nonlinear</b> (jitter-amplitude-dependent), so the benefit holds
+  only at small input jitter — which the linear master formula cannot capture.</li>
+  <li><b>Main penalty:</b> limit-cycle / hunting jitter floor; signal-dependent (nonlinear) dynamics;
+  slope overload at large/fast phase steps; quantization tones.</li>
+  <li><b>Best for:</b> <b>low-power digital clocking, CDR and SerDes</b> (Da Dalt 2005), where the
+  1-bit PD is almost free and the small residual jitter of a locked link makes the high slicer gain
+  real.</li>
+  </ul>
+</div>
+
+<p style="margin-top:1.6em">So the bang-bang PLL is the architecture that gets enormous phase-detector
+gain from a single bit — but pays for it with nonlinearity. It does not bend the VCO high-pass at fixed
+bandwidth (at the canonical point $K_{\mathrm{bbpll}}=K_{\mathrm{conv}}=11.97$); its win is the
+input-side noise collapse the slicer gain $\sqrt{2/\pi}/\sigma_{\mathrm{in}}$ delivers at near-zero
+power, booked as $G_{\mathrm{bb}}=3$, which relocates the optimum to $20.8$ MHz / $158.2$ fs — modest,
+and floored by a $12$-fs hunting limit cycle. Its closest relative is the
+<a href="12-adpll.html">all-digital PLL</a> (Page&nbsp;12): both are digital input-side loops in the
+conventional VCO slot, and a bang-bang detector is in fact the most common phase detector inside a
+modern ADPLL. On the VCO axis it is twinned with the <a href="03-conventional-pll.html">conventional
+PLL</a> (Page&nbsp;3), which shares its $f_{\mathrm{BW}}$ corner and $K=11.97$. See it ranked at
+<a href="16-fixed-bandwidth.html">fixed bandwidth</a> (where it ties the input-side cluster) and at
+<a href="17-optimum-bandwidth.html">optimum bandwidth</a> (where it lands near the bottom of the field),
+sweep its gain and hunting floor in the <a href="19-simulator.html">interactive simulator</a>, and find
+every equation in the <a href="20-appendix.html">appendix</a>. Next, the
+<a href="14-cascaded.html">cascaded / two-stage PLL</a> splits the multiplication to raise the VCO
+corner itself.</p>
+
+<!-- ===== shared script stack (identical on every page) ===== -->
+<script src="vendor/plotly/plotly.min.js" charset="utf-8"></script>
+<script defer src="vendor/katex/katex.min.js"></script>
+<script defer src="vendor/katex/contrib/auto-render.min.js"></script>
+<script src="js/pll-core.js"></script>
+<script src="js/charts.js"></script>
+<script src="js/nav.js"></script>
+<script defer src="js/katex-setup.js"></script>
+<!-- PAGE SCRIPT -->
+<script>
+/* page-specific chart drawing. Runs after nav.js has restructured the body.
+   Chart divs keep their ids. Use PLL.* (engine) + PLLCharts.* (theme).
+   All numeric labels are COMPUTED from the engine (or, for Fig. 13.2 only, from the
+   labelled analytic bang-bang gain) so they can never drift. */
+(function () {
+  var C = PLL.COLORS, P = PLL.defaults, LBL = PLL.LABELS;
+  var GBB = P.bbGin;                       // input-noise reduction, mirrors pll-core (3)
+  function lg(v) { return Math.log10(v); }
+  var fs = function (arr) { return arr.map(function (v) { return v * 1e15; }); }; // s -> fs
+
+  // ---------- Fig. 13.1 : output phase noise, bbpll vs conventional ----------
+  (function () {
+    var pnC = PLL.phaseNoise('conv', {});
+    var pnB = PLL.phaseNoise('bbpll', {});
+
+    // Isolated PD input-floor component, built from the SAME engine primitives
+    // (loop low-pass on the PD/CP white floor, ×N^2, reduced by G for bbpll).
+    function pdcpFloor(G) {
+      var fcI = P.fBW, f = pnC.f, L = new Array(f.length);
+      var pdcp = Math.pow(10, (-145) / 10) * P.N * P.N / G;   // mirrors pll-core phaseNoise()
+      for (var i = 0; i < f.length; i++) {
+        var Hi2 = (fcI * fcI) / (f[i] * f[i] + fcI * fcI);
+        L[i] = 10 * Math.log10(Math.max(Hi2 * pdcp, 1e-30) / 2);
+      }
+      return L;
+    }
+    var floorC = pdcpFloor(1.0);
+    var floorB = pdcpFloor(GBB);
+    var gapdB = (10 * Math.log10(GBB)).toFixed(1);           // 4.8 dB
+
+    var traces = [
+      { x: pnC.f, y: pnC.free, mode: 'lines', name: 'free-running VCO',
+        line: { color: PLLCharts.DIM, width: 1.4, dash: 'dot' } },
+      { x: pnC.f, y: pnC.L, mode: 'lines', name: 'Conventional — output L(f)',
+        line: { color: C.conv, width: 2.4 } },
+      { x: pnB.f, y: pnB.L, mode: 'lines', name: 'Bang-bang — output L(f)',
+        line: { color: C.bbpll, width: 2.4, dash: 'dash' } },
+      { x: pnC.f, y: floorC, mode: 'lines', name: 'Conv PD input floor',
+        line: { color: C.conv, width: 1.3 }, opacity: 0.55 },
+      { x: pnB.f, y: floorB, mode: 'lines', name: 'Bang-bang PD floor (−' + gapdB + ' dB)',
+        line: { color: C.bbpll, width: 1.3, dash: 'dot' }, opacity: 0.85 }
+    ];
+
+    var opts = {
+      x: { type: 'log', title: 'offset frequency  f  [Hz]' },
+      y: { title: 'L(f)  [dBc/Hz]' },
+      shapes: [PLLCharts.vline(lg(P.fBW), '#5c6b7a')],
+      annotations: [PLLCharts.ann(lg(P.fBW), 0.06,
+                    ' f_BW = ' + (P.fBW / 1e6) + ' MHz', PLLCharts.DIM)],
+      legendH: false
+    };
+    PLLCharts.plot('bbPN', traces, opts);
+  })();
+
+  // ---------- Fig. 13.2 : analytic bang-bang slicer gain vs input jitter (1/sigma_in) ----------
+  // NOTE: this is the ONE non-engine curve on the page — the static engine books a fixed G_bb,
+  // so the jitter-dependent slicer gain is computed here from the labelled analytic formula
+  // K_bb = sqrt(2/pi)/sigma_in  (Da Dalt 2005), as the figcap states.
+  (function () {
+    var SQRT2OPI = Math.sqrt(2 / Math.PI);                   // 0.79788...
+    var kbb = function (sigFs) { return SQRT2OPI / (sigFs * 1e-15); };  // [1/s], sigma in fs
+    var sig = [], gain = [];
+    for (var s = 5; s <= 300; s += 1) { sig.push(s); gain.push(kbb(s)); }
+    var sLo = 5, sHi = 300;                                  // 60x sweep endpoints
+    var kCanon = kbb(P.sigmaIn * 1e15);                      // canonical sigma_in = 60 fs
+
+    var traces = [
+      { x: sig, y: gain, mode: 'lines', name: 'K_bb = √(2/π)/σ_in  (analytic)',
+        line: { color: C.bbpll, width: 2.8 } },
+      { x: [sLo, sHi], y: [kbb(sLo), kbb(sHi)], mode: 'markers+text',
+        name: '60× jitter → 60× gain drop',
+        marker: { color: C.bbpll, size: 9, symbol: 'diamond', line: { color: '#0b0f14', width: 1 } },
+        text: ['  σ_in=' + sLo + ' fs', '  σ_in=' + sHi + ' fs'],
+        textposition: 'middle right', textfont: { color: C.bbpll, size: 11 } },
+      { x: [P.sigmaIn * 1e15], y: [kCanon], mode: 'markers+text',
+        name: 'canonical σ_in = ' + (P.sigmaIn * 1e15).toFixed(0) + ' fs',
+        marker: { color: PLLCharts.INK, size: 9, symbol: 'circle-open', line: { width: 2 } },
+        text: ['  σ_in=' + (P.sigmaIn * 1e15).toFixed(0) + ' fs'],
+        textposition: 'top right', textfont: { color: PLLCharts.DIM, size: 11 } }
+    ];
+
+    PLLCharts.plot('bbGain', traces, {
+      x: { type: 'log', title: 'input jitter  σ_in  [fs]' },
+      y: { type: 'log', title: 'effective slicer gain  K_bb  [1/s]' },
+      legendH: true
+    });
+  })();
+
+  // ---------- Fig. 13.3 : total jitter vs loop bandwidth (U-curve) with hunting floor ----------
+  (function () {
+    var cc = PLL.totalJitterCurve('conv', {});
+    var cs = PLL.totalJitterCurve('sspll', {});
+    var cb = PLL.totalJitterCurve('bbpll', {});
+    var oc = PLL.optimumBW('conv', {});
+    var os = PLL.optimumBW('sspll', {});
+    var ob = PLL.optimumBW('bbpll', {});
+    var huntFs = Math.sqrt(cb.floor2) * 1e15;   // bbHunt floor read straight from the engine curve
+
+    var traces = [
+      // faint shared VCO law + input terms
+      { x: cc.fBW, y: fs(cc.vco), mode: 'lines', name: 'VCO term (∝ f_BW^-1/2)',
+        line: { color: PLLCharts.DIM, width: 1.1, dash: 'dot' }, opacity: 0.6 },
+      { x: cc.fBW, y: fs(cc.inp), mode: 'lines', name: 'input term, conv (∝ √f_BW)',
+        line: { color: C.conv, width: 1.1, dash: 'dot' }, opacity: 0.5 },
+      { x: cb.fBW, y: fs(cb.inp), mode: 'lines', name: 'input term, bbpll (B/' + GBB.toFixed(0) + ')',
+        line: { color: C.bbpll, width: 1.1, dash: 'dot' }, opacity: 0.5 },
+      // totals
+      { x: cc.fBW, y: fs(cc.total), mode: 'lines', name: 'Conventional — total',
+        line: { color: C.conv, width: 2.4 } },
+      { x: cs.fBW, y: fs(cs.total), mode: 'lines', name: 'SSPLL — total',
+        line: { color: C.sspll, width: 2.4, dash: 'dash' } },
+      { x: cb.fBW, y: fs(cb.total), mode: 'lines', name: 'Bang-bang — total',
+        line: { color: C.bbpll, width: 2.8 } },
+      // optimum markers (labels computed from the engine)
+      { x: [oc.fBWopt], y: [oc.sigmaTotalMin * 1e15], mode: 'markers',
+        name: 'conv optimum ≈ ' + (oc.sigmaTotalMin * 1e15).toFixed(0) + ' fs',
+        marker: { color: C.conv, size: 9, symbol: 'circle', line: { color: '#0b0f14', width: 1 } } },
+      { x: [os.fBWopt], y: [os.sigmaTotalMin * 1e15], mode: 'markers',
+        name: 'SSPLL optimum ≈ ' + (os.sigmaTotalMin * 1e15).toFixed(0) + ' fs',
+        marker: { color: C.sspll, size: 9, symbol: 'square', line: { color: '#0b0f14', width: 1 } } },
+      { x: [ob.fBWopt], y: [ob.sigmaTotalMin * 1e15], mode: 'markers',
+        name: 'Bang-bang optimum ≈ ' + (ob.sigmaTotalMin * 1e15).toFixed(0) + ' fs',
+        marker: { color: C.bbpll, size: 11, symbol: 'diamond', line: { color: '#0b0f14', width: 1 } } }
+    ];
+
+    var opts = {
+      x: { type: 'log', title: 'loop bandwidth  f_BW  [Hz]' },
+      y: { title: 'RMS jitter  [fs]', range: [0, 600] },
+      shapes: [PLLCharts.vline(lg(oc.fBWopt), C.conv, 'dot'),
+               PLLCharts.vline(lg(os.fBWopt), C.sspll, 'dot'),
+               PLLCharts.vline(lg(ob.fBWopt), C.bbpll, 'dot'),
+               { type: 'line', xref: 'paper', x0: 0, x1: 1, y0: huntFs, y1: huntFs,
+                 line: { color: C.bbpll, width: 1.3, dash: 'dash' } }],
+      annotations: [
+        PLLCharts.ann(lg(ob.fBWopt), 0.9,
+          ' f_BW,opt(bbpll) ≈ ' + (ob.fBWopt / 1e6).toFixed(1) + ' MHz', C.bbpll),
+        { x: lg(cc.fBW[cc.fBW.length - 1]), y: huntFs + 14, xref: 'x', yref: 'y', showarrow: false,
+          text: 'hunting floor ' + huntFs.toFixed(0) + ' fs', xanchor: 'right',
+          font: { color: C.bbpll, size: 11 } }
+      ],
+      legendH: false
+    };
+    PLLCharts.plot('bbU', traces, opts);
+  })();
+
+  // ---------- Fig. 13.4 : fixed-BW K bar chart, all thirteen, plus engine readouts ----------
+  (function () {
+    var rows = PLL.jitterRatioTable({});
+    PLLCharts.plot('bbK', [{
+      type: 'bar', orientation: 'h',
+      x: rows.map(function (r) { return r.K; }).reverse(),
+      y: rows.map(function (r) { return LBL[r.arch]; }).reverse(),
+      marker: { color: rows.map(function (r) { return C[r.arch]; }).reverse() },
+      text: rows.map(function (r) { return r.K.toFixed(r.K < 1 ? 3 : 2); }).reverse(),
+      textposition: 'outside', cliponaxis: false
+    }], {
+      x: { title: 'K = σ_PLL,VCO / σ_VCO,c2c   (fixed f_BW = 2 MHz)' }, y: {},
+      showlegend: false, margin: { l: 170, r: 46, t: 12, b: 46 }
+    });
+    var ro = document.getElementById('bbKreadout');
+    if (ro) {
+      var k = PLL.kArch('bbpll', {}), kc = PLL.kArch('conv', {});
+      var opt = PLL.optimumBW('bbpll', {});
+      var huntFs = Math.sqrt(PLL.totalJitterCurve('bbpll', {}).floor2) * 1e15;
+      ro.innerHTML =
+        "<div class='r'><b>" + k.toFixed(2) + "</b><span>K_bbpll (PLL.kArch), corner f_c = f_BW = " + (PLL.fcArch('bbpll', {}) / 1e6).toFixed(0) + " MHz</span></div>" +
+        "<div class='r'><b>" + (PLL.sigmaVco('bbpll', {}) * 1e15).toFixed(1) + " fs</b><span>σ_PLL,VCO,bbpll = K·σ_c2c at σ_c2c = 30 fs — equals conv</span></div>" +
+        "<div class='r'><b>" + (k / kc).toFixed(2) + "×</b><span>vs conventional (K_conv = " + kc.toFixed(2) + ") — an exact tie at fixed BW</span></div>" +
+        "<div class='r'><b>" + (opt.fBWopt / 1e6).toFixed(1) + " MHz / " + (opt.sigmaTotalMin * 1e15).toFixed(1) + " fs</b><span>optimum-BW point, PLL.optimumBW('bbpll'); G_bb = " + GBB + ", hunting floor " + huntFs.toFixed(0) + " fs</span></div>";
+    }
+  })();
+})();
+</script>
+</body>
+</html>

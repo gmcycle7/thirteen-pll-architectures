@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="DTC quantization-noise-cancellation fractional-N PLL deep dive (Tasca 2011, Markulić 2016, Wu 2019) at the canonical 14.4-GHz, N=4 point: cancel the ΔΣ noise in time instead of filtering it, K = 0.564 (16.9 fs) tying the FIR fractional-N PLL, optimum 67.7 fs, and the DTC-INL/thermal penalty the master formula hides.">
+<link rel="icon" href="favicon.svg">
+<title>DTC Fractional-N PLL Deep Dive — Tasca / Markulić / Wu | Thirteen PLL Architectures</title>
+<link rel="stylesheet" href="vendor/katex/katex.min.css">
+<link rel="stylesheet" href="css/site.css">
+</head>
+<body data-page="10">
+
+<!-- CONTENT -->
+<div class="crumb">Page 10 · Architecture 8 of 13 · the fractional-N deep dive, part II</div>
+<h1>DTC Fractional-N PLL<br><span style="font-size:.62em;color:var(--ink-dim)">Cancel the ΔΣ noise, don't filter it — Tasca 2011 · Markulić 2016 · Wu 2019, IEEE JSSC</span></h1>
+<p class="subtitle">The FIR fractional-N PLL of <a href="09-fir-fractional-n.html">Page 9</a> beats the
+fractional-N bandwidth trap by <em>filtering</em> the ΔΣ quantization noise out of the feedback path.
+This page is its twin, and it answers the same trap with the opposite move: because the ΔΣ modulator
+already <em>computed</em> the instantaneous quantization error, a digital-to-time converter (DTC) can
+<b>subtract that error in the time domain</b> before any phase detector sees it. Cancel, don't filter.
+The two reach the <em>same</em> master-formula slot — corner $f_{\mathrm{REF}}/4$, $K=0.564$ — so the
+interesting question is not which is lower (they tie) but <em>what each one pays for it</em>. And it is
+the cancellation branch, not the FIR, that holds today's fractional-N jitter records.</p>
+
+<div class="paper">
+  <span class="callout-t">The papers</span>
+  The cancellation line begins with <b>D. Tasca, M. Zanuso, G. Marzin, S. Levantino, C. Samori,
+  A. L. Lacaita</b>, “A 2.9–4.0-GHz Fractional-N Digital PLL with Bang-Bang Phase Detector and
+  560-fs<sub>rms</sub> Integrated Jitter,” <em>IEEE J. Solid-State Circuits</em>, vol. 46, no. 12,
+  pp. 2745–2758, Dec. 2011 — a DTC in the feedback path subtracts the ΔΣ residue digitally
+  (560&nbsp;fs, 4.5&nbsp;mW, 65&nbsp;nm). <b>N. Markulić et&nbsp;al.</b> (imec), “A DTC-Based Subsampling
+  PLL …,” <em>JSSC</em> vol. 51, no. 12, pp. 3078–3092, Dec. 2016, marries the DTC to a sub-sampling PD
+  (176/198&nbsp;fs, −246.6&nbsp;dB FoM). <b>W. Wu, C.-W. Yao et&nbsp;al.</b>, “A 28-nm 75-fs<sub>rms</sub>
+  Analog Fractional-N Sampling PLL …,” <em>JSSC</em> vol. 54, no. 5, pp. 1254–1265, May 2019, adds a
+  highly linear DTC with background gain calibration to reach <b>75&nbsp;fs</b> and a −249.7-dB FoM —
+  a fractional-N record. Each chip is its own operating point; every <em>site</em> number below is
+  re-derived at the canonical point $f_0=14.4$ GHz, $f_{\mathrm{ref}}=3.6$ GHz ($=f_{\mathrm{REF}}$),
+  $N=4$, $f_{\mathrm{BW}}=2$ MHz, $\sigma_{\mathrm{VCO,c2c}}=30$ fs.
+</div>
+
+<h2>1. Same problem as Page 9 — a non-integer ratio</h2>
+<p>This architecture shares the FIR fractional-N PLL's reason to exist: it is the <em>other</em> loop
+on this site that can land the output at a <b>non-integer</b> multiple of the reference. Ask the
+canonical 3.6-GHz reference for <b>13.28&nbsp;GHz</b> and the required ratio is $13.28/3.6=3.68889$ —
+no integer there, so every integer-N architecture (conv, SSPLL, AFPLL, FPEC, MDLL, injection-locked)
+fails. A ΔΣ modulator dithers the feedback divider's modulus so its <em>average</em> is
+$N+\alpha_{\mathrm{frac}}$:</p>
+$$ f_0=(N+\alpha_{\mathrm{frac}})\,f_{\mathrm{REF}},\qquad
+   N=3,\;\alpha_{\mathrm{frac}}=0.68889\;\Rightarrow\;
+   f_0=3.68889\times3.6\ \mathrm{GHz}=13.28\ \mathrm{GHz}. $$
+<p>The mechanics of dialing the digital word, the 54.9-kHz resolution from a 16-bit accumulator, and
+the MASH 1-1-1 modulus stream are identical to <a href="09-fir-fractional-n.html">Page 9 §1</a> and not
+repeated here. What differs is everything <em>after</em> the modulator: how the quantization noise it
+injects is removed.</p>
+
+<div class="note">
+  <span class="callout-t">Filter vs cancel, in one sentence</span>
+  <p style="margin:.2em 0 0">The FIR fractional-N PLL <b>averages the ΔΣ phase pattern away</b> with a
+  35-tap VCO-clocked filter — it does not need to know the value of the error, only that it is
+  high-frequency. The DTC fractional-N PLL <b>predicts the exact error and subtracts it</b> — it does
+  not filter anything, it nulls the disturbance at its source. Both let the loop bandwidth reach
+  $f_{\mathrm{REF}}/4$; they differ in what limits the residual and what it costs in silicon.</p>
+</div>
+
+<h2>2. The ΔΣ error is known — that is the whole opening</h2>
+<p>Recall the trap (<a href="09-fir-fractional-n.html">Page 9 §2</a>): each reference period the
+divider swallows $N+y_k$ VCO cycles where the integer modulus $N+y_k$ averages to
+$N+\alpha_{\mathrm{frac}}$ (i.e. $y_k$ averages to $\alpha_{\mathrm{frac}}$), so the divider edge carries an accumulated timing error
+$x_k=T_{\mathrm{vco}}\sum_{j\le k}(y_j-\alpha_{\mathrm{frac}})$ whose RMS is
+$0.707\,T_{\mathrm{vco}}=53.3$ ps at 13.28&nbsp;GHz and whose spectrum peaks at $f_{\mathrm{REF}}/2$.
+Unfiltered, the no-help bandwidth cap is $f_{\mathrm{BW}}\lesssim0.0007f_{\mathrm{REF}}=2.52$ MHz —
+the same trap, three decades above the 16.9-fs VCO budget.</p>
+<p>But here is the lever the filter branch never uses: <b>that error is a known quantity</b>. The ΔΣ
+modulator is a digital block; at every reference edge it has already computed the integer it emitted
+and the ideal fraction it should have emitted, so the instantaneous quantization residue</p>
+$$ e_k \;=\; \Big(\textstyle\sum_{j\le k} y_j\Big) - \alpha_{\mathrm{frac}}\,k
+   \;\;\in\;[-\,\text{a few},\,+\,\text{a few}]\ \text{VCO periods} $$
+<p>is available as a digital word every cycle, <em>before</em> the phase detector runs. If a circuit
+could convert that word into a precisely matching <em>time</em> shift and apply it to the reference (or
+feedback) edge, the phase detector would see clean, integer-N-like edges and the ΔΣ noise would never
+enter the loop. That circuit is the digital-to-time converter.</p>
+
+<h2>3. The digital-to-time converter, and why it must be calibrated</h2>
+<p>A DTC is a voltage- or code-controlled delay line: a digital input word $e_k$ produces an output
+edge delayed by $t_k=g_{\mathrm{DTC}}\,e_k$, where $g_{\mathrm{DTC}}$ is the DTC gain in seconds per
+LSB. Drive it with the modulator's predicted residue and the cancellation is exact when the gain
+matches the divider's own time-per-cycle:</p>
+$$ t_k = g_{\mathrm{DTC}}\,e_k \;\overset{!}{=}\; T_{\mathrm{vco}}\,e_k
+   \quad\Longrightarrow\quad g_{\mathrm{DTC}}=T_{\mathrm{vco}}. $$
+<p>The phase detector then sees a residual ΔΣ phase term $\propto (T_{\mathrm{vco}}-
+g_{\mathrm{DTC}})\,e_k$ — i.e. it vanishes <em>to the extent the gain is right</em>.
+That conditional is the entire engineering problem, and it is where the DTC branch differs from the
+FIR in character:</p>
+<ul>
+  <li><b>Gain error.</b> If $g_{\mathrm{DTC}}=(1+\varepsilon)T_{\mathrm{vco}}$, a fraction
+  $\varepsilon$ of the 53-ps raw error survives: a 1% gain error leaves $0.01\times53=530$ fs — still
+  far above budget. So the cancellation depth is <b>set by how well you calibrate the gain</b>, not by
+  a fixed tap count. Modern designs run a <em>background</em> gain-calibration loop (correlate the
+  residual phase error against the known $e_k$ and trim $g_{\mathrm{DTC}}$ until they decorrelate),
+  reaching an effective <b>≈60&nbsp;dB</b> of cancellation — Wu 2019's headline trick.</li>
+  <li><b>Integral nonlinearity (INL).</b> A real delay line is not perfectly linear in its code; the
+  deviation from the ideal $g_{\mathrm{DTC}}e_k$ straight line is the DTC INL. Because $e_k$ is
+  periodic-ish (the ΔΣ pattern repeats with the fractional cycle), INL turns into discrete
+  <b>fractional spurs</b> rather than broadband noise — Wu 2019 measures them below −64&nbsp;dBc after
+  calibration. INL, not random noise, is the dominant DTC non-ideality.</li>
+  <li><b>Thermal noise.</b> The delay element is an active circuit; its jitter adds an in-band floor
+  $\sigma_{\mathrm{DTC,th}}$ that does <em>not</em> shrink with better calibration. This is the price
+  of putting an extra active timing element in the reference path, and it is what eventually limits the
+  residual.</li>
+</ul>
+
+<div class="key">
+  <span class="callout-t">Why the historical verdict flipped</span>
+  <p style="margin:.2em 0 0">Kong &amp; Razavi (Page 9) explicitly <em>rejected</em> cancellation,
+  noting that DAC/DTC schemes “top out at 15–33&nbsp;dB” because of gain/linearity mismatch, and chose
+  to filter instead. They were right about the silicon of their day. What changed is
+  <b>background calibration</b>: continuously correlating the residual against the known ΔΣ word lets
+  the loop trim the DTC gain to within a fraction of an LSB and linearize the INL, pushing effective
+  cancellation past 50–60&nbsp;dB. Once that was solved, cancellation pulled ahead — a DTC is far
+  cheaper than 3672 VCO-clocked flip-flops — and the fractional-N FoM records (Wu 2019: 75&nbsp;fs,
+  −249.7&nbsp;dB) are now held by the cancellation branch. Filter and cancel are not right-and-wrong;
+  they are two eras of the same fight.</p>
+</div>
+
+<h2>4. The cancellation, simulated</h2>
+<p>The whole story — MASH stream, 53-ps raw error, DTC subtraction, and the residual left by a gain
+error — runs in a couple of dozen lines. The point to watch is the last two prints: with the gain
+calibrated to 0.1% the residual collapses to the tens-of-femtoseconds floor; leave 1% on the table and
+the ΔΣ noise re-emerges at hundreds of fs.</p>
+<pre><code>import numpy as np
+# MASH-1-1-1 fractional-N at the canonical reference: 3.6 GHz x 3.68889 = 13.28 GHz,
+# then a DTC that subtracts the modulator's known quantization residue (Tasca/Wu).
+fref, Nint = 3.6e9, 3
+alpha      = 13.28e9/fref - Nint            # 0.68889
+Tvco       = 1/((Nint + alpha)*fref)        # 75.3 ps at 13.28 GHz
+M, L       = 1 &lt;&lt; 16, 1 &lt;&lt; 17               # 16-bit accumulators, 131072 reference cycles
+X          = round(alpha*M)                 # 45147 -&gt; resolution f_ref/2^16 = 54.9 kHz
+a1 = a2 = a3 = 0
+c1 = np.zeros(L, int); c2 = np.zeros(L, int); c3 = np.zeros(L, int)
+for n in range(L):                          # three cascaded accumulators (MASH 1-1-1)
+    a1 += X;  c1[n] = a1 &gt;= M; a1 %= M
+    a2 += a1; c2[n] = a2 &gt;= M; a2 %= M
+    a3 += a2; c3[n] = a3 &gt;= M; a3 %= M
+y   = c1 + np.diff(c2, prepend=0) + np.diff(c3, 2, prepend=[0, 0])   # y = alpha + (1-z^-1)^3 q
+div = Nint + y
+x   = np.cumsum(div - Nint - X/M) * Tvco     # accumulated divider phase error [s]  (the ΔΣ noise)
+print(f"mean ratio {np.mean(div):.5f} -&gt; {np.mean(div)*fref/1e9:.5f} GHz")
+print(f"raw DSM phase error : {x.std()*1e12:6.2f} ps RMS  (analytic 0.707*Tvco = {0.707*Tvco*1e12:.1f} ps)")
+e   = np.cumsum(div - Nint) - (X/M)*np.arange(1, L+1)   # modulator's KNOWN residue, in VCO periods
+for gain_err in (0.0, 1e-3, 1e-2):           # DTC gain calibrated to 0%, 0.1%, 1%
+    t_dtc = (1 + gain_err) * Tvco * e         # DTC output delay  g_DTC*e_k
+    resid = x - (t_dtc - t_dtc.mean())        # subtract the prediction -&gt; residual phase error
+    depth = 20*np.log10(x.std()/resid.std()) if resid.std() &gt; 0 else np.inf
+    print(f"gain err {gain_err*100:4.1f}% -&gt; residual {resid.std()*1e15:8.1f} fs"
+          f"  ({depth:5.1f} dB cancellation)")
+print(f"engine floor model  : 20 ps x 10^(-62/20) (+ 4 fs thermal in quad) = "
+      f"{np.hypot(20e-12*10**(-62/20), 4e-15)*1e15:.1f} fs")
+# prints: mean 3.68889 -&gt; 13.28000 GHz ;  raw 53.32 ps RMS (analytic 53.2 ps)
+#         gain err  0.0% -&gt; residual ~0 fs (inf dB) ;  0.1% -&gt; ~53 fs (60 dB) ;  1.0% -&gt; ~533 fs (40 dB)
+#         engine floor 16.4 fs
+</code></pre>
+<p>The 0.1%-gain row landing near 60&nbsp;dB / ~53&nbsp;fs is exactly the regime the engine models:
+a calibrated DTC cancellation of <b>62&nbsp;dB</b> leaves a ΔΣ residual of
+$20\,\mathrm{ps}\times10^{-62/20}=15.9$ fs, which combined in quadrature with a 4-fs DTC thermal floor
+gives the engine's <b>16.4-fs</b> floor term — the dotted line of Fig.&nbsp;10.1 and the floor in §8.
+Notice the symmetry with Page 9: there, rejection depth came from <em>tap count</em>; here, the same
+number comes from <em>calibration accuracy</em>. Different knob, identical effect on the floor.</p>
+
+<div id="dtcTradeoff" class="chart"></div>
+<p class="figcap"><b>Fig. 10.1 — the same trap, escaped by cancelling.</b> Jitter contributions vs loop
+bandwidth from <code>PLL.totalJitterCurve('dtcqnc',&nbsp;{})</code> and the same call with
+<code>{dtcCancel_dB:0}</code>. Without the DTC the ΔΣ jitter (red dashed, the 20-ps unfiltered scale)
+forces the loop left of the ≈2.5-MHz cap (red line). A 62-dB calibrated cancellation pins the ΔΣ
+residual at 16.4&nbsp;fs (red dotted, slightly above firfn's 15.9 because of the DTC thermal floor), so
+the total (gold) falls until the rising input term (orange, suppressed by $G_{\mathrm{DTC}}$) takes
+over — minimum 67.7&nbsp;fs at 116&nbsp;MHz (open marker, §8), all but tying the FIR PLL's 67.5. Both
+axes log.</p>
+
+<h2>5. Where it sits in the master formula — identical to the FIR PLL</h2>
+<p>Strip the implementation away and the result is the same spine as Page 9, because the
+<em>consequence</em> is the same: the ΔΣ constraint is lifted, so the loop bandwidth rises until the
+ΔΣ peaking at the loop edge bites at $f_{\mathrm{BW}}\approx f_{\mathrm{REF}}/4$. The VCO sees the same
+first-order high-pass with the same wide corner, so the same integral gives the same constant:</p>
+$$ f_{c,\mathrm{dtcqnc}} \;=\; f_{\mathrm{BW}} \;\approx\; \tfrac14 f_{\mathrm{REF}} \;=\; 900\ \mathrm{MHz},
+   \qquad
+   \boxed{\;K_{\mathrm{dtcqnc}}=\frac{1}{\sqrt{16\pi}}\sqrt{\frac{f_0}{f_{\mathrm{REF}}/4}}
+   =0.141\sqrt{16}=0.564\;} $$
+<p>— numerically <em>identical</em> to $K_{\mathrm{firfn}}$, and the joint-lowest $K$ of the thirteen
+(the <a href="14-cascaded.html">cascaded fractional-N PLL</a> is the next-lowest at 0.892). This
+is the page's headline and a genuinely useful piece of physics: <b>the master formula does not see the
+difference between filtering and cancelling</b>. Both deliver a 900-MHz VCO-suppression corner; both
+give $K=0.564$ and $\sigma_{\mathrm{PLL,VCO}}=0.564\times30=16.9$ fs. The architectures diverge only in
+the <em>floor</em> they add and the <em>penalty</em> they pay — which is exactly where a good engineer
+chooses between them.</p>
+
+<div class="note">
+  <span class="callout-t">WORKED EXAMPLE — $K_{\mathrm{dtcqnc}}$, and the tie with firfn</span>
+  <ul style="margin:.2em 0 0">
+    <li><b>Master formula:</b> $f_0/(f_{\mathrm{REF}}/4)=14.4\times10^9/900\times10^6=16$, so
+        $K=0.141\sqrt{16}=\mathbf{0.564}$, $\sigma=\mathbf{16.9}$ <b>fs</b> — same line as
+        $K_{\mathrm{firfn}}$.</li>
+    <li><b>Against conventional:</b> $K_{\mathrm{dtcqnc}}/K_{\mathrm{conv}}=0.564/11.97=\mathbf{0.047}$,
+        a $\sqrt{900/2}=21.2\times$ reduction of the VCO contribution — the square root of the corner
+        ratio, identical to firfn.</li>
+    <li><b>The honest caveat is shared too:</b> the 900-MHz corner rides on the aggressive 3.6-GHz
+        canonical reference. At Wu 2019's native point (≈6&nbsp;GHz out, ≈100-MHz reference class) the
+        $0.25f_{\mathrm{REF}}$ corner is tens of MHz and $K$ is order-unity, not 0.56 — the same
+        $f_{\mathrm{REF}}$-dependence the Page 9 warnbox spells out.</li>
+  </ul>
+</div>
+
+<div id="dtcPN" class="chart tall"></div>
+<p class="figcap"><b>Fig. 10.2 — output phase noise: cancel vs filter vs conventional.</b> From
+<code>PLL.phaseNoise('dtcqnc')</code>, <code>PLL.phaseNoise('firfn')</code> and
+<code>PLL.phaseNoise('conv')</code>. The DTC loop (gold) and the FIR loop (lime) <em>overlay almost
+exactly</em> — same 900-MHz corner, same suppressed ΔΣ shoulder near $f_{\mathrm{REF}}/2$ — which is
+the whole point: cancel and filter produce the same output spectrum. The conventional loop (grey) hands
+back to the free-running line (dashed) at 2&nbsp;MHz, 450× narrower. The diamond is the −62-dBc DTC-INL
+fractional spur at the $f_{\mathrm{REF}}$ offset (vs firfn's −60-dBc reference spur).</p>
+
+<h2>6. How much cancellation is enough</h2>
+<p>As with the FIR's rejection, the engine carries the DTC residual as a floor
+$\sigma_{\Delta\Sigma}10^{-\mathrm{Cancel}/20}$ added in quadrature with the DTC thermal term, so every
+20&nbsp;dB of cancellation divides the ΔΣ residual by ten. Sweeping the cancellation depth through
+<code>PLL.optimumBW('dtcqnc',{dtcCancel_dB:c})</code>: 20&nbsp;dB (the old DAC-cancellation ceiling
+Kong &amp; Razavi rejected) is ΔΣ-dominated at <b>2.0&nbsp;ps</b>; 40&nbsp;dB still leaves 210&nbsp;fs;
+50&nbsp;dB reaches 91&nbsp;fs; the calibrated <b>62&nbsp;dB lands at 67.7&nbsp;fs, on the knee</b>; and
+beyond ≈70&nbsp;dB the curve flattens at the <b>65.8-fs</b> VCO + input + thermal limit — pushing the
+gain calibration further buys almost nothing, because the DTC thermal floor and the bandwidth-bought
+input noise now dominate. This is why a background gain-cal loop that reaches ≈60&nbsp;dB is sufficient:
+it is sized, like the FIR's 35 taps, to put the cancellation residual just under the noise it cannot
+help.</p>
+
+<div id="dtcCancel" class="chart"></div>
+<p class="figcap"><b>Fig. 10.3 — minimum total jitter vs DTC cancellation depth.</b>
+$\sigma_{\mathrm{total,min}}$ from <code>PLL.optimumBW('dtcqnc',{dtcCancel_dB:c})</code>, $c=20$–80 dB,
+log y. The left side falls 1:1 (in dB) with cancellation — pure ΔΣ residual; the dashed line is the
+65.8-fs VCO + input + DTC-thermal limit with the ΔΣ residual removed. A calibrated 62&nbsp;dB (open
+marker) sits on the knee — exactly the FIR PLL's story with "rejection" replaced by "cancellation".</p>
+
+<h2>7. Standing among the thirteen — fixed bandwidth</h2>
+<p>At the canonical fixed comparison the master formula ranks by $f_{c,\mathrm{arch}}$ alone, and the
+DTC fractional-N PLL ties the FIR PLL for the lowest $K$: both 0.564, both with the $f_{\mathrm{REF}}/4$
+corner. The full ordering (SPEC §9): <b>FIR-FracN ≈ DTC-FracN &lt; Cascaded &lt; MDLL &lt; ILCM &lt; InjPLL ≪ FPEC ≲
+AFPLL ≪ SSPLL ≈ OSPLL ≈ ADPLL ≈ BangBang ≈ Conventional</b> — the
+<a href="14-cascaded.html">cascaded fractional-N PLL</a> (0.892) is the next-lowest $K$. The two
+fractional-N architectures sit together at the bottom because they
+solve the <em>same</em> bandwidth trap and reach the <em>same</em> corner — the bar chart shows them as
+a matched pair, and that visual tie is the lesson.</p>
+
+<div id="dtcK" class="chart"></div>
+<p class="figcap"><b>Fig. 10.4 — fixed-bandwidth VCO-jitter ratio $K$, all thirteen architectures.</b>
+From <code>PLL.jitterRatioTable</code> at the canonical point. DTC fractional-N (gold) and FIR
+fractional-N (lime) are the joint-lowest at 0.564 — the cancel/filter pair, with the cascaded
+fractional-N PLL next at 0.892. Note the input-side
+architectures conv, SSPLL, OSPLL, ADPLL and bang-bang all sit together at 11.97: at fixed
+bandwidth they share the conventional VCO transfer, and their wins appear only at optimum bandwidth
+(<a href="17-optimum-bandwidth.html">Page 17</a>).</p>
+<div class="readout" id="dtcKreadout">computing engine values…</div>
+
+<h2>8. The optimum-bandwidth story — and the tie made precise</h2>
+<p>With input noise back in the budget (SPEC §10), the DTC PLL modifies the conventional curve exactly
+as the FIR PLL does — the sampling/sub-sampling PD it pairs with suppresses the input-side noise by
+$G_{\mathrm{DTC}}$ ($B\to B/G_{\mathrm{DTC}}$, engine $G_{\mathrm{DTC}}=100$) — plus the DTC floor of
+§6:</p>
+$$ \sigma_{\mathrm{total}}^2(f_{\mathrm{BW}})=\frac{A}{f_{\mathrm{BW}}}
+   +\frac{B}{G_{\mathrm{DTC}}}\,f_{\mathrm{BW}}
+   +\big(\sigma_{\Delta\Sigma}10^{-\mathrm{Cancel}/20}\big)^2+\sigma_{\mathrm{DTC,th}}^2,
+   \qquad A=\tfrac{1}{16\pi}f_0\sigma_{\mathrm{VCO,c2c}}^2, $$
+$$ f_{\mathrm{BW,opt}}=\sqrt{\frac{G_{\mathrm{DTC}}\,A}{B}}\approx120\ \mathrm{MHz},\qquad
+   \sigma_{\mathrm{total,min}}\approx\mathbf{67.7}\ \mathbf{fs}\ \text{(engine grid 116 MHz)}. $$
+<p>That 67.7&nbsp;fs is the FIR PLL's 67.5&nbsp;fs to within the DTC thermal floor — a deliberate tie in
+the engine, because <em>in the normalized framework the two fractional-N architectures perform the
+same</em>. Putting the optima side by side (<code>PLL.optimumBW</code>); the full thirteen-architecture
+order is ilcm 45.9 &lt; injpll 59.4 &lt; mdll 64.3 &lt; firfn 67.5 ≈ dtcqnc 67.7 &lt; ospll 111 &lt; adpll 123 &lt;
+sspll 132.6 &lt; fpec 138.8 &lt; afpll 146.8 &lt; bbpll 158 &lt; casc 179 &lt; conv 207.6 fs:</p>
+<div class="tablewrap"><table>
+<thead><tr><th>Architecture</th><th>$f_{\mathrm{BW,opt}}$ (engine)</th><th>$\sigma_{\mathrm{total,min}}$</th><th>verdict at optimum BW</th></tr></thead>
+<tbody>
+<tr><td><span class="chip c-ilcm"></span>Calibrated ILCM</td><td>1.8 MHz†</td><td><b>45.9 fs</b></td><td><span class="tag good">best</span></td></tr>
+<tr><td><span class="chip c-injpll"></span>Injection-Locked PLL</td><td>1.8 MHz†</td><td>59.4 fs</td><td><span class="tag good">2nd</span></td></tr>
+<tr><td><span class="chip c-mdll"></span>MDLL</td><td>1.8 MHz†</td><td>64.3 fs</td><td><span class="tag good">3rd</span></td></tr>
+<tr><td><span class="chip c-firfn"></span>FIR Fractional-N PLL</td><td>116 MHz</td><td>67.5 fs</td><td><span class="tag good">4th</span></td></tr>
+<tr><td><span class="chip c-dtcqnc"></span>DTC Fractional-N PLL</td><td>116 MHz</td><td>67.7 fs</td><td><span class="tag good">4th (tie)</span></td></tr>
+<tr><td><span class="chip c-ospll"></span>Reference-Oversampling PLL</td><td>42 MHz</td><td>111 fs</td><td><span class="tag mid">best input-side</span></td></tr>
+<tr><td><span class="chip c-sspll"></span>SSPLL</td><td>29.5 MHz</td><td>132.6 fs</td><td><span class="tag mid">input-side</span></td></tr>
+<tr><td><span class="chip c-fpec"></span>FPEC</td><td>5.5 MHz</td><td>138.8 fs</td><td><span class="tag mid">partial</span></td></tr>
+<tr><td><span class="chip c-afpll"></span>AFPLL</td><td>6.1 MHz</td><td>146.8 fs</td><td><span class="tag mid">partial</span></td></tr>
+<tr><td><span class="chip c-conv"></span>Conventional</td><td>11.6 MHz</td><td>207.6 fs</td><td><span class="tag bad">baseline</span></td></tr>
+</tbody></table></div>
+<p style="font-size:13px;color:var(--ink-dim);margin-top:-.6em">† The MDLL's reset, the
+injection-locked PLL's pull and the calibrated ILCM's doubler-widened injection suppress VCO noise
+independently of the loop bandwidth, so their sweeps have no interior minimum — the engine parks at
+the grid's low edge.</p>
+<p>The same honest lesson as Page 9 applies, doubled: the two fractional-N PLLs have the best
+<em>fixed-BW</em> $K$ (0.564), yet at each architecture's own optimum they finish <em>fourth</em>
+(≈67.5&nbsp;fs), behind the calibrated ILCM, the injection-locked PLL and MDLL. Their VCO suppression is bandwidth-bought,
+and bandwidth admits input noise; the reset and the injection act on the oscillator directly and pay no
+such tax. Best fixed-BW $K$ is not the optimum-BW winner — and the fractional-N pair proves it
+twice.</p>
+
+<h2>9. DTC vs FIR — the choice, head to head</h2>
+<div class="tablewrap"><table>
+<thead><tr><th>Item</th><th><span class="chip c-dtcqnc"></span>DTC Fractional-N (cancel)</th><th><span class="chip c-firfn"></span>FIR Fractional-N (filter)</th></tr></thead>
+<tbody>
+<tr><td>How it beats the ΔΣ trap</td><td><b>subtracts</b> the known quantization residue with a DTC</td><td><b>averages</b> the ΔΣ pattern with a 35-tap FIR</td></tr>
+<tr><td>Needs the error <em>value</em>?</td><td>yes — uses the modulator's computed residue</td><td>no — only that it is high-frequency</td></tr>
+<tr><td>What sets the residual floor</td><td>gain-calibration accuracy + DTC INL + DTC thermal noise</td><td>tap count + resistor matching (rejection depth)</td></tr>
+<tr><td>Fixed-BW $K$ / optimum</td><td>0.564 / 67.7 fs</td><td>0.564 / 67.5 fs <span class="tag good">tie</span></td></tr>
+<tr><td>Dominant non-ideality</td><td>DTC-INL <b>fractional spurs</b> (−62 dBc), needs background cal</td><td>delay-line <b>power</b> (3672 VCO-clocked FFs)</td></tr>
+<tr><td>Hardware cost</td><td>one DTC + digital cal loop — <b>cheap, scales with CMOS</b></td><td>34 VCO-clocked delays + 35 XORs + resistor ladder</td></tr>
+<tr><td>State of the art</td><td><b>holds the records</b> (Wu 2019: 75 fs, −249.7 dB FoM)</td><td>the elegant proof that filtering can work (1.5 ps, ring VCO)</td></tr>
+</tbody></table></div>
+<p>The two are the same architecture in the master formula and opposite architectures in the lab. If
+you have abundant digital calibration and want the lowest power and best FoM, you cancel — and the
+modern fractional-N synthesizer landscape has overwhelmingly chosen the DTC. If you distrust
+calibration loops and want a linear, matching-tolerant, all-passive-weight filter with no DAC/DTC to
+trim, you filter. The site teaches both because the <em>contrast</em> — predict-and-subtract vs
+average-away — is one of the cleanest mechanism dualities in clock synthesis.</p>
+
+<h2>10. Penalties — what the DTC costs</h2>
+<ul>
+<li><b>Background calibration is mandatory.</b> Unlike the FIR's fixed resistor weights, the DTC gain
+$g_{\mathrm{DTC}}$ drifts with voltage and temperature and must be tracked continuously; the gain-cal
+loop (correlate residual against $e_k$) adds digital area, a settling transient, and a dither/locking
+interaction that must not corrupt the main loop. A miscalibrated DTC is <em>worse</em> than no DTC.</li>
+<li><b>DTC INL → fractional spurs.</b> The delay line's integral nonlinearity, beating against the
+periodic ΔΣ pattern, produces in-band fractional spurs (Wu 2019: <b>&lt;−64&nbsp;dBc</b> after
+calibration; the engine models −62&nbsp;dBc). Spur-sensitive specs care; broadband-jitter specs mostly
+do not.</li>
+<li><b>DTC thermal noise.</b> The active delay element adds an irreducible in-band floor
+($\sigma_{\mathrm{DTC,th}}$, the engine's 4-fs term) that better calibration cannot remove — it is the
+fundamental cost of inserting a timing element in the reference path, and it is what makes the
+optimum 67.7&nbsp;fs a hair above the FIR's 67.5.</li>
+<li><b>DTC range.</b> The DTC must span the full ΔΣ excursion (several VCO periods); a wide range with
+fine resolution is hard, so designs use range-reduction tricks (a coarse integer-delay stage shrinks
+the residual span the fine DTC must cover, cutting its thermal noise and INL) — extra complexity for the last few fs.</li>
+</ul>
+
+<div class="paper">
+  <span class="callout-t">Measured — what the cancellation branch achieves</span>
+  Tasca 2011 (the first DTC-in-feedback digital PLL) reached 560-fs integrated jitter at 4.5&nbsp;mW in
+  65&nbsp;nm. Markulić 2016 combined the DTC with a sub-sampling PD for 176/198-fs jitter
+  (integer/worst-case fractional) and a −246.6-dB FoM. Wu 2019 added a highly linear DTC with
+  background gain calibration and reference-clock duty-cycle correction to reach <b>75&nbsp;fs</b>
+  (10&nbsp;kHz–10&nbsp;MHz), a <b>−249.7-dB FoM</b> and a fractional spur below −64&nbsp;dBc in
+  28&nbsp;nm — the fractional-N FoM record at publication, and the reason the cancellation branch, not
+  the filter branch, defines today's state of the art.
+</div>
+
+<h2>11. Final answer</h2>
+<div class="key">
+  <span class="callout-t">Final-answer card — DTC Fractional-N PLL (SPEC §11)</span>
+  <ul style="margin:.3em 0 0">
+  <li><b>Fixed-BW VCO ratio:</b> $K_{\mathrm{dtcqnc}}=0.141\sqrt{f_0/(f_{\mathrm{REF}}/4)}\approx
+      \mathbf{0.564}$ (16.9 fs) — <b>tied with the FIR fractional-N PLL</b> for the lowest of the thirteen
+      (cascaded fractional-N next at 0.892), 0.047× conventional; rides on $f_{\mathrm{REF}}$ like its
+      twin.</li>
+  <li><b>Optimum-BW total:</b> $F_{\mathrm{dtcqnc}}=\sqrt{A/f_{\mathrm{BW}}
+      +(B/G_{\mathrm{DTC}})f_{\mathrm{BW}}+(\sigma_{\Delta\Sigma}10^{-\mathrm{Cancel}/20})^2
+      +\sigma_{\mathrm{DTC,th}}^2}$, engine 116 MHz / <b>67.7 fs</b> — fourth, tying the FIR PLL, behind
+      the calibrated ILCM (45.9), the injection-locked PLL (59.4) and MDLL (64.3).</li>
+  <li><b>Mechanism:</b> <span class="tag good">direct VCO reduction</span> by enabling the widest
+      bandwidth — the ΔΣ noise is <b>cancelled</b> in time (DTC predicts &amp; subtracts the divider
+      error), not filtered.</li>
+  <li><b>Main penalty:</b> DTC INL → fractional spurs, DTC thermal-noise floor, and a mandatory
+      background gain-calibration loop.</li>
+  <li><b>Best for:</b> <b>record-class fractional-N RF synthesis</b> with a clean LC VCO and abundant
+      digital calibration (Wu 2019: 75 fs, −249.7 dB FoM); the CANCEL counterpart to the FIR PLL's
+      FILTER, and the other single-loop non-integer-ratio architecture
+      ($3.6\,\mathrm{GHz}\times3.68889=13.28$ GHz).</li>
+  </ul>
+</div>
+
+<p style="margin-top:1.6em">Compare it directly with its filter twin on
+<a href="09-fir-fractional-n.html">Page 9</a>, see both ranked at
+<a href="16-fixed-bandwidth.html">fixed bandwidth</a> and
+<a href="17-optimum-bandwidth.html">optimum bandwidth</a>, sweep its cancellation depth in the
+<a href="19-simulator.html">interactive simulator</a>, and find every equation in the
+<a href="20-appendix.html">appendix</a>. Next: the
+<a href="11-reference-oversampling.html">reference-oversampling PLL</a> attacks the bandwidth ceiling
+from the input side instead.</p>
+
+<!-- ===== shared script stack (identical on every page) ===== -->
+<script src="vendor/plotly/plotly.min.js" charset="utf-8"></script>
+<script defer src="vendor/katex/katex.min.js"></script>
+<script defer src="vendor/katex/contrib/auto-render.min.js"></script>
+<script src="js/pll-core.js"></script>
+<script src="js/charts.js"></script>
+<script src="js/nav.js"></script>
+<script defer src="js/katex-setup.js"></script>
+<!-- PAGE SCRIPT -->
+<script>
+/* page-specific chart drawing. Runs after nav.js has restructured the body.
+   Chart divs keep their ids. Use PLL.* (engine) + PLLCharts.* (theme).
+   All numeric labels are COMPUTED from the engine so they can never drift. */
+(function () {
+  var C = PLL.COLORS, P = PLL.defaults, LBL = PLL.LABELS;
+  var fcD = PLL.fcArch('dtcqnc', {});           // 900 MHz = f_REF/4
+  var fBW = P.fBW;                              // 2 MHz canonical loop
+  var capHz = 0.0007 * P.fref;                  // 2.52 MHz no-cancel DSM cap
+  function lg(v) { return Math.log10(v); }
+
+  // Fig 10.1 — the trap, escaped by cancelling
+  (function () {
+    var cD = PLL.totalJitterCurve('dtcqnc', {});
+    var c0 = PLL.totalJitterCurve('dtcqnc', { dtcCancel_dB: 0 });
+    var opt = PLL.optimumBW('dtcqnc', {});
+    var mhz = cD.fBW.map(function (v) { return v / 1e6; });
+    var fl = Math.sqrt(cD.floor2) * 1e15;       // 16.4 fs residual floor
+    var fl0 = Math.sqrt(c0.floor2) * 1e15;      // 20 ps unfiltered DSM jitter
+    PLLCharts.plot('dtcTradeoff', [
+      { x: mhz, y: mhz.map(function () { return fl0; }),
+        name: 'ΔΣ jitter, no DTC (' + (fl0 / 1e3).toFixed(0) + ' ps)',
+        mode: 'lines', line: { color: '#ff6b6b', width: 2, dash: 'dash' } },
+      { x: mhz, y: cD.vco.map(function (v) { return v * 1e15; }), name: 'VCO term (falls)',
+        mode: 'lines', line: { color: C.conv, width: 2 } },
+      { x: mhz, y: cD.inp.map(function (v) { return v * 1e15; }),
+        name: 'input term /√G_DTC (rises)',
+        mode: 'lines', line: { color: C.sspll, width: 1.8, dash: 'dot' } },
+      { x: mhz, y: mhz.map(function () { return fl; }),
+        name: 'ΔΣ + thermal floor, 62-dB cancel (' + fl.toFixed(1) + ' fs)',
+        mode: 'lines', line: { color: '#ff6b6b', width: 1.6, dash: 'dot' } },
+      { x: mhz, y: cD.total.map(function (v) { return v * 1e15; }), name: 'total with DTC',
+        mode: 'lines', line: { color: C.dtcqnc, width: 2.6 } },
+      { x: [opt.fBWopt / 1e6], y: [opt.sigmaTotalMin * 1e15], mode: 'markers+text', name: 'optimum',
+        marker: { color: C.dtcqnc, size: 9, symbol: 'circle-open', line: { width: 2 } },
+        text: ['  ' + (opt.fBWopt / 1e6).toFixed(0) + ' MHz → ' + (opt.sigmaTotalMin * 1e15).toFixed(1) + ' fs'],
+        textposition: 'top left', textfont: { color: C.dtcqnc, size: 11 } }
+    ], {
+      x: { type: 'log', title: 'Loop bandwidth f_BW (MHz)' },
+      y: { type: 'log', title: 'jitter contribution (fs)' }, legendH: true,
+      shapes: [PLLCharts.vline(lg(fBW / 1e6), C.conv), PLLCharts.vline(lg(capHz / 1e6), '#ff6b6b')],
+      annotations: [PLLCharts.ann(lg(fBW / 1e6), 0.05, 'canonical 2 MHz ', C.conv),
+                    PLLCharts.ann(lg(capHz / 1e6), 0.14, ' no-DTC ΔΣ cap ' + (capHz / 1e6).toFixed(1) + ' MHz', '#ff6b6b')]
+    });
+  })();
+
+  // Fig 10.2 — phase noise: dtcqnc vs firfn vs conventional vs free-running
+  (function () {
+    var dn = PLL.phaseNoise('dtcqnc', {});
+    var fn = PLL.phaseNoise('firfn', {});
+    var cv = PLL.phaseNoise('conv', {});
+    var traces = [
+      { x: dn.f, y: dn.free, name: 'free-running VCO', mode: 'lines',
+        line: { color: C.conv, width: 1.5, dash: 'dash' } },
+      { x: cv.f, y: cv.L, name: 'Conventional PLL', mode: 'lines', line: { color: C.conv, width: 2 } },
+      { x: fn.f, y: fn.L, name: 'FIR Fractional-N (filter)', mode: 'lines',
+        line: { color: C.firfn, width: 1.8, dash: 'dot' } },
+      { x: dn.f, y: dn.L, name: 'DTC Fractional-N (cancel)', mode: 'lines',
+        line: { color: C.dtcqnc, width: 2.6 } }
+    ];
+    if (dn.spurs && dn.spurs.length) {
+      traces.push({
+        x: dn.spurs.map(function (s) { return s.f; }),
+        y: dn.spurs.map(function (s) { return s.dBc; }),
+        mode: 'markers+text', name: 'DTC-INL fractional spur',
+        marker: { color: C.sspll, size: 10, symbol: 'diamond' },
+        text: dn.spurs.map(function (s) { return s.dBc.toFixed(0) + ' dBc '; }),
+        textposition: 'middle left', textfont: { color: C.sspll, size: 11 }
+      });
+    }
+    PLLCharts.plot('dtcPN', traces, {
+      x: { type: 'log', title: 'Offset frequency (Hz)' },
+      y: { title: 'L(f)  (dBc/Hz)' }, legendH: true,
+      shapes: [PLLCharts.vline(lg(fBW), C.conv), PLLCharts.vline(lg(fcD), C.dtcqnc, 'dash'),
+               PLLCharts.vline(lg(P.fref / 2), '#ff6b6b')],
+      annotations: [PLLCharts.ann(lg(fBW), 0.06, ' f_BW = 2 MHz', C.conv),
+                    PLLCharts.ann(lg(fcD), 0.06, ' f_REF/4 = ' + (fcD / 1e6).toFixed(0) + ' MHz', C.dtcqnc),
+                    PLLCharts.ann(lg(P.fref / 2), 0.22, 'ΔΣ peak f_REF/2 ', '#ff6b6b')]
+    });
+  })();
+
+  // Fig 10.3 — minimum total jitter vs DTC cancellation depth (knee at 62 dB)
+  (function () {
+    var dep = [], sg = [];
+    for (var c = 20; c <= 80; c += 2) {
+      dep.push(c);
+      sg.push(PLL.optimumBW('dtcqnc', { dtcCancel_dB: c }).sigmaTotalMin * 1e15);
+    }
+    var s62 = PLL.optimumBW('dtcqnc', {}).sigmaTotalMin * 1e15;
+    var lim = PLL.optimumBW('dtcqnc', { dtcCancel_dB: 300 }).sigmaTotalMin * 1e15; // ΔΣ residual → 0
+    PLLCharts.plot('dtcCancel', [
+      { x: dep, y: sg, mode: 'lines', name: 'σ_total,min', line: { color: C.dtcqnc, width: 2.6 } },
+      { x: [62], y: [s62], mode: 'markers+text', name: 'calibrated: 62 dB',
+        marker: { color: C.dtcqnc, size: 9, symbol: 'circle-open', line: { width: 2 } },
+        text: ['  62 dB → ' + s62.toFixed(1) + ' fs'], textposition: 'top right',
+        textfont: { color: C.dtcqnc, size: 11 } }
+    ], {
+      x: { title: 'DTC cancellation depth (dB)' },
+      y: { title: 'σ_total,min (fs)', type: 'log' }, legendH: true,
+      shapes: [PLLCharts.vline(62, C.dtcqnc),
+               { type: 'line', xref: 'paper', x0: 0, x1: 1, y0: lg(lim), y1: lg(lim),
+                 line: { color: C.conv, width: 1.2, dash: 'dash' } }],
+      annotations: [{ x: 32, y: lg(lim) + 0.10, xref: 'x', yref: 'y', showarrow: false,
+                      text: 'VCO + input + DTC-thermal limit ' + lim.toFixed(1) + ' fs',
+                      font: { color: C.conv, size: 11 } }]
+    });
+  })();
+
+  // Fig 10.4 — fixed-BW K bar chart, all thirteen, plus engine readouts
+  (function () {
+    var rows = PLL.jitterRatioTable({});
+    PLLCharts.plot('dtcK', [{
+      type: 'bar', orientation: 'h',
+      x: rows.map(function (r) { return r.K; }).reverse(),
+      y: rows.map(function (r) { return LBL[r.arch]; }).reverse(),
+      marker: { color: rows.map(function (r) { return C[r.arch]; }).reverse() },
+      text: rows.map(function (r) { return r.K.toFixed(r.K < 1 ? 3 : 2); }).reverse(),
+      textposition: 'outside', cliponaxis: false
+    }], { x: { title: 'K = σ_PLL,VCO / σ_VCO,c2c   (fixed f_BW = 2 MHz)' }, y: {},
+          showlegend: false, margin: { l: 170, r: 46, t: 12, b: 46 } });
+    var ro = document.getElementById('dtcKreadout');
+    if (ro) {
+      var k = PLL.kArch('dtcqnc', {}), kc = PLL.kArch('conv', {}), kf = PLL.kArch('firfn', {});
+      var opt = PLL.optimumBW('dtcqnc', {});
+      ro.innerHTML =
+        "<div class='r'><b>" + k.toFixed(3) + "</b><span>K_dtcqnc (PLL.kArch), corner f_REF/4 = " + (fcD / 1e6).toFixed(0) + " MHz</span></div>" +
+        "<div class='r'><b>" + (PLL.sigmaVco('dtcqnc', {}) * 1e15).toFixed(1) + " fs</b><span>σ_PLL,VCO,dtcqnc = K·σ_c2c at σ_c2c = 30 fs</span></div>" +
+        "<div class='r'><b>" + (k / kf).toFixed(3) + "×</b><span>vs FIR fractional-N (K_firfn = " + kf.toFixed(3) + ") — an exact tie</span></div>" +
+        "<div class='r'><b>" + (opt.fBWopt / 1e6).toFixed(1) + " MHz / " + (opt.sigmaTotalMin * 1e15).toFixed(1) + " fs</b><span>optimum-BW point, PLL.optimumBW('dtcqnc') — see §8</span></div>";
+    }
+  })();
+})();
+</script>
+</body>
+</html>

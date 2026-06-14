@@ -1,0 +1,992 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Interactive simulator for the thirteen PLL architectures at the canonical 14.4-GHz / 3.6-GHz / N=4 operating point — full injection control set (strength, lock range, Δf, skew, pseudo-locking, spur level) plus the FIR ΔΣ-rejection, DTC-cancellation, oversampling-gain, ADPLL/bang-bang input-noise-gain, cascade-N1 and ILCM reference-doubler knobs, driving every chart live from the shared engine.">
+<link rel="icon" href="favicon.svg">
+<title>Interactive Simulator | Thirteen PLL Architectures</title>
+<link rel="stylesheet" href="vendor/katex/katex.min.css">
+<link rel="stylesheet" href="css/site.css">
+</head>
+<body data-page="19">
+
+<div class="crumb">Page 19 · drive all thirteen architectures · full injection control set · shareable URL</div>
+<h1>Interactive Simulator</h1>
+<p class="subtitle">Every curve on this site comes from the same engine you can now drive. Pick one of the
+thirteen architectures, move the sliders, and watch the VCO-jitter ratio $K_{\mathrm{arch}}$, the lock range
+$f_L$, the Adler phase trajectory, the random-walk races and the spurs respond in real time. The controls
+boot at the site's canonical point — $f_0=14.4$ GHz, $f_{\mathrm{ref}}=3.6$ GHz, $N=4$,
+$f_{\mathrm{BW}}=2$ MHz, $\sigma_{\mathrm{VCO,c2c}}=30$ fs — where Eq. 7 puts the lock range at
+$f_L\approx90.7$ MHz, a factor of $45.4$ beyond the loop bandwidth. The full injection control set —
+strength, $f_L$ override, $\Delta f$, source jitter, pulse width, timing skew, spur level and a
+pseudo-locking switch — is always live. The control state is written to the URL: copy the address bar to
+share a setup, and the deterministic noise seed makes the shared curves reproduce exactly.</p>
+
+<h2>Controls and live readout</h2>
+<p>Three control groups feed one parameter object: <b>system</b> knobs ($f_0$, $N$, $f_{\mathrm{BW}}$,
+$\sigma_{\mathrm{VCO,c2c}}$, $\sigma_{\mathrm{in}}$, $Q$) that every architecture shares,
+<b>architecture</b> knobs ($A_{\mathrm{ff}}$, $\beta_{\mathrm{fpec}}$, $r_{\mathrm{mux}}$, FIR
+$\mathrm{Rej}$, DTC cancellation, oversampling gain $G_{\mathrm{os}}$, ADPLL input-noise gain
+$G_{\mathrm{ADPLL}}$, bang-bang gain $G_{\mathrm{bb}}$, cascade $N_1$) that move only their own loop, and the <b>injection</b> panel. The injection panel stays active no matter which
+architecture is selected — the lock range, the Adler dynamics and the spur mechanics are worth exploring
+on their own, and charts 1–3 and 6 always show them. The reference frequency is derived,
+$f_{\mathrm{ref}}=f_0/N$, because the injection event rate and the PLL comparison rate are the same
+physical edge. Before touching anything, know what each knob is physically:</p>
+
+<div class="tablewrap"><table>
+  <thead><tr><th>Knob</th><th>Symbol</th><th>What it physically moves</th><th>Default → consequence</th></tr></thead>
+  <tbody>
+    <tr><td>VCO frequency</td><td>$f_0$</td><td>Random-walk diffusion $D=\tfrac12\sigma_{\mathrm{VCO,c2c}}^2 f_0$ and every $K\propto\sqrt{f_0}$; enters Eq. 7 through $\omega_0$</td><td>14.4 GHz → $D=6.48\times10^{-18}$ s</td></tr>
+    <tr><td>Subharmonic ratio</td><td>$N$</td><td>Sets $f_{\mathrm{ref}}=f_0/N$: the injection event rate, the MDLL reset rate, the $+20\log_{10}N$ floor lift, and the $1/N$ in Eq. 7</td><td>4 → $f_{\mathrm{ref}}=3.6$ GHz, floor lift 12.0 dB</td></tr>
+    <tr><td>Loop bandwidth</td><td>$f_{\mathrm{BW}}$</td><td>VCO high-pass corner for conventional/SSPLL (base for AFPLL/FPEC); also how much input noise the loop admits, $\sigma_{\mathrm{in}}\propto\sqrt{f_{\mathrm{BW}}}$; stability caps it at $f_{\mathrm{ref}}/20$</td><td>2 MHz; cap 180 MHz — input noise, not stability, binds here</td></tr>
+    <tr><td>VCO c2c jitter</td><td>$\sigma_{\mathrm{VCO,c2c}}$</td><td>The single number that fixes the whole free-running $1/f^2$ line; multiplicand of every $K_{\mathrm{arch}}$</td><td>30 fs → $\sigma_T=21.2$ fs per period</td></tr>
+    <tr><td>Input noise</td><td>$\sigma_{\mathrm{in}}$</td><td>Input-referred reference + PFD/CP + divider jitter admitted inside $f_{\mathrm{BW}}$; the term that <em>rises</em> with bandwidth and sets $f_{\mathrm{BW,opt}}$</td><td>60 fs at the 2-MHz default</td></tr>
+    <tr><td>Tank quality</td><td>$Q$</td><td>Eq. 7 denominator: $\omega_L\propto1/Q$ — a better tank resists pulling</td><td>10 (paper-calibrated)</td></tr>
+    <tr><td>AFPLL feedforward</td><td>$A_{\mathrm{ff}}$</td><td>Extends the VCO-suppression corner to $(1+A_{\mathrm{ff}})f_{\mathrm{BW}}$</td><td>3 → corner 8 MHz, $K$ halves</td></tr>
+    <tr><td>FPEC boost</td><td>$\beta_{\mathrm{fpec}}$</td><td>Fast/switched correction widens the effective corner to $(1+\beta_{\mathrm{fpec}})f_{\mathrm{BW}}$</td><td>4 → corner 10 MHz</td></tr>
+    <tr><td>MDLL mismatch</td><td>$r_{\mathrm{mux}}$</td><td>Mux/edge-replacement mismatch: $K_{\mathrm{mdll}}=\tfrac12\sqrt{N\,r_{\mathrm{mux}}}$ plus a spur</td><td>1.00 = ideal reset</td></tr>
+    <tr><td>FIR ΔΣ rejection</td><td>$\mathrm{Rej}$</td><td>FIR attenuation of the fractional-N ΔΣ quantization noise at $f_{\mathrm{REF}}/2$: sets the residual floor $\sigma_{\Delta\Sigma}10^{-\mathrm{Rej}/20}$ in $\sigma_{\mathrm{total,min}}$ and the ΔΣ shoulder in the phase-noise plot (1 dB per dB)</td><td>62 dB (paper) → 15.9-fs floor</td></tr>
+    <tr><td>DTC cancellation</td><td>$\mathrm{Cancel}$</td><td>Depth to which the digital-to-time converter <em>cancels</em> the ΔΣ residue in time (vs the FIR's filtering): sets the dtcqnc floor $\sqrt{(\sigma_{\Delta\Sigma}10^{-\mathrm{Cancel}/20})^2+\sigma_{\mathrm{DTC,th}}^2}$ in $\sigma_{\mathrm{total,min}}$. Shares firfn's $f_{\mathrm{REF}}/4$ corner, so $K$ ties firfn</td><td>62 dB (Tasca/Markulić/Wu) → 16.4-fs floor</td></tr>
+    <tr><td>Oversampling gain</td><td>$G_{\mathrm{os}}$</td><td>Reference-oversampling factor: the output-clocked sampling PD averages input-referred noise down by $\sqrt{G_{\mathrm{os}}}$, raising $f_{\mathrm{BW,opt}}$. Leaves the VCO transfer (and $K$ at fixed BW) identical to conv/sspll — the gain is purely input-side, at optimum BW</td><td>12 (Seol &amp; Jang; sspll uses ≈6) → 111-fs optimum at 42 MHz</td></tr>
+    <tr><td>ADPLL input-noise gain</td><td>$G_{\mathrm{ADPLL}}$</td><td>All-digital PLL: the fine/DTC-assisted TDC averages input-referred noise down by $\sqrt{G_{\mathrm{ADPLL}}}$ (noise-source swap CP→TDC), raising $f_{\mathrm{BW,opt}}$. $K$ at fixed BW ties conv — digital topology, conventional VCO transfer; the win is input-side, at optimum BW</td><td>8 (Staszewski) → 123-fs optimum at 33 MHz (beats sspll)</td></tr>
+    <tr><td>Bang-bang gain</td><td>$G_{\mathrm{bb}}$</td><td>Bang-bang PLL: the 1-bit PD's huge small-signal gain collapses input-referred PD noise down by $\sqrt{G_{\mathrm{bb}}}$. <em>Nonlinear</em> (jitter-amplitude-dependent) — holds only for small input jitter; a limit-cycle floor $\sigma_{\mathrm{bb,hunt}}$ sits underneath. $K$ at fixed BW ties conv</td><td>3, $\sigma_{\mathrm{bb,hunt}}=12$ fs (Da Dalt) → 158-fs optimum at 21 MHz</td></tr>
+    <tr><td>Cascade $N_1$</td><td>$N_1$</td><td>Cascaded / two-stage split-N ($N=N_1N_2$): output stage references $f_{\mathrm{int}}=N_1 f_{\mathrm{ref}}$, so its VCO-suppression corner runs to $f_{\mathrm{int}}/20=N_1 f_{\mathrm{ref}}/20$ — a $\times N_1$ wider corner. Ref noise $\times N_2$ not $\times N$; intermediate floor $\sigma_{\mathrm{int}}$</td><td>2 → $f_c=360$ MHz, $K=0.892$; 179-fs optimum at 16 MHz</td></tr>
+    <tr><td>Injection strength</td><td>$I_{\mathrm{inj}}/I_{\mathrm{osc}}$</td><td>Eq. 7 numerator (effective current $/N$): stronger injection → wider $f_L$ → smaller $K_{\mathrm{inj}}$</td><td>0.50 → $f_L=90.7$ MHz</td></tr>
+    <tr><td>$f_L$ override</td><td>$f_L$</td><td>Bypass Eq. 7 and set the lock range directly; the Eq.-7-equivalent strength is back-computed so every chart stays consistent</td><td>off (Eq. 7 active)</td></tr>
+    <tr><td>PVT offset</td><td>$\Delta f$</td><td>Free-run vs injection-harmonic detuning: $\theta_0=\sin^{-1}(\Delta\omega/\omega_L)$; beyond $f_L$ the lock is lost</td><td>0 — drag past 90.7 MHz to unlock</td></tr>
+    <tr><td>Source jitter</td><td>$\sigma_{\mathrm{inj}}$</td><td>Injection-path (pulser) jitter — the in-band output floor is $N\sigma_{\mathrm{inj}}$</td><td>3 fs → 12-fs floor</td></tr>
+    <tr><td>Pulse width</td><td>—</td><td>Injection pulse width as a fraction of $T_{\mathrm{vco}}$; feeds the deterministic-jitter estimate (half period = 34.7 ps here)</td><td>0.50, the paper's choice</td></tr>
+    <tr><td>Timing skew</td><td>$\theta_{\mathrm{skew}}$</td><td>Misaligned injection shifts $\theta_0$ and weakens the restoring corner $\omega_{\mathrm{inj}}=\omega_L\cos\theta_0$</td><td>0°</td></tr>
+    <tr><td>Spur level</td><td>—</td><td>Injection/reference spur at $\pm f_{\mathrm{ref}}$ offset on the spectrum</td><td>−46 dBc (paper chip A)</td></tr>
+    <tr><td>Pseudo-locking</td><td>—</td><td>Forces the fully destructive $\phi=180^\circ$ case: the control voltage wanders across the lock range with period $T_{\mathrm{cyc}}$</td><td>off</td></tr>
+  </tbody>
+</table></div>
+
+<div class="sim-shell">
+  <div class="seg" id="archSeg" style="margin-bottom:14px">
+    <button data-a="conv">Conventional</button>
+    <button data-a="sspll">SSPLL</button>
+    <button data-a="afpll">AFPLL</button>
+    <button data-a="fpec">Fast Phase-Err Corr.</button>
+    <button data-a="mdll">MDLL</button>
+    <button data-a="injpll" class="on">Injection-Locked PLL</button>
+    <button data-a="firfn">FIR Fractional-N</button>
+    <button data-a="dtcqnc">DTC Fractional-N PLL</button>
+    <button data-a="ospll">Reference-Oversampling PLL</button>
+    <button data-a="adpll">All-Digital PLL</button>
+    <button data-a="bbpll">Bang-Bang PLL</button>
+    <button data-a="casc">Cascaded PLL</button>
+    <button data-a="ilcm">Calibrated ILCM</button>
+  </div>
+
+  <div class="seg" id="presetSeg" style="margin-bottom:14px">
+    <span style="font-size:12px;color:var(--ink-dim);align-self:center;margin-right:2px">Presets:</span>
+    <button data-preset="reset">Reset defaults</button>
+    <button data-preset="strong">Strong injection</button>
+    <button data-preset="weak">Weak injection (high K)</button>
+    <button data-preset="pseudo">Pseudo-lock</button>
+    <button data-preset="pvt">PVT unlock</button>
+    <button data-preset="vco">VCO-noise dominant</button>
+    <button data-preset="mdll">MDLL reset</button>
+    <button data-preset="mux">MDLL mux mismatch</button>
+    <button data-preset="fir">FIR fractional-N</button>
+    <button data-preset="dtc">DTC fractional-N</button>
+    <button data-preset="osp">Reference-oversampling</button>
+    <button data-preset="adpll">All-digital</button>
+    <button data-preset="bbpll">Bang-bang</button>
+    <button data-preset="casc">Cascaded</button>
+    <button data-preset="ilcm">Calibrated ILCM</button>
+  </div>
+
+  <h4 style="margin:.2em 0 .6em">System</h4>
+  <div class="ctl-grid">
+    <div class="ctl" title="VCO / output frequency f0"><label>VCO frequency $f_0$ <b id="vf0">14.4 GHz</b></label><input id="f0" type="range" min="2" max="40" step="0.1" value="14.4"></div>
+    <div class="ctl" title="Multiplication / subharmonic ratio N = f0 / f_ref"><label>Subharmonic ratio $N$ <b id="vN">4</b></label><input id="N" type="range" min="2" max="32" step="1" value="4"></div>
+    <div class="ctl" title="Reference / injection frequency, derived as f0 / N"><label>Reference $f_{\mathrm{ref}}=f_0/N$ <b id="vfref">3.60 GHz</b></label><input id="frefDisp" type="range" min="0" max="1" step="0.01" value="0" disabled></div>
+    <div class="ctl" title="PLL loop bandwidth — the VCO-noise high-pass corner for conventional / SSPLL; stability caps it at f_ref/20 (180 MHz at the defaults)"><label>Loop bandwidth $f_{\mathrm{BW}}$ <b id="vfBW">2.0 MHz</b></label><input id="fBW" type="range" min="0.2" max="60" step="0.1" value="2"></div>
+    <div class="ctl" title="Free-running VCO cycle-to-cycle jitter — the single number that sets the whole VCO phase-noise line"><label>VCO c2c jitter $\sigma_{\mathrm{VCO,c2c}}$ <b id="vc2c">30 fs</b></label><input id="sigmaC2C" type="range" min="5" max="100" step="1" value="30"></div>
+    <div class="ctl" title="Input-referred noise (reference + PFD/CP + divider); the part of the jitter that rises with loop bandwidth"><label>Input noise $\sigma_{\mathrm{in}}$ <b id="vin">60 fs</b></label><input id="sigmaIn" type="range" min="10" max="200" step="2" value="60"></div>
+    <div class="ctl" title="Tank quality factor Q — sets the injection lock range (Eq. 7)"><label>Tank quality $Q$ <b id="vQ">10</b></label><input id="Q" type="range" min="3" max="30" step="1" value="10"></div>
+  </div>
+
+  <h4 style="margin:1.1em 0 .5em">Architecture-specific</h4>
+  <div class="ctl-grid">
+    <div class="ctl" title="AFPLL feedforward factor — extends the effective VCO-suppression corner to (1+A_ff)·f_BW"><label>AFPLL $A_{\mathrm{ff}}$ <b id="vAff">3.0</b></label><input id="Aff" type="range" min="0" max="12" step="0.5" value="3"></div>
+    <div class="ctl" title="FPEC fast-correction boost — effective corner (1+β)·f_BW"><label>FPEC $\beta_{\mathrm{fpec}}$ <b id="vbeta">4.0</b></label><input id="beta" type="range" min="0" max="12" step="0.5" value="4"></div>
+    <div class="ctl" title="MDLL mux / edge-replacement mismatch factor: K_mdll = ½√(N·r_mux); 1 = ideal"><label>MDLL $r_{\mathrm{mux}}$ <b id="vrmux">1.00</b></label><input id="rmux" type="range" min="1" max="1.6" step="0.05" value="1"></div>
+    <div class="ctl" title="FIR rejection of the fractional-N ΔΣ quantization noise at f_REF/2 (paper: 62 dB) — sets the residual ΔΣ floor and the shoulder in the phase-noise plot"><label>FIR rejection at $f_{\mathrm{REF}}/2$ <b id="vfrej">62 dB</b></label><input id="firRej" type="range" min="20" max="80" step="1" value="62"></div>
+    <div class="ctl" title="DTC cancellation depth — how deeply the digital-to-time converter cancels the ΔΣ residue in time (Tasca/Markulić/Wu; default 62 dB) — sets the dtcqnc residual floor √((σ_ΔΣ·10^(−Cancel/20))² + σ_DTC,th²)"><label>DTC cancellation (dB) <b id="vdtc">62 dB</b></label><input id="dtcCancel" type="range" min="20" max="80" step="1" value="62"></div>
+    <div class="ctl" title="Reference-oversampling gain G_os — input-referred noise is averaged down by √G_os, lifting the optimum bandwidth (Seol & Jang; default 12)"><label>Oversampling gain $G_{\mathrm{os}}$ <b id="vosg">12</b></label><input id="osGain" type="range" min="4" max="30" step="1" value="12"></div>
+    <div class="ctl" title="All-digital PLL input-noise gain G_ADPLL — the fine/DTC-assisted TDC averages input-referred noise down by √G_ADPLL (σ_in → σ_in/√G_ADPLL), raising the optimum bandwidth. Leaves K at fixed BW tied to conv (digital topology, conventional VCO transfer); the win is input-side, at optimum BW (Staszewski; default 8)"><label>ADPLL input-noise $G_{\mathrm{ADPLL}}$ <b id="vadg">8</b></label><input id="adpllGin" type="range" min="4" max="30" step="1" value="8"></div>
+    <div class="ctl" title="Bang-bang PLL gain G_bb — the 1-bit phase detector's huge small-signal gain collapses input-referred noise (σ_in → σ_in/√G_bb), raising the optimum BW. NONLINEAR (jitter-amplitude-dependent): the input-side benefit holds only when input jitter is small. Penalty: limit-cycle hunting floor σ_bb,hunt (Da Dalt; default 3)"><label>Bang-bang gain $G_{\mathrm{bb}}$ <b id="vbbg">3</b></label><input id="bbGin" type="range" min="1" max="10" step="0.5" value="3"></div>
+    <div class="ctl" title="Cascaded PLL first-stage ratio N1 (N = N1·N2) — the output stage references f_int = N1·f_ref, so its VCO-suppression corner runs to f_int/20 = N1·f_ref/20, a ×N1 wider corner (360 MHz at N1=2, K≈0.89). Ref noise multiplies by N2 not N. Penalty: two VCOs/loops, intermediate-stage floor σ_int (default N1=2)"><label>Cascade $N_1$ <b id="vcn1">2</b></label><input id="cascN1" type="range" min="2" max="4" step="1" value="2"></div>
+    <div class="ctl" title="ILCM reference doubler: injects at doubler×f_ref so the correction lands more often, widening the injection corner to doubler×f_L (2·f_L=181 MHz at default, √2 below plain injection's K=1.78). A background frequency-tracking loop nulls the reference spur (−70 dBc) and holds the corner across PVT (Elkholy/Hanumolu; default 2). Uses the injection-strength sliders below to set f_L"><label>ILCM ref doubler ×<b id="vild">2</b></label><input id="ilcmDoubler" type="range" min="1" max="3" step="1" value="2"></div>
+  </div>
+
+  <h4 style="margin:1.1em 0 .5em;display:flex;justify-content:space-between;align-items:center">
+    <span>Injection locking</span>
+    <label class="switch" style="text-transform:none;letter-spacing:0;font-size:13px">
+      <input type="checkbox" id="injEnable" checked> injection enabled</label>
+  </h4>
+  <div class="ctl-grid injonly" id="injPanel">
+    <div class="ctl" title="Injection / oscillation current ratio — stronger injection widens the lock range (Eq. 7); 0.50 gives f_L = 90.7 MHz at the defaults"><label>Injection strength $I_{\mathrm{inj}}/I_{\mathrm{osc}}$ <b id="vistr">0.50</b></label><input id="istr" type="range" min="0.02" max="0.85" step="0.01" value="0.50"></div>
+    <div class="ctl" title="Injection-locking bandwidth: tick to set f_L directly; the Eq.-7-equivalent strength is back-computed so every chart stays consistent"><label><span class="switch" style="gap:5px;font-size:12.4px"><input type="checkbox" id="fLovrOn"> override $f_L$</span> <b id="vfL">90.7 MHz</b></label><input id="fLovr" type="range" min="2" max="250" step="0.1" value="90.7" disabled></div>
+    <div class="ctl" title="PVT frequency offset Δf between the free-running VCO and the injection harmonic; beyond f_L the loop pseudo-locks"><label>PVT offset $\Delta f$ <b id="vdf">0 MHz</b></label><input id="dfreq" type="range" min="-150" max="150" step="1" value="0"></div>
+    <div class="ctl" title="Injection-source (reference-edge) jitter — sets the in-band floor at the output, ×N in phase"><label>Injection-source jitter $\sigma_{\mathrm{inj}}$ <b id="vsinj">3.0 fs</b></label><input id="sigmaInj" type="range" min="0" max="40" step="0.5" value="3"></div>
+    <div class="ctl" title="Injection pulse width as a fraction of the VCO period (paper: ≈ half a VCO period — 34.7 ps at 14.4 GHz)"><label>Pulse width / $T_{\mathrm{vco}}$ <b id="vpw">0.50</b></label><input id="pw" type="range" min="0.1" max="1" step="0.02" value="0.5"></div>
+    <div class="ctl" title="Injection timing skew — shifts θ0 and reduces the effective restoring corner ω_inj = ω_L·cos θ0"><label>Timing skew $\theta_{\mathrm{skew}}$ <b id="vskew">0°</b></label><input id="skew" type="range" min="-90" max="90" step="1" value="0"></div>
+    <div class="ctl" title="Injection / reference spur level at f_ref offset (paper: −46 dBc chip A)"><label>Injection spur level <b id="vspur">−46 dBc</b></label><input id="spur" type="range" min="-80" max="-20" step="1" value="-46"></div>
+    <div class="ctl" title="Force the fully destructive case → the control voltage wanders across the lock range (pseudo-locking)"><label class="switch" style="margin-top:18px"><input type="checkbox" id="pseudo"> force pseudo-locking</label></div>
+  </div>
+
+  <div class="readout" id="readout"></div>
+</div>
+
+<p>The readout under the controls is the engine's live answer sheet. Field by field:</p>
+
+<div class="tablewrap"><table>
+  <thead><tr><th>Readout field</th><th>Engine source</th><th>Meaning</th><th>Value at the defaults</th></tr></thead>
+  <tbody>
+    <tr><td>$K$</td><td><code>PLL.kArch</code></td><td>$\sigma_{\mathrm{PLL,VCO,arch}}/\sigma_{\mathrm{VCO,c2c}}$ — the master-formula ratio</td><td>1.78 (injpll)</td></tr>
+    <tr><td>$f_{c,\mathrm{arch}}$</td><td><code>PLL.fcArch</code></td><td>Effective VCO-suppression corner the selected architecture achieves</td><td>90.7 MHz (injpll)</td></tr>
+    <tr><td>$\sigma_{\mathrm{PLL,VCO}}$</td><td><code>PLL.sigmaVco</code></td><td>Output jitter from VCO noise alone, $K\,\sigma_{\mathrm{VCO,c2c}}$</td><td>53 fs (injpll)</td></tr>
+    <tr><td>$\sigma_{\mathrm{total,min}}$, $f_{\mathrm{BW,opt}}$</td><td><code>PLL.optimumBW</code></td><td>Best total jitter over a bandwidth sweep $f_{\mathrm{ref}}/2000\ldots f_{\mathrm{ref}}/20$. MDLL and InjPLL ride the 1.8-MHz sweep floor — their VCO term does not depend on $f_{\mathrm{BW}}$, so a smaller loop only admits less input noise. The FIR loop alone sweeps out to $f_{\mathrm{REF}}/4$ and finds its optimum near $f_{\mathrm{REF}}/30$ — 116.4 MHz, 68 fs at the defaults</td><td>59 fs at 1.8 MHz (injpll)</td></tr>
+    <tr><td>$f_L$</td><td><code>PLL.fL</code></td><td>Lock range from Eq. 7 (or the override)</td><td>90.7 MHz</td></tr>
+    <tr><td>$a_{\mathrm{inj}}$</td><td><code>PLL.aInj</code></td><td>Per-event fractional pull, $2\pi f_L/f_{\mathrm{ref}}$ — the AR(1) coupling of SPEC §3.3</td><td>0.158</td></tr>
+    <tr><td>$\omega_{\mathrm{inj}}/2\pi$</td><td><code>PLL.spurModel</code></td><td>Effective restoring corner $f_L\cos\theta_0$ — what skew and PVT offset actually erode</td><td>90.7 MHz</td></tr>
+    <tr><td>$\theta_0$</td><td><code>PLL.spurModel</code></td><td>Static phase offset $\sin^{-1}(\Delta\omega/\omega_L)$ plus skew</td><td>0°</td></tr>
+    <tr><td>DJ</td><td><code>PLL.spurModel</code></td><td>Deterministic-jitter illustration from skew + finite pulse width (scale: half period 34.7 ps)</td><td>6.9 ps</td></tr>
+    <tr><td>Pseudo-tone $\Delta$</td><td><code>PLL.spurModel</code></td><td>Tone spacing $1/T_{\mathrm{cyc}}$ if the lock is lost (paper Eq. 9)</td><td>0.496 MHz ($T_{\mathrm{cyc}}=2.0\,\mu$s)</td></tr>
+    <tr><td>$\sigma_{\Delta\Sigma}$ floor</td><td><code>PLL.defaults</code></td><td>Residual ΔΣ quantization jitter after the FIR, $\sigma_{\Delta\Sigma,\mathrm{base}}10^{-\mathrm{Rej}/20}$ — shown when the FIR fractional-N PLL is selected</td><td>$20\ \mathrm{ps}\times10^{-62/20}=15.9$ fs</td></tr>
+    <tr><td>$\sigma_{\mathrm{DTC}}$ floor</td><td><code>PLL.defaults</code></td><td>Residual after DTC cancellation plus DTC thermal, $\sqrt{(\sigma_{\Delta\Sigma,\mathrm{base}}10^{-\mathrm{Cancel}/20})^2+\sigma_{\mathrm{DTC,th}}^2}$ — shown when the DTC fractional-N PLL is selected</td><td>$\sqrt{15.9^2+4^2}=16.4$ fs</td></tr>
+    <tr><td>$G_{\mathrm{os}}$</td><td><code>PLL.defaults</code></td><td>Oversampling gain in effect — shown when the reference-oversampling PLL is selected; it drives $f_{\mathrm{BW,opt}}$ via $\sigma_{\mathrm{in}}/\sqrt{G_{\mathrm{os}}}$</td><td>12 → $\sigma_{\mathrm{total,min}}=111$ fs at 42 MHz</td></tr>
+    <tr><td>$G_{\mathrm{ADPLL}}$, ADPLL spur</td><td><code>PLL.defaults</code></td><td>Input-noise gain and reference spur — shown when the all-digital PLL is selected; $G_{\mathrm{ADPLL}}$ drives $f_{\mathrm{BW,opt}}$ via $\sigma_{\mathrm{in}}/\sqrt{G_{\mathrm{ADPLL}}}$</td><td>8, −60 dBc → $\sigma_{\mathrm{total,min}}=123$ fs at 33 MHz</td></tr>
+    <tr><td>$G_{\mathrm{bb}}$, $\sigma_{\mathrm{bb,hunt}}$</td><td><code>PLL.defaults</code></td><td>Bang-bang gain and limit-cycle hunting floor — shown when the bang-bang PLL is selected; the gain is nonlinear (small-signal only)</td><td>3, 12 fs → $\sigma_{\mathrm{total,min}}=158$ fs at 21 MHz</td></tr>
+    <tr><td>$N_1/N_2$, $f_{\mathrm{int}}$, $\sigma_{\mathrm{int}}$</td><td><code>PLL.defaults</code></td><td>Cascade split ratios, intermediate frequency $f_{\mathrm{int}}=N_1 f_{\mathrm{ref}}$ and inter-stage floor — shown when the cascaded PLL is selected; $f_{\mathrm{int}}/20$ sets the wider corner</td><td>2 / 2, 7.2 GHz, 40 fs → $f_c=360$ MHz, 179-fs optimum</td></tr>
+    <tr><td>Injection state</td><td><code>PLL.spurModel</code></td><td>locked / unlocked → pseudo-locking / forced, gated by $|\Delta f| &lt; f_L$</td><td><span class="tag good">locked</span></td></tr>
+  </tbody>
+</table></div>
+
+<div id="pseudoBanner" class="warnbox" style="display:none">
+  <span class="callout-t">Pseudo-locking</span>
+  The injection is outside its lock range (or pseudo-locking is forced): with $|\Delta f| &gt; f_L$ there is
+  no fixed point $\sin\theta_0=\Delta\omega/\omega_L$, so the loop voltage wanders back and forth across
+  the lock range with period $T_{\mathrm{cyc}}$. Watch the runaway / wandering trajectory in chart 2 and the
+  tones spaced $1/T_{\mathrm{cyc}}$ in chart 6 — and note how $\sigma_{\mathrm{total,min}}$ in the readout
+  blows up. Reducing $|\Delta f|$, strengthening the injection, or letting the PLL pull the frequency back
+  inside $f_L$ restores true lock.
+</div>
+
+<h2>What the engine computes — the master formula, with no skipped steps</h2>
+<p>Everything in the readout traces back to one integral, so derive it once and the whole simulator becomes
+transparent. The standing assumption: <b>white FM noise only</b> — the VCO adds an independent Gaussian
+timing error every period, so its phase is a random walk and its phase noise a pure $1/f^2$ line. Real
+VCOs add a $1/f^3$ region below the flicker corner; the engine deliberately ignores it to keep one closed
+form per architecture (Page 2 discusses what flicker changes).</p>
+
+<p><b>Step 1 — c2c to per-period jitter.</b> Cycle-to-cycle jitter is the first difference of the period
+sequence. For white per-period errors the variance of a difference doubles, so
+$\sigma_T=\sigma_{\mathrm{VCO,c2c}}/\sqrt2 = 30/1.414 = 21.2$ fs.</p>
+
+<p><b>Step 2 — diffusion rate.</b> After $k$ cycles the accumulated timing variance is $k\sigma_T^2$;
+per unit time that is</p>
+$$ D=\sigma_T^2 f_0=\tfrac12\,\sigma_{\mathrm{VCO,c2c}}^2 f_0
+   =\tfrac12\,(30\ \mathrm{fs})^2\times14.4\ \mathrm{GHz}=6.48\times10^{-18}\ \mathrm{s}. $$
+
+<p><b>Step 3 — PSD of the walk.</b> Integrating white noise divides the spectrum by $(2\pi f)^2$
+(Wiener–Khinchin), so the one-sided timing-jitter PSD of the free-running VCO is
+$S_{x,\mathrm{VCO}}(f)=D/(2\pi f)^2$.</p>
+
+<p><b>Step 4 — the loop as a high-pass.</b> Any correction loop with effective corner $f_c$ leaves VCO
+phase above $f_c$ untouched and removes it below: $|H_{\mathrm{hp}}(f)|^2=f^2/(f^2+f_c^2)$ for a
+first-order loop.</p>
+
+<p><b>Step 5 — integrate.</b> The $f^2$ factors cancel and a standard arctangent integral remains:</p>
+$$ \sigma_{\mathrm{PLL,VCO}}^2=\int_0^\infty\frac{f^2}{f^2+f_c^2}\cdot\frac{D}{4\pi^2f^2}\,df
+   =\frac{D}{4\pi^2}\int_0^\infty\frac{df}{f^2+f_c^2}
+   =\frac{D}{4\pi^2}\cdot\frac{\pi}{2f_c}
+   =\frac{D}{8\pi f_c}=\frac{\sigma_{\mathrm{VCO,c2c}}^2\,f_0}{16\pi f_c}. $$
+<p>Taking the square root gives the spine of the site, exactly what <code>PLL.kArch</code> returns:</p>
+$$ \boxed{\;\sigma_{\mathrm{PLL,VCO,arch}} = K_{\mathrm{arch}}\,\sigma_{\mathrm{VCO,c2c}},
+   \qquad K_{\mathrm{arch}} = c_{\mathrm{arch}}\sqrt{\dfrac{f_0}{f_{c,\mathrm{arch}}}}\;}
+   \qquad c_{\mathrm{arch}}=\frac{1}{\sqrt{16\pi}}\approx0.141 .$$
+
+<div class="key"><span class="callout-t">Worked example — every K in the readout, by hand</span>
+  Conventional at the defaults: $f_0/f_{c}=14.4\times10^9/2\times10^6=7200$, $\sqrt{7200}=84.85$,
+  $$K_{\mathrm{conv}}=0.141\times84.85=11.97\;\Rightarrow\;
+    \sigma_{\mathrm{PLL,VCO}}=11.97\times30\ \mathrm{fs}=359\ \mathrm{fs}.$$
+  The other high-pass architectures only move the corner: SSPLL keeps $f_c=f_{\mathrm{BW}}$ (same 11.97 —
+  it lowers <em>input</em> noise, not the VCO transfer), AFPLL widens it to $(1+3)\times2=8$ MHz so
+  $K=11.97/\sqrt4=5.98$, FPEC to $(1+4)\times2=10$ MHz so $K=11.97/\sqrt5=5.35$, the injection-locked
+  PLL to $f_L=90.7$ MHz so $K=0.141\sqrt{158.8}=0.141\times12.60=1.78$, the FIR fractional-N PLL to
+  $f_{\mathrm{REF}}/4=900$ MHz (the FIR strips the ΔΣ noise that would otherwise cap the loop, not the
+  loop itself) so $K=0.141\sqrt{16}=0.141\times4=0.564$, the DTC fractional-N PLL to the same
+  $f_{\mathrm{REF}}/4=900$ MHz (it <em>cancels</em> the same ΔΣ residue rather than filtering it) so it
+  ties at $0.564$, and the reference-oversampling PLL back at $f_{\mathrm{BW}}=2$ MHz (its gain is
+  input-side, not on the VCO transfer) so it ties conv at $11.97$. Multiply each by 30 fs:
+  359 / 359 / 179.5 / 160.6 / 53.3 / 16.9 / 16.9 / 359 fs. The MDLL is the one non-high-pass entry, derived next.
+</div>
+
+<h3>Discrete corrections — AR(1) instead of a high-pass</h3>
+<p>The MDLL and the injection-locked PLL act once per reference event, not continuously. Sample the
+timing error at the event rate $f_{\mathrm{ref}}$: between events $N$ cycles accumulate variance
+$N\sigma_T^2$, and each event multiplies the error by $(1-a_{\mathrm{inj}})$ — a pull, not a reset. The
+steady state of $x_{k+1}=(1-a_{\mathrm{inj}})x_k+\eta_k$ follows from variance bookkeeping,
+$V=(1-a_{\mathrm{inj}})^2V+N\sigma_T^2$:</p>
+$$ \sigma_{\mathrm{PLL,VCO,inj}}^2=\frac{N\,\sigma_T^2}{a_{\mathrm{inj}}(2-a_{\mathrm{inj}})},
+   \qquad a_{\mathrm{inj}}=\frac{2\pi f_L}{f_{\mathrm{ref}}}
+   \;\;(\text{AR-pole bandwidth at the event rate}). $$
+
+<div class="note"><span class="callout-t">Worked example — Eq. 7 to the lock range, then to $a_{\mathrm{inj}}$</span>
+  Subharmonic injection delivers effective current $I_{\mathrm{inj}}/N$, so with
+  $I_{\mathrm{inj}}/I_{\mathrm{osc}}=0.50$, $N=4$, $Q=10$: the ratio is $0.50/4=0.125$,
+  $\sqrt{1-0.125^2}=0.992$, and
+  $$ f_L=\frac{f_0}{2Q}\cdot\frac{0.125}{0.992}=\frac{14.4\ \mathrm{GHz}}{20}\times0.126
+     =90.7\ \mathrm{MHz},\qquad \omega_L=2\pi f_L=5.70\times10^{8}\ \mathrm{rad/s}. $$
+  That is $45.4\times$ the 2-MHz loop bandwidth — and still well under the 180-MHz stability cap.
+  The per-event pull is $a_{\mathrm{inj}}=2\pi\times90.7\ \mathrm{MHz}/3.6\ \mathrm{GHz}=0.158$: each
+  injection removes about 16% of the accumulated phase error.
+</div>
+
+<div class="note"><span class="callout-t">Worked example — discrete vs continuous, the documented O(1) gap</span>
+  Event-sampled AR(1): $\sigma=21.2\ \mathrm{fs}\times\sqrt{4/(0.158\times1.842)}=21.2\times3.71=78.6$ fs,
+  i.e. $K_{\mathrm{AR}}=\sqrt{N/(2a_{\mathrm{inj}}(2-a_{\mathrm{inj}}))}=2.62$. The continuous master
+  formula with $f_c=f_L$ gives $K_{\mathrm{inj}}=1.78\Rightarrow53.3$ fs. The ratio is exactly
+  $2/\sqrt{2-a_{\mathrm{inj}}}=1.47$ — the standard continuous-high-pass vs discrete-AR constant
+  (SPEC §3.3). Both scale as $\sqrt{f_0/f_L}$; the engine, the readout and the ratio table use the
+  continuous form. For the MDLL the event is a hard reset ($a_{\mathrm{inj}}\to1$): averaging the
+  truncated walk gives $K_{\mathrm{mdll}}\approx\tfrac12\sqrt N=1.00$ at $N=4$, hence 30 fs. The exact
+  discrete average is $\tfrac12\sqrt{N+1}=1.12$ (33.5 fs) — the $N\gg1$ form the site uses reads 12% low
+  at this small $N$, worth remembering.
+</div>
+
+<p>One more number worth carrying around: widening a <em>conventional</em> loop to the same 90.7-MHz
+corner would admit $\sigma_{\mathrm{in}}\sqrt{90.7/2}=60\ \mathrm{fs}\times6.73=404$ fs of input noise —
+worse than the 359 fs it was trying to fix. Injection gets the corner without that admission, because the
+correction enters at the oscillator, not through the phase detector. That asymmetry is the entire case
+for the architecture.</p>
+
+<h2>Output phase noise — the selected architecture</h2>
+<p>The headline plot: the selected architecture against the conventional baseline and the free-running
+VCO. Every architecture is a different high-pass corner on the same $1/f^2$ VCO line — conventional and
+SSPLL cut at $f_{\mathrm{BW}}$, AFPLL at $(1+A_{\mathrm{ff}})f_{\mathrm{BW}}$, FPEC at
+$(1+\beta_{\mathrm{fpec}})f_{\mathrm{BW}}$, MDLL at $\approx f_{\mathrm{ref}}$, the injection-locked
+PLL at $\approx f_L$ — far beyond the loop bandwidth in a good design — the FIR fractional-N PLL at
+$f_{\mathrm{REF}}/4=900$ MHz, the widest corner of the thirteen, paid for by the residual ΔΣ shoulder that
+rises toward $f_{\mathrm{REF}}/2$ (peak $\approx-96$ dBc/Hz at the 62-dB default; the FIR rejection
+slider moves it 1 dB per dB), the DTC fractional-N PLL at the same $f_{\mathrm{REF}}/4$ corner — it
+<em>cancels</em> the ΔΣ residue in time rather than filtering it, so its $K$ ties firfn — and the
+reference-oversampling PLL back at $f_{\mathrm{BW}}$, tied with conv/sspll on the VCO transfer because its
+whole gain is input-side. Inside the corner the floor is the
+injection/reference source raised by $20\log_{10}N$ — only 12.0 dB at $N=4$, one of the quiet advantages
+of a low multiplication ratio — which is why $\sigma_{\mathrm{inj}}$ matters as much as the corner
+itself.</p>
+
+<div class="note"><span class="callout-t">Worked example — placing the free-running line by hand</span>
+  $S_{\phi,\mathrm{VCO}}(f)=(2\pi f_0)^2 S_{x,\mathrm{VCO}}(f)=f_0^2D/f^2$ and
+  $L(f)=10\log_{10}(S_\phi/2)$. At 1-MHz offset:
+  $f_0^2D=(1.44\times10^{10})^2\times6.48\times10^{-18}=1.34\times10^{3}$, divided by
+  $f^2=10^{12}$ gives $1.34\times10^{-9}$ rad²/Hz, so $L=10\log_{10}(6.7\times10^{-10})=-91.7$ dBc/Hz.
+  The slope is −20 dB/dec: −111.7 at 10 MHz, and $-130.9$ dBc/Hz at $f_L=90.7$ MHz — the level where the
+  injection-locked curve hands over to the free-running line. Check these three points on the dashed
+  curve below; they pin the whole plot.
+</div>
+
+<div id="mainPN" class="chart tall"></div>
+<p class="figcap"><b>Output phase noise</b> — selected architecture (color) vs conventional (grey) vs the
+free-running VCO (dashed). Vertical lines: $f_{\mathrm{BW}}$ (dotted), $f_L$ (dashed) for the
+injection-locked PLL, and the $f_{\mathrm{REF}}/4$ ΔΣ corner (dashed) for the FIR <em>and</em> DTC
+fractional-N PLLs (the reference-oversampling PLL sits at $f_{\mathrm{BW}}$, like conv).
+Diamonds mark the engine's spur estimate in dBc
+(<code>PLL.phaseNoise(arch).spurs</code>) at the $f_{\mathrm{ref}}=3.6$-GHz offset, beyond the plotted
+noise span.</p>
+
+<h2>The six injection experiments</h2>
+
+<div id="injNote" class="warnbox" style="display:none">
+  <span class="callout-t">Note</span>
+  Charts 1–3 and 6 below always illustrate the <b>injection-locked PLL</b> — lock range, Adler trajectory,
+  injection strength and spurs are injection-specific phenomena, whatever is selected above. Charts 4 and 5
+  race the loops on the same random walk. Select <b>Injection-Locked PLL</b> above for a matching readout;
+  the other twelve architectures change the phase-noise plot, the readout and the ratio table.
+</div>
+
+<p>Each chart is one governing equation made live. What drives each, and what to look for:</p>
+<ol>
+  <li><b>Lock range vs strength</b> — Eq. 7 swept over $I_{\mathrm{inj}}/I_{\mathrm{osc}}$ at the current
+  $N$ and $Q$. At small ratios both curves are linear and the fundamental sits $\approx N\times$ above the
+  subharmonic; the marker is the live point (defaults: $0.50\to90.7$ MHz). Drag $N$ up and watch the
+  subharmonic curve sink as $1/N$ — the key limit on single-step high-$N$ injection.</li>
+  <li><b>Adler trajectory</b> — integrates $d\theta/dt=\Delta\omega-\omega_L\sin\theta$ over
+  $\approx50/\omega_L\approx88$ ns. Locked: $\theta$ settles exponentially to
+  $\theta_0=\sin^{-1}(\Delta\omega/\omega_L)$; try $\Delta f=60$ MHz $\to\theta_0=41.4^\circ$. Unlocked
+  ($|\Delta f|&gt;f_L$): monotone runaway. Forced pseudo: the trajectory wanders back and forth as the
+  control voltage sweeps the lock range.</li>
+  <li><b>Jitter vs strength</b> — the event-sampled AR(1) ratio
+  $\sigma_{\mathrm{PLL,VCO,inj}}/\sigma_{\mathrm{VCO,c2c}}=\sqrt{N/(2a_{\mathrm{inj}}(2-a_{\mathrm{inj}}))}$:
+  2.62 at the default $a_{\mathrm{inj}}=0.158$, falling to $\sqrt{N/2}=1.41$ at $a_{\mathrm{inj}}\to1$.
+  Even maximal pulling leaves $\sqrt N\,\sigma_T=42.4$ fs at the event samples — soft pull never out-cleans
+  the reset.</li>
+  <li><b>Random-walk race</b> — one noise draw, four correction policies, RMS in the legend. At the
+  defaults over the 2400-cycle window (600 injection events): free 0.47 ps, PLL-only 0.28 ps,
+  injection-only 0.066 ps, PLL + injection 0.065 ps. The PLL-only figure is window-limited — the loop's
+  time constant is $f_0/(2\pi f_{\mathrm{BW}})\approx1150$ cycles, half the window, so the walk has not
+  saturated; the NumPy section below runs it to steady state.</li>
+  <li><b>InjPLL vs MDLL</b> — same draw: 0.065 ps vs 0.020 ps. The reset truncates the walk to at most
+  $N$ cycles of accumulation; the sinusoidal pull only bends it back. Same goal, different math — AR(1)
+  pole vs hard truncation.</li>
+  <li><b>Spur / deterministic jitter</b> — locked: carrier plus the injection spur at
+  $\pm f_{\mathrm{ref}}$ (±3600 MHz) at the slider level. Pseudo-locking: the chart auto-zooms to the tone
+  cluster spaced $1/T_{\mathrm{cyc}}$. Paper Eq. 9 with the engine's loop constants:
+  $\Delta V=2f_L/K_{\mathrm{VCO}}=2\times90.7\ \mathrm{MHz}/0.9\ \mathrm{GHz/V}=0.20$ V,
+  $I_{\mathrm{eff}}=10\ \mu$A, so
+  $T_{\mathrm{cyc}}=2C_p\Delta V/I_{\mathrm{eff}}=2\times50\ \mathrm{pF}\times0.20\ \mathrm V/10\ \mu\mathrm A
+  =2.0\ \mu$s $\Rightarrow$ 0.50-MHz spacing.</li>
+</ol>
+
+<div class="chartgrid" id="chartGrid">
+  <div>
+    <div id="lockChart" class="chart short"></div>
+    <p class="figcap"><b>1 · Lock range vs injection strength</b> (Eqs. 6–7) — subharmonic ($/N$) vs
+    fundamental. Marker = current operating point ($0.50\to f_L=90.7$ MHz at the defaults).</p>
+  </div>
+  <div>
+    <div id="adlerChart" class="chart short"></div>
+    <p class="figcap"><b>2 · Phase-error trajectory</b> $\theta(t)$ from the Adler equation under the current
+    $\Delta f$ / pseudo setting. Dotted line = the fixed point $\theta_0$ when locked.</p>
+  </div>
+  <div>
+    <div id="jvsChart" class="chart short"></div>
+    <p class="figcap"><b>3 · Jitter vs injection strength</b> — AR(1) residual
+    $\sigma_{\mathrm{PLL,VCO,inj}}/\sigma_{\mathrm{VCO,c2c}}$ vs $a_{\mathrm{inj}}$. Marker = current
+    $a_{\mathrm{inj}}$ (0.158 at the defaults).</p>
+  </div>
+  <div>
+    <div id="rwChart" class="chart short"></div>
+    <p class="figcap"><b>4 · PLL-only vs injection-only vs PLL + injection</b> on the same random walk
+    (free-running walk dotted; RMS in ps in the legend).</p>
+  </div>
+  <div>
+    <div id="mdllChart" class="chart short"></div>
+    <p class="figcap"><b>5 · Injection-locked PLL vs MDLL</b> — soft sinusoidal pull vs hard reset on the
+    same noise draw; the reset truncates the walk, the pull only bends it.</p>
+  </div>
+  <div>
+    <div id="spurChart" class="chart short"></div>
+    <p class="figcap"><b>6 · Spur / deterministic jitter</b> — carrier, injection spur at
+    $\pm f_{\mathrm{ref}}$, and pseudo-lock tones spaced $1/T_{\mathrm{cyc}}$ (auto-zoomed) when the lock
+    is lost or forced pseudo.</p>
+  </div>
+</div>
+
+<h2>Live thirteen-architecture ratio table</h2>
+<p>The VCO-noise scoreboard at the current settings, straight from
+<code>PLL.jitterRatioTable</code>: $K_{\mathrm{arch}}=\sigma_{\mathrm{PLL,VCO}}/\sigma_{\mathrm{VCO,c2c}}$,
+the ratio to conventional, and the absolute residual for the current $\sigma_{\mathrm{VCO,c2c}}$. At the
+canonical point ($f_0=14.4$ GHz, $f_{\mathrm{ref}}=3.6$ GHz, $N=4$, $f_{\mathrm{BW}}=2$ MHz,
+$f_L\approx90.7$ MHz, FIR/DTC corner $f_{\mathrm{REF}}/4=900$ MHz, casc corner $f_{\mathrm{int}}/20=360$ MHz) it reproduces Page 16 exactly:
+$11.97$ / $11.97$ / $5.98$ / $5.35$ / $1.00$ / $1.78$ / $0.564$ / $0.564$ / $11.97$ / $11.97$ / $11.97$ / $0.892$,
+i.e. 359 / 359 / 179.5 / 160.6 / 30 / 53.3 / 16.9 / 16.9 / 359 / 359 / 359 / 26.8 fs. Note how decisively the wide-corner
+architectures win at this low $N$: the MDLL holds $0.084\times$, the injection-locked PLL
+$0.148\times$, and the two fractional-N loops — FIR-filtered and DTC-cancelled, riding the same widest
+corner of all — tie at $0.047\times$ conventional, while the cascaded PLL's split-N $360$-MHz corner lands it
+third-lowest at $0.075\times$. The reference-oversampling, all-digital and bang-bang PLLs all tie conv/sspll at
+$1.00\times$ here — their wins are purely on the optimum-bandwidth axis (input-side digital/nonlinear gain),
+invisible at fixed BW. The ranking is
+<b>FIR-FracN ≈ DTC-FracN &lt; Cascaded &lt; MDLL &lt; ILCM &lt; InjPLL ≪ FPEC ≲ AFPLL ≪ SSPLL ≈ OSPLL ≈ ADPLL ≈ BangBang ≈ Conventional</b>. At this
+<em>fixed</em> bandwidth the two fractional-N loops are the outright winners; the optimum-bandwidth replay
+of <a href="17-optimum-bandwidth.html">Page 17</a> is where the calibrated ILCM, InjPLL and MDLL pull back ahead and the
+oversampling, all-digital and bang-bang PLLs finally separate from conv. The highlighted row is the selected architecture.</p>
+
+<div class="tablewrap"><table>
+  <thead><tr><th>Architecture</th><th>$K_{\mathrm{arch}}$</th><th>vs conv</th><th>$\sigma_{\mathrm{PLL,VCO}}$</th></tr></thead>
+  <tbody id="ratioBody"></tbody>
+</table></div>
+
+<h2>Run it offline — NumPy checks of the engine</h2>
+<p>The simulator's random-walk race (charts 4–5) is thirty lines of NumPy. The script below reproduces it
+at the canonical point with the engine's exact update rules — per-cycle leaky integrator for the loop,
+sinusoidal pull every $N$ cycles for injection (SPEC Eq. A4), hard reset for the MDLL — runs long enough
+to reach steady state, and prints the measured RMS against the closed forms derived above. Run it as-is
+(only NumPy required):</p>
+
+<pre><code>import numpy as np
+# Canonical point: f0 = 14.4 GHz, fref = 3.6 GHz, N = 4, fBW = 2 MHz,
+# sigma_c2c = 30 fs  -&gt;  sigma_T = 21.2 fs,  f_L = 90.71 MHz (Eq. 7)
+f0, N, fBW, fL = 14.4e9, 4, 2.0e6, 90.71e6
+sigT  = 30e-15 / np.sqrt(2)          # per-period jitter [s]
+a_pll = 2*np.pi*fBW/f0               # per-cycle PLL leak      = 8.73e-4
+a_inj = 2*np.pi*fL*N/f0              # per-event pull          = 0.1583
+Tv    = 1.0/f0
+rng   = np.random.default_rng(1)
+M     = 400_000                      # VCO cycles (reaches steady state)
+x     = dict(none=0., conv=0., inj=0., pllInj=0., mdll=0.)
+s_all = dict.fromkeys(x, 0.0); s_ev = dict(inj=0., pllInj=0.)
+n_all = n_ev = 0
+for k in range(M):
+    e = rng.normal(0.0, sigT)
+    x['none']  += e                           # free-running walk
+    x['conv']   = (1-a_pll)*x['conv']   + e   # per-cycle leaky loop
+    x['pllInj'] = (1-a_pll)*x['pllInj'] + e
+    x['inj']   += e
+    x['mdll']  += e
+    if (k+1) % N == 0:                        # injection / reset event
+        if k &gt; M//10:
+            for kk in s_ev: s_ev[kk] += x[kk]**2
+            n_ev += 1
+        for kk in ('inj', 'pllInj'):          # soft sine pull (SPEC Eq. A4)
+            x[kk] -= a_inj*(Tv/(2*np.pi))*np.sin(2*np.pi*x[kk]/Tv)
+        x['mdll'] = 0.0                       # MDLL: hard reset to the clean edge
+    if k &gt; M//10:                          # skip the start-up transient
+        for kk in s_all: s_all[kk] += x[kk]**2
+        n_all += 1
+rms = lambda s, n: round(float(1e15*np.sqrt(s/n)), 1)     # -&gt; fs
+print('every-edge rms [fs]:', {k: rms(s_all[k], n_all) for k in s_all})
+print('event-sampled  [fs]:', {k: rms(s_ev[k], n_ev) for k in s_ev})
+print('AR(1) closed forms  : conv %.1f fs   inj %.1f fs' % (
+      1e15*sigT/np.sqrt(a_pll*(2-a_pll)),
+      1e15*sigT*np.sqrt(N/(a_inj*(2-a_inj)))))
+print('continuous (master) : conv 359 fs    inj 53.3 fs')
+</code></pre>
+
+<p>Measured output: every-edge RMS <code>conv 510.9</code>, <code>inj 71.2</code>,
+<code>pllInj 70.5</code>, <code>mdll 25.9</code> fs; event-sampled <code>inj 78.7</code> fs against the
+AR(1) prediction 78.6 fs — agreement to three figures. Three lessons sit in those numbers.
+<b>First</b>, sampling conventions matter at $O(1)$: the conventional loop measures 511 fs against the
+master formula's 359 fs — exactly the $2/\sqrt{2-a}\to\sqrt2$ discrete-vs-continuous factor, here applied
+to a per-cycle AR with $a=8.7\times10^{-4}$, and the same family of gap as injection's 78.6 vs 53.3 fs.
+<b>Second</b>, chart 4's PLL-only legend ($\approx0.28$ ps) is below this steady-state 0.51 ps because its
+2400-cycle window is only two loop time-constants long — finite-window jitter measurements undershoot for
+slow loops, a real lab effect. <b>Third</b>, the MDLL's every-edge figure
+$\sqrt{(N-1)/2}\,\sigma_T=26.0$ fs differs from both the site's $\tfrac12\sqrt N$ form (30 fs) and the
+exact event average $\tfrac12\sqrt{N+1}$ (33.5 fs) — at $N=4$, <em>where</em> in the reset cycle you
+sample is itself an $O(1)$ choice. All three forms agree as $N$ grows.</p>
+
+<p>The Adler experiment (chart 2) is even shorter. Forward-Euler the phase equation and test the three
+regimes at the canonical lock range:</p>
+
+<pre><code>import numpy as np
+# Adler equation at the canonical point: f_L = 90.71 MHz (Eq. 7)
+fL = 90.71e6; wL = 2*np.pi*fL
+for df in (0e6, 60e6, 120e6):                  # PVT offset trials
+    dw, th = 2*np.pi*df, 0.0
+    T = 50/wL; n = 4000; dt = T/n              # ~50 lock time-constants (88 ns)
+    for _ in range(n):
+        th += (dw - wL*np.sin(th))*dt          # dtheta/dt = dW - wL*sin(theta)
+    if abs(df) &lt; fL:
+        th0 = np.degrees(np.arcsin(dw/wL))     # fixed point sin(th0) = dW/wL
+        print('df=%4.0f MHz  LOCKED    theta(end)=%7.2f  theta0=%6.2f deg'
+              % (df/1e6, np.degrees(th), th0))
+    else:
+        print('df=%4.0f MHz  UNLOCKED  theta runs away: %8.0f deg'
+              % (df/1e6, np.degrees(th)))
+</code></pre>
+
+<p>Output: $\Delta f=0$ settles to $\theta_0=0^\circ$; 60 MHz settles to exactly
+$\sin^{-1}(60/90.71)=41.41^\circ$; 120 MHz has no fixed point and $\theta$ runs away at the beat rate
+$\sqrt{\Delta\omega^2-\omega_L^2}$ — about 2400° over the 88-ns window. That runaway is what the loop
+filter turns into the pseudo-locking voltage wander of chart 6.</p>
+
+<h2>Suggested experiments</h2>
+
+<div class="key"><span class="callout-t">The one formula to keep in view</span>
+$$ \sigma_{\mathrm{PLL,VCO,arch}} = K_{\mathrm{arch}}\,\sigma_{\mathrm{VCO,c2c}},
+\qquad K_{\mathrm{arch}} = c_{\mathrm{arch}}\sqrt{\dfrac{f_0}{f_{c,\mathrm{arch}}}} $$
+Every slider either moves an architecture's effective corner $f_{c,\mathrm{arch}}$ or feeds a floor that the
+master formula cannot see ($N\sigma_{\mathrm{inj}}$, spurs, mux mismatch). For the injection-locked PLL the
+corner is the lock range,
+$$ \omega_L = \frac{\omega_0}{2Q}\,
+\frac{I_{\mathrm{inj}}/(N I_{\mathrm{osc}})}{\sqrt{1-\big(I_{\mathrm{inj}}/(N I_{\mathrm{osc}})\big)^2}}, $$
+so injection strength, $Q$ and $N$ — not the loop filter — set how much VCO noise survives.
+</div>
+
+<ol>
+  <li><b>Weak injection</b> (preset, $I_{\mathrm{inj}}/I_{\mathrm{osc}}=0.03$): $f_L$ collapses to
+  5.4 MHz and $K_{\mathrm{inj}}$ climbs from 1.78 to 7.28, well on its way back to the conventional
+  11.97. Injection that cannot out-run the loop's own corner adds little.</li>
+  <li><b>Strong injection</b> (preset, 0.80): $f_L$ reaches 147 MHz and $K_{\mathrm{inj}}$ falls to 1.40,
+  approaching — but never beating — the MDLL's $\tfrac12\sqrt N=1.00$; chart 5 shows why on the same
+  noise draw. Injection pulling ≠ ideal reset.</li>
+  <li><b>PVT unlock</b> (preset): at strength 0.40 the lock range is 72 MHz; the preset parks
+  $\Delta f=120$ MHz outside it. The state tag flips, chart 2 loses its fixed point, chart 6 zooms into
+  pseudo tones spaced 0.62 MHz (the spacing is $1/T_{\mathrm{cyc}}\propto1/f_L$, so it sits above the
+  0.496 MHz of the full-strength defaults), and $\sigma_{\mathrm{total,min}}$ blows up — the engine adds the
+  pseudo-lock penalty exactly when $|\Delta f|&gt;f_L$.</li>
+  <li><b>Raise $N$ at fixed $f_0$</b>: drag $N$ from 4 to 20. The lock range shrinks as $1/N$
+  (90.7 → 18 MHz) so $K_{\mathrm{inj}}$ more than doubles (1.78 → 4.0), while the MDLL row grows as
+  $\tfrac12\sqrt N$ (1.00 → 2.2) — two different ways high multiplication ratios hurt, visible side by
+  side in the ratio table. This is why the paper cascades stages to keep per-stage $N$ small.</li>
+  <li><b>Skew the injection</b> to ±60°: $\omega_{\mathrm{inj}}=\omega_L\cos\theta_0$ halves
+  (90.7 → 45.4 MHz in the readout) and the DJ estimate grows — edge alignment is a first-order knob, not
+  a refinement.</li>
+  <li><b>MDLL mux mismatch</b> (preset): $r_{\mathrm{mux}}\!:1\!\to\!1.5$ degrades the MDLL row by
+  $\sqrt{1.5}=1.22$ and raises its edge-replacement spur in the phase-noise plot by
+  $10\log_{10}1.5=1.8$ dB.</li>
+  <li><b>VCO-noise dominant</b> (preset): $\sigma_{\mathrm{VCO,c2c}}=80$ fs, $\sigma_{\mathrm{in}}=20$ fs —
+  the thirteen loops separate exactly as Page 16's ranking:
+  FIR-FracN ≈ DTC-FracN &lt; Cascaded &lt; MDLL &lt; ILCM &lt; InjPLL ≪ FPEC ≲ AFPLL ≪ SSPLL ≈ OSPLL ≈ ADPLL ≈ BangBang ≈ Conventional.</li>
+  <li><b>Sweep the FIR rejection</b> (preset <em>FIR fractional-N</em>, then drag $\mathrm{Rej}$ from
+  20 to 80 dB): watch $\sigma_{\mathrm{total,min}}$ in the readout and the ΔΣ shoulder in the phase-noise
+  plot. At 20 dB the residual floor $20\ \mathrm{ps}\times10^{-20/20}=2$ ps swamps everything; by 50 dB
+  the readout is down to 91 fs; the paper's 62 dB sits just past the knee at 68 fs; from $\approx60$ dB on
+  the curve flattens at the loop's own $A/B$ optimum (65.7 fs at 80 dB) — every extra dB of resistor
+  precision buys less. The knee at $\approx$50–60 dB is where the floor
+  $\sigma_{\Delta\Sigma}10^{-\mathrm{Rej}/20}$ dips below the bandwidth trade-off, and it is why the paper
+  stopped at 62 dB. Note the fixed-vs-optimum contrast while you are here: at the fixed 2-MHz loop the FIR
+  loop's $K=0.564$ is the best of all thirteen (tied only by dtcqnc), yet its own optimum (116.4 MHz, 68 fs) does <em>not</em> beat
+  MDLL (64 fs) or InjPLL (59 fs) — the widest corner also admits the most input noise.</li>
+  <li><b>Sweep the DTC cancellation</b> (preset <em>DTC fractional-N</em>, then drag the DTC cancellation
+  slider from 20 to 80 dB): the dtcqnc row sits on firfn's $f_{\mathrm{REF}}/4$ corner, so its fixed-BW
+  $K=0.564$ <em>ties</em> firfn no matter where the cancellation lands — the slider moves only the
+  optimum-BW floor. At 20 dB the residual ΔΣ swamps it ($\sigma_{\mathrm{total,min}}=2.0$ ps); by 62 dB
+  (the Tasca/Markulić/Wu default) the readout reads 67.7 fs, within a femtosecond of firfn's 67.5 fs — the
+  CANCEL-vs-FILTER twins converge — and beyond $\approx65$ dB the curve flattens at the loop's own $A/B$
+  optimum (65.8 fs at 80 dB), now limited by the 4-fs DTC thermal floor, not the cancellation depth. Watch
+  the dtcqnc and firfn rows track each other in the ratio table the whole way.</li>
+  <li><b>Sweep the oversampling gain $G_{\mathrm{os}}$</b> (preset <em>Reference-oversampling</em>, then
+  drag $G_{\mathrm{os}}$ from 4 to 30): at fixed BW nothing moves — ospll's $K=11.97$ is pinned to conv,
+  because oversampling is purely input-side. The action is in $\sigma_{\mathrm{total,min}}$ /
+  $f_{\mathrm{BW,opt}}$: $\sigma_{\mathrm{in}}\to\sigma_{\mathrm{in}}/\sqrt{G_{\mathrm{os}}}$ lets the
+  optimum bandwidth climb, so the readout falls from 147 fs at 24 MHz ($G_{\mathrm{os}}=4$) to 111 fs at
+  42 MHz (the Seol &amp; Jang default 12) to 89 fs at 64 MHz ($G_{\mathrm{os}}=30$) — beating conv (208 fs)
+  and even sspll (133 fs), the strongest of the input-side family. But notice the floor it cannot cross:
+  even at $G_{\mathrm{os}}=30$ the 89 fs stays <em>above</em> the direct-VCO architectures' optimum (MDLL
+  64 fs, InjPLL 59 fs, the fractional-N twins $\approx$68 fs) — input-noise reduction lifts the BW ceiling
+  but never touches the VCO high-pass, so it asymptotes to the VCO-limited corner from above.</li>
+  <li><b>ADPLL vs SSPLL at optimum</b> (preset <em>All-digital</em>, then drag $G_{\mathrm{ADPLL}}$ from
+  4 to 30): like ospll the all-digital PLL is pinned to conv's $K=11.97$ at fixed BW — its win is the
+  noise-source swap (CP-current noise → low TDC quantization noise), purely input-side. The payoff is in
+  $\sigma_{\mathrm{total,min}}$: the fine/DTC-assisted TDC averages $\sigma_{\mathrm{in}}$ down by
+  $\sqrt{G_{\mathrm{ADPLL}}}$, so at the Staszewski default $G_{\mathrm{ADPLL}}=8$ the readout reaches
+  $\approx123$ fs at $\approx33$ MHz — <em>below</em> sspll's 133 fs, the best of the conv input-side
+  family at this point. Compare the two readouts side by side: same fixed-BW $K$, but the digital
+  reduction buys a higher optimum BW that beats the analog sampling loop. <a href="12-adpll.html">Page 12</a>
+  has the TDC-noise derivation.</li>
+  <li><b>Bang-bang nonlinear-gain caveat</b> (preset <em>Bang-bang</em>, then drag $G_{\mathrm{bb}}$ from
+  1 to 10): the 1-bit phase detector's huge small-signal gain collapses input-referred PD noise, so
+  $\sigma_{\mathrm{total,min}}$ falls from 158 fs at $G_{\mathrm{bb}}=3$ (the Da Dalt default, $\approx21$ MHz)
+  toward 117 fs at $G_{\mathrm{bb}}=10$. <b>The catch the master formula cannot see:</b> that gain is
+  <em>nonlinear</em> — it holds only while the input jitter is small relative to the bang-bang step, and a
+  limit-cycle / hunting floor $\sigma_{\mathrm{bb,hunt}}=12$ fs sits underneath. Raise $\sigma_{\mathrm{in}}$
+  and the effective $G_{\mathrm{bb}}$ would collapse in silicon (the engine holds it fixed) — treat the
+  slider as the small-signal bound, not a promise. <a href="13-bbpll.html">Page 13</a> covers the
+  amplitude dependence.</li>
+  <li><b>Cascaded: great fixed-BW $K$, modest optimum — sweep $N_1$</b> (preset <em>Cascaded</em>, then
+  drag $N_1$ from 2 to 4): the split-N output stage references $f_{\mathrm{int}}=N_1 f_{\mathrm{ref}}$, so
+  its VCO-suppression corner runs to $f_{\mathrm{int}}/20=N_1 f_{\mathrm{ref}}/20$ — 360 MHz at $N_1=2$,
+  giving the third-lowest fixed-BW $K=0.892$ on the whole board. But the <em>optimum</em> is only
+  $\approx179$ fs at $\approx16$ MHz: the intermediate-stage floor $\sigma_{\mathrm{int}}=40$ fs and the
+  reference-noise term (which falls only by $N^2/(N_1^2+N_2^2)=2$ at $N=4$) cap it. Drag $N_1\!:2\!\to\!4$
+  and watch the corner widen to 720 MHz ($K$ drops to 0.63) while the optimum barely moves at $N=4$ — the
+  split-N benefit grows with the <em>total</em> $N$, so this architecture pays off in the high-$N$ regime the
+  paper cascades for, not at our small canonical $N$. <a href="14-cascaded.html">Page 14</a> has the
+  two-stage budget.</li>
+  <li><b>Find the conventional optimum</b>: select Conventional and read the
+  $f_{\mathrm{BW,opt}}$ / $\sigma_{\mathrm{total,min}}$ pair — the readout reruns the full bandwidth
+  sweep ($f_{\mathrm{ref}}/2000$ to $f_{\mathrm{ref}}/20$) on every input. At the defaults it reports
+  208 fs at 11.6 MHz, against the analytic $f_{\mathrm{BW,opt}}=\sqrt{A/B}=12.0$ MHz (the 80-point log
+  grid lands on 11.6); the total at the 2-MHz default is $\sqrt{359^2+60^2}=364$ fs, so the optimum buys
+  $1.75\times$. One modeling caution before you drag $f_{\mathrm{BW}}$ itself: the engine anchors
+  $\sigma_{\mathrm{in}}$ at the <em>current</em> bandwidth ($B=\sigma_{\mathrm{in}}^2/f_{\mathrm{BW}}$),
+  so moving the slider re-scales the input-noise density and the reported optimum drifts with it — set
+  $\sigma_{\mathrm{in}}$ at the bandwidth where it was measured, then read the optimum. Then untick
+  <em>injection enabled</em> with InjPLL selected: its row collapses to the conventional 11.97 — the
+  loop alone is just a loop.</li>
+  <li><b>Dial in the paper's silicon</b>: tick the $f_L$ override and set chip A's <em>measured</em>
+  lock range of ≈25 MHz (Lee &amp; Wang) at our 14.4-GHz point:
+  $K=0.141\sqrt{14.4\times10^9/25\times10^6}=0.141\times24\approx3.39$ — a reminder that Eq. 7 is the
+  optimistic bound and silicon delivers 3–5× less range.</li>
+  <li><b>Double $Q$</b> (10 → 20): the lock range halves to 45.4 MHz and $K_{\mathrm{inj}}$ rises by
+  $\sqrt2$ to 2.51 — a high-$Q$ tank is great for free-running noise but resists being pulled. Watch
+  $\sigma_{\mathrm{VCO,c2c}}$ and $Q$ fight over the injpll row.</li>
+</ol>
+
+<div class="paper"><span class="callout-t">Paper anchor — Lee &amp; Wang, JSSC 2009</span>
+The injection defaults are calibrated to the paper, not invented: $Q\approx10$ and
+$I_{\mathrm{inj}}/I_{\mathrm{osc}}=0.5$ reproduce chip A's measured lock range — its 20-GHz VCO at
+$N=20$ from a 1-GHz crystal gives $f_L\approx25$ MHz from Eq. 7, matching the measurement — and the same
+calibration at our canonical $14.4$-GHz, $N=4$ point yields $f_L\approx90.7$ MHz. The spur default is
+chip A's measured −46 dBc at 1-GHz offset (chip B: −55 dBc at 2.5-GHz offset); the injection pulse is
+half a VCO period, 25 ps in the paper's 20-GHz silicon, 34.7 ps at our 14.4 GHz. The paper's
+pseudo-locking tones sit ≈1.8 MHz apart ($T_{\mathrm{cyc}}\approx0.55\,\mu$s at chip A's 25-MHz lock
+range); the same Eq.-9 loop constants at our 90.7-MHz lock range give
+$T_{\mathrm{cyc}}\approx2.0\,\mu$s ⇒ ≈0.50-MHz spacing. And keep the calibration honest: measured lock
+ranges run 3–5× below Eq. 7 in silicon — substrate pulling, internal noise and temperature drift all eat
+margin — with roughly ±105° of tolerable static phase offset before pseudo-locking.
+</div>
+
+<div class="paper"><span class="callout-t">Paper anchor — Kong &amp; Razavi, JSSC 2018</span>
+The FIR defaults are paper-calibrated too: a 35-tap, VCO-clocked FIR with 62-dB rejection at
+$f_{\mathrm{REF}}/2$ let the paper's 2.4-GHz fractional-N loop run at $\approx5.6$ MHz
+$=0.25\,f_{\mathrm{REF}}$ from a 22.6-MHz reference — without the FIR the ΔΣ noise caps the bandwidth at
+$\approx0.0007\,f_{\mathrm{REF}}$, so the filter buys $\approx357\times$ more. Measured:
+−121.4 dBc/Hz at 10-MHz offset, 1.5-ps RMS jitter, 10 mW in 45 nm, fractional spurs $\approx$−41 dBc and
+a reference spur $\approx$−60 dBc (the engine's firfn spur diamond). The same $0.25\,f_{\mathrm{REF}}$
+calibration at our canonical 3.6-GHz reference is what puts the corner at 900 MHz — and note that the
+no-FIR cap $0.0007\,f_{\mathrm{REF}}\approx2.5$ MHz lands almost exactly on the canonical 2-MHz loop:
+without the FIR, the fractional-N option would add nothing here.
+</div>
+
+<div class="note"><span class="callout-t">Where the models come from</span>
+The theory behind each control lives on the deep-dive pages: the Adler equation, lock range and
+pseudo-locking on <a href="08-injection-locked.html">Page 8</a>, the FIR fractional-N loop and its ΔΣ
+bookkeeping on <a href="09-fir-fractional-n.html">Page 9</a>, the DTC quantization-noise-cancellation
+fractional-N loop on <a href="10-dtc-fractional-n.html">Page 10</a>, the reference-oversampling PLL on
+<a href="11-reference-oversampling.html">Page 11</a>, the all-digital (TDC-based) PLL on
+<a href="12-adpll.html">Page 12</a>, the bang-bang / 1-bit-PD digital PLL on
+<a href="13-bbpll.html">Page 13</a>, the cascaded / two-stage split-N PLL on
+<a href="14-cascaded.html">Page 14</a>, the fixed-bandwidth scoreboard on
+<a href="16-fixed-bandwidth.html">Page 16</a>, the optimum-bandwidth trade on
+<a href="17-optimum-bandwidth.html">Page 17</a>, and every engine formula with its SPEC reference on
+<a href="20-appendix.html">Page 20</a>.
+</div>
+
+<!-- ===== shared script stack (identical on every page) ===== -->
+<script src="vendor/plotly/plotly.min.js" charset="utf-8"></script>
+<script defer src="vendor/katex/katex.min.js"></script>
+<script defer src="vendor/katex/contrib/auto-render.min.js"></script>
+<script src="js/pll-core.js"></script>
+<script src="js/charts.js"></script>
+<script src="js/nav.js"></script>
+<script defer src="js/katex-setup.js"></script>
+<!-- PAGE SCRIPT -->
+<script>
+/* page-specific chart drawing. Runs after nav.js has restructured the body.
+   Chart divs keep their ids. Use PLL.* (engine) + PLLCharts.* (theme). */
+(function () {
+  var C = PLL.COLORS, L = PLL.LABELS, DIM = PLLCharts.DIM;
+  var arch = 'injpll', injOn = true, pseudoOn = false;
+  var $ = function (id) { return document.getElementById(id); };
+  var drawn = {};
+  var CTRL = ['f0', 'N', 'fBW', 'sigmaC2C', 'sigmaIn', 'Q', 'Aff', 'beta', 'rmux', 'firRej',
+              'dtcCancel', 'osGain', 'adpllGin', 'bbGin', 'cascN1', 'ilcmDoubler',
+              'istr', 'fLovr', 'dfreq', 'sigmaInj', 'pw', 'skew', 'spur'];
+
+  // control defaults derived from the engine, never hand-typed (units: GHz/MHz/fs)
+  var DV = {
+    f0: PLL.defaults.f0 / 1e9, N: PLL.defaults.N, fBW: PLL.defaults.fBW / 1e6,
+    sigmaC2C: PLL.defaults.sigmaC2C * 1e15, sigmaIn: PLL.defaults.sigmaIn * 1e15,
+    Q: PLL.defaults.Q, Aff: PLL.defaults.Aff, beta: PLL.defaults.betaFpec,
+    rmux: PLL.defaults.rMux, istr: PLL.defaults.IinjOverIosc, dfreq: 0,
+    sigmaInj: PLL.defaults.sigmaInj * 1e15, pw: PLL.defaults.pulseW, skew: 0,
+    spur: PLL.defaults.refSpur_dBc, firRej: PLL.defaults.firRej_dB,
+    dtcCancel: PLL.defaults.dtcCancel_dB, osGain: PLL.defaults.osGain,
+    adpllGin: PLL.defaults.adpllGin, bbGin: PLL.defaults.bbGin, cascN1: PLL.defaults.cascN1,
+    ilcmDoubler: PLL.defaults.ilcmDoubler
+  };
+  var FLOVR_MIN = 2, FLOVR_MAX = 250;          // MHz, matches the slider markup
+
+  function react(div, traces, opts) {
+    if (!drawn[div]) { PLLCharts.plot(div, traces, opts); drawn[div] = true; }
+    else Plotly.react(div, traces, PLLCharts.baseLayout(opts), PLLCharts.CONFIG);
+  }
+
+  function params() {
+    var f0 = +$('f0').value * 1e9, N = +$('N').value, fref = f0 / N, Q = +$('Q').value;
+    var p = {
+      f0: f0, N: N, fref: fref, fBW: +$('fBW').value * 1e6,
+      sigmaC2C: +$('sigmaC2C').value * 1e-15, sigmaIn: +$('sigmaIn').value * 1e-15,
+      sigmaInj: +$('sigmaInj').value * 1e-15, Q: Q,
+      Aff: +$('Aff').value, betaFpec: +$('beta').value, rMux: +$('rmux').value,
+      IinjOverIosc: +$('istr').value, dFreq: +$('dfreq').value * 1e6,
+      pulseW: +$('pw').value, thetaSkew: +$('skew').value * Math.PI / 180,
+      injEnable: injOn, refSpur_dBc: +$('spur').value, pseudoMode: pseudoOn,
+      firRej_dB: +$('firRej').value,
+      dtcCancel_dB: +$('dtcCancel').value, osGain: +$('osGain').value,
+      adpllGin: +$('adpllGin').value, bbGin: +$('bbGin').value, cascN1: +$('cascN1').value,
+      ilcmDoubler: +$('ilcmDoubler').value
+    };
+    if ($('fLovrOn').checked) {
+      // f_L override: invert Eq. 7 so lockRange()/adlerSim()/spurModel() stay consistent
+      var flo = +$('fLovr').value * 1e6;
+      var g = 2 * Q * flo / f0, re = g / Math.sqrt(1 + g * g);
+      p.fLoverride = flo;
+      p.IinjOverIosc = Math.min(0.999 * N, N * re);
+    }
+    return p;
+  }
+
+  function syncLabels(p) {
+    var ovr = $('fLovrOn').checked;
+    $('vf0').textContent = (p.f0 / 1e9).toFixed(1) + ' GHz';
+    $('vN').textContent = p.N;
+    $('vfref').textContent = (p.fref / 1e9).toFixed(2) + ' GHz';
+    $('vfBW').textContent = (p.fBW / 1e6).toFixed(1) + ' MHz';
+    $('vc2c').textContent = (p.sigmaC2C * 1e15).toFixed(0) + ' fs';
+    $('vin').textContent = (p.sigmaIn * 1e15).toFixed(0) + ' fs';
+    $('vQ').textContent = p.Q;
+    $('vAff').textContent = p.Aff.toFixed(1);
+    $('vbeta').textContent = p.betaFpec.toFixed(1);
+    $('vrmux').textContent = p.rMux.toFixed(2);
+    $('vfrej').textContent = p.firRej_dB.toFixed(0) + ' dB';
+    $('vdtc').textContent = p.dtcCancel_dB.toFixed(0) + ' dB';
+    $('vosg').textContent = p.osGain.toFixed(0);
+    $('vadg').textContent = p.adpllGin.toFixed(0);
+    $('vbbg').textContent = p.bbGin.toFixed(1);
+    $('vcn1').textContent = p.cascN1.toFixed(0);
+    $('vild').textContent = p.ilcmDoubler.toFixed(0);
+    $('vistr').textContent = p.IinjOverIosc.toFixed(2) + (ovr ? ' (equiv.)' : '');
+    $('istr').disabled = ovr;
+    $('fLovr').disabled = !ovr;
+    if (!ovr) $('fLovr').value = Math.max(FLOVR_MIN, Math.min(FLOVR_MAX, PLL.fL(p) / 1e6));
+    $('vfL').textContent = (PLL.fL(p) / 1e6).toFixed(1) + ' MHz' + (ovr ? ' (override)' : ' (Eq. 7)');
+    $('vdf').textContent = (p.dFreq / 1e6).toFixed(1) + ' MHz';
+    $('vsinj').textContent = (p.sigmaInj * 1e15).toFixed(1) + ' fs';
+    $('vpw').textContent = p.pulseW.toFixed(2);
+    $('vskew').textContent = (+$('skew').value).toFixed(0) + '°';
+    $('vspur').textContent = p.refSpur_dBc + ' dBc';
+  }
+
+  function readout(p, sm) {
+    var k = PLL.kArch(arch, p), sv = PLL.sigmaVco(arch, p), opt = PLL.optimumBW(arch, p);
+    var state = pseudoOn ? '<span class="tag bad">pseudo-locking (forced)</span>'
+      : !injOn ? '<span class="tag mid">injection off</span>'
+      : sm.locked ? '<span class="tag good">locked</span>'
+      : '<span class="tag bad">unlocked → pseudo-locking</span>';
+    var r = [
+      ['Architecture', L[arch]],
+      ['K = σ_PLL,VCO / σ_c2c', k.toFixed(2)],
+      ['f_c,arch (VCO HP corner)', (PLL.fcArch(arch, p) / 1e6).toFixed(1) + ' MHz'],
+      ['σ_PLL,VCO', (sv * 1e15).toFixed(0) + ' fs'],
+      ['σ_total,min', (opt.sigmaTotalMin * 1e15).toFixed(0) + ' fs'],
+      ['f_BW,opt', (opt.fBWopt / 1e6).toFixed(1) + ' MHz'],
+      ['f_L', (PLL.fL(p) / 1e6).toFixed(1) + ' MHz'],
+      ['a_inj', PLL.aInj(p).toFixed(3)],
+      ['ω_inj/2π = f_L·cos θ0', (sm.wInjEff_Hz / 1e6).toFixed(1) + ' MHz'],
+      ['θ0 (incl. skew)', sm.theta0_deg.toFixed(1) + '°'],
+      ['DJ (skew + pulse width)', sm.djic_ps.toFixed(2) + ' ps'],
+      ['Pseudo-tone Δ = 1/T_cyc', (sm.pseudoToneSpacing_Hz / 1e6).toFixed(2) + ' MHz']
+    ];
+    if (arch === 'firfn') {
+      var dsmFloor = PLL.defaults.sigmaDSMbase * Math.pow(10, -p.firRej_dB / 20);
+      r.push(['FIR rejection at f_REF/2', p.firRej_dB.toFixed(0) + ' dB']);
+      r.push(['σ_ΔΣ residual floor', (dsmFloor * 1e15).toFixed(1) + ' fs']);
+    }
+    if (arch === 'dtcqnc') {
+      var dtcRes = PLL.defaults.sigmaDSMbase * Math.pow(10, -p.dtcCancel_dB / 20);
+      var dtcFloor = Math.sqrt(dtcRes * dtcRes + PLL.defaults.dtcThermal * PLL.defaults.dtcThermal);
+      r.push(['DTC cancellation depth', p.dtcCancel_dB.toFixed(0) + ' dB']);
+      r.push(['σ_DTC residual floor', (dtcFloor * 1e15).toFixed(1) + ' fs']);
+    }
+    if (arch === 'ospll') {
+      r.push(['Oversampling gain G_os', p.osGain.toFixed(0)]);
+    }
+    if (arch === 'adpll') {
+      r.push(['ADPLL input-noise G_ADPLL', p.adpllGin.toFixed(0)]);
+      r.push(['ADPLL reference spur', PLL.defaults.adpllSpur_dBc + ' dBc']);
+    }
+    if (arch === 'bbpll') {
+      r.push(['Bang-bang gain G_bb', p.bbGin.toFixed(1)]);
+      r.push(['σ_bb,hunt (limit-cycle floor)', (PLL.defaults.bbHunt * 1e15).toFixed(1) + ' fs']);
+    }
+    if (arch === 'casc') {
+      r.push(['Cascade N1 / N2', p.cascN1.toFixed(0) + ' / ' + (p.N / p.cascN1).toFixed(0)]);
+      r.push(['f_int = N1·f_ref', (p.cascN1 * p.fref / 1e9).toFixed(2) + ' GHz']);
+      r.push(['σ_int (inter-stage floor)', (PLL.defaults.cascInterJit * 1e15).toFixed(1) + ' fs']);
+    }
+    if (arch === 'ilcm') {
+      r.push(['Reference doubler ×', p.ilcmDoubler.toFixed(0)]);
+      r.push(['VCO corner = doubler·f_L', (PLL.fcArch('ilcm', p) / 1e6).toFixed(0) + ' MHz']);
+      r.push(['Calibrated reference spur', PLL.defaults.ilcmCalSpur_dBc + ' dBc']);
+      r.push(['Injection-source floor N·σ_inj', (p.N * p.sigmaInj * 1e15).toFixed(0) + ' fs']);
+    }
+    $('readout').innerHTML = r.map(function (x) {
+      return '<div class="r"><span>' + x[0] + '</span><b>' + x[1] + '</b></div>';
+    }).join('') + '<div class="r"><span>Injection state</span>' + state + '</div>';
+  }
+
+  function ratioTable(p) {
+    $('ratioBody').innerHTML = PLL.jitterRatioTable(p).map(function (r) {
+      var hot = r.arch === arch;
+      return '<tr' + (hot ? ' style="background:rgba(127,127,127,.12)"' : '') +
+        '><td><span class="chip c-' + r.arch + '"></span>' +
+        (hot ? '<b>' + L[r.arch] + '</b>' : L[r.arch]) + '</td><td>' + r.K.toFixed(2) +
+        '</td><td>' + r.rel.toFixed(2) + '×</td><td>' + (r.sigma * 1e15).toFixed(0) + ' fs</td></tr>';
+    }).join('');
+  }
+
+  function mainPN(p) {
+    var sel = PLL.phaseNoise(arch, p), cv = PLL.phaseNoise('conv', p);
+    var traces = [
+      { x: sel.f, y: sel.free, name: 'free-running VCO', mode: 'lines', line: { color: '#5c6b7a', width: 1.4, dash: 'dash' } },
+      { x: cv.f, y: cv.L, name: 'Conventional', mode: 'lines', line: { color: C.conv, width: 1.8 } },
+      { x: sel.f, y: sel.L, name: L[arch], mode: 'lines', line: { color: C[arch], width: 2.6 } }
+    ];
+    if (sel.spurs.length) traces.push({
+      x: sel.spurs.map(function (s) { return s.f; }),
+      y: sel.spurs.map(function (s) { return s.dBc; }),
+      name: 'spurs (dBc)', mode: 'markers', marker: { color: C[arch], size: 10, symbol: 'diamond' }
+    });
+    // NB (vendored Plotly 2.27): on log axes, SHAPES and ANNOTATIONS both take
+    // log10 x values (site convention — see charts.js and every other page).
+    var shapes = [PLLCharts.vline(Math.log10(p.fBW), C.conv)];
+    var anns = [PLLCharts.ann(Math.log10(p.fBW), 0.06, 'f_BW', C.conv)];
+    if (arch === 'injpll' && injOn) {
+      shapes.push(PLLCharts.vline(Math.log10(PLL.fL(p)), C.injpll, 'dash'));
+      anns.push(PLLCharts.ann(Math.log10(PLL.fL(p)), 0.14, 'f_L', C.injpll));
+    }
+    if (arch === 'firfn') {
+      var fcFir = PLL.fcArch('firfn', p);
+      shapes.push(PLLCharts.vline(Math.log10(fcFir), C.firfn, 'dash'));
+      anns.push(PLLCharts.ann(Math.log10(fcFir), 0.14, 'f_REF/4', C.firfn));
+    }
+    if (arch === 'dtcqnc') {
+      var fcDtc = PLL.fcArch('dtcqnc', p);
+      shapes.push(PLLCharts.vline(Math.log10(fcDtc), C.dtcqnc, 'dash'));
+      anns.push(PLLCharts.ann(Math.log10(fcDtc), 0.14, 'f_REF/4', C.dtcqnc));
+    }
+    react('mainPN', traces, { x: { type: 'log', title: 'Offset frequency (Hz)' },
+      y: { title: 'L(f) (dBc/Hz)' }, legendH: true, shapes: shapes, annotations: anns });
+  }
+
+  function lockChart(p) {
+    var d = PLL.lockRangeVsStrength(p);
+    react('lockChart', [
+      { x: d.r, y: d.fL_fund.map(function (v) { return v / 1e6; }), name: 'fundamental', mode: 'lines', line: { color: '#6b7a8a', width: 1.6 } },
+      { x: d.r, y: d.fL_sub.map(function (v) { return v / 1e6; }), name: 'subharmonic (N=' + p.N + ')', mode: 'lines', line: { color: C.injpll, width: 2.4 } },
+      { x: [p.IinjOverIosc], y: [PLL.fL(p) / 1e6], mode: 'markers', marker: { color: '#fff', size: 9 }, showlegend: false, name: 'now' }
+    ], { x: { title: 'I_inj / I_osc' }, y: { title: 'f_L (MHz)', type: 'log' }, legendH: true });
+  }
+
+  function adlerChart(p) {
+    var s = PLL.adlerSim(p);
+    var t = s.t.map(function (v) { return v * 1e9; });
+    var th = s.theta.map(function (v) { return v * 180 / Math.PI; });
+    var col = s.state === 'locked' ? C.mdll : s.state === 'pseudo' ? '#ff6b6b' : '#ffcc66';
+    var shapes = [], anns = [PLLCharts.ann(t[Math.floor(t.length * 0.5)], 0.92, s.state.toUpperCase(), col)];
+    if (s.theta0 != null) {
+      var d0 = s.theta0 * 180 / Math.PI;
+      shapes.push({ type: 'line', xref: 'paper', x0: 0, x1: 1, yref: 'y', y0: d0, y1: d0,
+        line: { color: C.injpll, width: 1.1, dash: 'dot' } });
+      anns.push(PLLCharts.ann(t[Math.floor(t.length * 0.78)], 0.10, 'θ0 = ' + d0.toFixed(1) + '°', C.injpll));
+    }
+    react('adlerChart', [{ x: t, y: th, mode: 'lines', line: { color: col, width: 2.2 }, name: s.state }],
+      { x: { title: 'time (ns)' }, y: { title: 'θ (deg)' }, showlegend: false, shapes: shapes, annotations: anns });
+  }
+
+  function jvsChart(p) {
+    var d = PLL.jitterVsStrength(p), a = PLL.aInj(p);
+    var rNow = Math.sqrt(p.N / (a * (2 - a))) / Math.SQRT2; // AR(1) steady state, SPEC §3.3
+    react('jvsChart', [
+      { x: d.a, y: d.ratio, mode: 'lines', line: { color: C.injpll, width: 2.4 }, name: 'σ/σ_c2c' },
+      { x: [a], y: [rNow], mode: 'markers', marker: { color: '#fff', size: 9 }, showlegend: false, name: 'now' }
+    ], { x: { title: 'a_inj (per-pulse pull)' }, y: { title: 'σ_PLL,VCO,inj / σ_c2c' }, showlegend: false });
+  }
+
+  function rwCharts(p) {
+    var d = PLL.rwInjectionSim(p);
+    react('rwChart', [
+      { x: d.t, y: d.series.none, name: 'free (' + d.rms.none.toFixed(2) + ' ps)', mode: 'lines', line: { color: '#5c6b7a', width: 1.1, dash: 'dot' } },
+      { x: d.t, y: d.series.conv, name: 'PLL only (' + d.rms.conv.toFixed(2) + ' ps)', mode: 'lines', line: { color: C.conv, width: 1.5 } },
+      { x: d.t, y: d.series.inj, name: 'injection only (' + d.rms.inj.toFixed(2) + ' ps)', mode: 'lines', line: { color: '#ffcc66', width: 1.5 } },
+      { x: d.t, y: d.series.pllInj, name: 'PLL + injection (' + d.rms.pllInj.toFixed(2) + ' ps)', mode: 'lines', line: { color: C.injpll, width: 2.2 } }
+    ], { x: { title: 'VCO cycle' }, y: { title: 'timing error (ps)' }, legendH: true });
+    react('mdllChart', [
+      { x: d.t, y: d.series.none, name: 'free (' + d.rms.none.toFixed(2) + ' ps)', mode: 'lines', line: { color: '#5c6b7a', width: 1.1, dash: 'dot' } },
+      { x: d.t, y: d.series.pllInj, name: 'PLL + injection (' + d.rms.pllInj.toFixed(2) + ' ps)', mode: 'lines', line: { color: C.injpll, width: 2.2 } },
+      { x: d.t, y: d.series.mdll, name: 'MDLL reset (' + d.rms.mdll.toFixed(2) + ' ps)', mode: 'lines', line: { color: C.mdll, width: 2 } }
+    ], { x: { title: 'VCO cycle' }, y: { title: 'timing error (ps)' }, legendH: true });
+  }
+
+  function spurChart(p, sm, pseudoNow) {
+    var frefM = p.fref / 1e6, sp = sm.pseudoToneSpacing_Hz / 1e6, xs = [], ys = [];
+    function stem(off, lvl) { xs.push(off, off, null); ys.push(-120, lvl, null); }
+    stem(0, 0);
+    // pseudo mode auto-zooms to the tone cluster; locked mode shows the ±f_ref spur
+    var xmax = pseudoNow ? sp * 7.5 : frefM * 1.15;
+    if (injOn && !pseudoNow) { stem(frefM, p.refSpur_dBc); stem(-frefM, p.refSpur_dBc); }
+    if (pseudoNow) {
+      for (var kk = 1; kk <= 6; kk++) { var lv = -28 - kk * 6; stem(kk * sp, lv); stem(-kk * sp, lv); }
+    }
+    var traces = [
+      { x: xs, y: ys, mode: 'lines', line: { color: C.injpll, width: 1.6 }, name: 'tones' },
+      { x: [-xmax, xmax], y: [-118, -118], mode: 'lines', line: { color: DIM, width: 1, dash: 'dot' }, name: 'noise floor' }
+    ];
+    var anns = [];
+    if (pseudoNow) {
+      anns.push(PLLCharts.ann(sp * 2, 0.78, 'pseudo tones, Δ = ' + sp.toFixed(2) + ' MHz', '#ff6b6b'));
+      if (injOn) anns.push(PLLCharts.ann(0, 0.95, 'inj spur at ±' + frefM.toFixed(0) + ' MHz off-scale', DIM));
+    } else if (injOn) {
+      anns.push(PLLCharts.ann(frefM, 0.5, 'inj spur ' + p.refSpur_dBc + ' dBc', C.injpll));
+    }
+    react('spurChart', traces, { x: { title: 'offset from carrier (MHz)', range: [-xmax * 1.05, xmax * 1.05] },
+      y: { title: 'dBc', range: [-120, 8] }, showlegend: false, annotations: anns });
+  }
+
+  function toHash() {
+    var parts = ['a=' + arch, 'inj=' + (injOn ? 1 : 0), 'ps=' + (pseudoOn ? 1 : 0),
+                 'flo=' + ($('fLovrOn').checked ? 1 : 0)];
+    CTRL.forEach(function (id) { parts.push(id + '=' + $(id).value); });
+    try { history.replaceState(null, '', '#' + parts.join('&')); } catch (e) {}
+  }
+  function fromHash() {
+    var h = location.hash.replace(/^#/, ''); if (!h) return;
+    var kv = {};
+    h.split('&').forEach(function (s) { var i = s.indexOf('='); if (i > 0) kv[s.slice(0, i)] = decodeURIComponent(s.slice(i + 1)); });
+    if (kv.a && PLL.ARCHS.indexOf(kv.a) >= 0) arch = kv.a;
+    CTRL.forEach(function (id) { if (kv[id] != null) $(id).value = kv[id]; });
+    if (kv.inj != null) { injOn = kv.inj === '1'; $('injEnable').checked = injOn; $('injPanel').classList.toggle('off', !injOn); }
+    if (kv.ps != null) { pseudoOn = kv.ps === '1'; $('pseudo').checked = pseudoOn; }
+    if (kv.flo != null) $('fLovrOn').checked = kv.flo === '1';
+    setArch(arch);
+  }
+
+  function render() {
+    var p = params(), sm = PLL.spurModel(p);
+    syncLabels(p); readout(p, sm); ratioTable(p);
+    var pseudoNow = injOn && (pseudoOn || !sm.locked);
+    $('pseudoBanner').style.display = pseudoNow ? '' : 'none';
+    $('injNote').style.display = (arch === 'injpll' || arch === 'ilcm') ? 'none' : '';
+    $('chartGrid').style.opacity = (arch === 'injpll' || arch === 'ilcm') ? '1' : '0.85';
+    mainPN(p); lockChart(p); adlerChart(p); jvsChart(p); rwCharts(p); spurChart(p, sm, pseudoNow);
+    toHash();
+  }
+
+  function setArch(a) {
+    arch = a;
+    Array.prototype.forEach.call(document.querySelectorAll('#archSeg button'), function (b) {
+      b.classList.toggle('on', b.getAttribute('data-a') === a);
+    });
+  }
+  function setVals(o) { Object.keys(o).forEach(function (k) { if ($(k)) $(k).value = o[k]; }); }
+  function injReset() {
+    injOn = true; pseudoOn = false;
+    $('injEnable').checked = true; $('pseudo').checked = false; $('fLovrOn').checked = false;
+    $('injPanel').classList.remove('off');
+  }
+  var PRESETS = {
+    reset:  function () { setArch('injpll'); injReset(); setVals(DV); },
+    strong: function () { setArch('injpll'); injReset(); setVals({ istr: 0.80, dfreq: 0, sigmaInj: 2 }); },
+    weak:   function () { setArch('injpll'); injReset(); setVals({ istr: 0.03, dfreq: 0, sigmaInj: 3 }); },
+    pseudo: function () { setArch('injpll'); injReset(); pseudoOn = true; $('pseudo').checked = true; setVals({ istr: 0.40, dfreq: 10, skew: 60 }); },
+    pvt:    function () { setArch('injpll'); injReset(); setVals({ istr: 0.40, dfreq: 120 }); },
+    vco:    function () { setVals({ sigmaC2C: 80, sigmaIn: 20 }); },
+    mdll:   function () { setArch('mdll'); setVals({ N: DV.N, fBW: DV.fBW, sigmaC2C: DV.sigmaC2C, rmux: 1 }); },
+    mux:    function () { setArch('mdll'); setVals({ rmux: 1.5 }); },
+    fir:    function () { setArch('firfn'); setVals({ N: DV.N, fBW: DV.fBW, firRej: DV.firRej }); },
+    dtc:    function () { setArch('dtcqnc'); setVals({ N: DV.N, fBW: DV.fBW, dtcCancel: DV.dtcCancel }); },
+    osp:    function () { setArch('ospll'); setVals({ N: DV.N, fBW: DV.fBW, osGain: DV.osGain }); },
+    adpll:  function () { setArch('adpll'); setVals({ N: DV.N, fBW: DV.fBW, adpllGin: DV.adpllGin }); },
+    bbpll:  function () { setArch('bbpll'); setVals({ N: DV.N, fBW: DV.fBW, bbGin: DV.bbGin }); },
+    casc:   function () { setArch('casc'); setVals({ N: DV.N, fBW: DV.fBW, cascN1: DV.cascN1 }); },
+    ilcm:   function () { setArch('ilcm'); injReset(); setVals({ N: DV.N, fBW: DV.fBW, ilcmDoubler: DV.ilcmDoubler, istr: 0.5, dfreq: 0, sigmaInj: 3 }); }
+  };
+  Array.prototype.forEach.call(document.querySelectorAll('#presetSeg button'), function (b) {
+    b.addEventListener('click', function () { PRESETS[b.getAttribute('data-preset')](); render(); });
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('#archSeg button'), function (b) {
+    b.addEventListener('click', function () { setArch(b.getAttribute('data-a')); render(); });
+  });
+  CTRL.forEach(function (id) { $(id).addEventListener('input', render); });
+  $('injEnable').addEventListener('change', function () { injOn = this.checked; $('injPanel').classList.toggle('off', !injOn); render(); });
+  $('pseudo').addEventListener('change', function () { pseudoOn = this.checked; render(); });
+  $('fLovrOn').addEventListener('change', render);
+
+  setVals(DV);          // boot at the engine's canonical defaults, then honor any shared URL
+  fromHash();
+  render();
+})();
+</script>
+</body>
+</html>
