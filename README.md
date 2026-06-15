@@ -47,6 +47,8 @@ light/dark theme toggle in the sidebar; every English page has a byte-for-byte C
 - `18 modern-digital-landscape` — frontier survey: full-rate sampling and what the master formula misses
 - `19 simulator` — interactive simulator (all thirteen, full injection / calibration controls, shareable URL)
 - `20 appendix` — formula compendium, engine API, runnable Python/JS, references
+- `21 modulation-bandwidth` — the *signal* axis: max-flat reference & divider-control 3-dB bandwidth per
+  architecture (fractional-N reaches `f_ref/4`; reset/injection have no divider-modulation path), + two-point modulation
 
 ## Layout
 

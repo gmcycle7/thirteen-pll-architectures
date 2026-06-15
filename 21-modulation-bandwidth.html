@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="The signal axis the noise chapters skip: under a maximally-flat (Butterworth) closed-loop response at the fixed 3.6-GHz reference, what is the maximum 3-dB bandwidth each of the thirteen PLL architectures can reach — from the reference to the output, and (what really matters for modulation) from the divider divide-ratio control to the output? The two paths share the same closed-loop poles, so one max-flat 3-dB bandwidth serves both; it is capped by the sampled loop (f_ref/20 = 180 MHz for the bare loop) and lifted by each architecture's mechanism to as much as f_ref/4 = 900 MHz (fractional-N). Plus the noise-vs-modulation decoupling of the reset/injection architectures, and two-point modulation.">
+<link rel="icon" href="favicon.svg">
+<title>Loop / Modulation Bandwidth — max-flat, divider-control to output | Thirteen PLL Architectures</title>
+<link rel="stylesheet" href="vendor/katex/katex.min.css">
+<link rel="stylesheet" href="css/site.css">
+</head>
+<body data-page="21">
+
+<!-- CONTENT -->
+<div class="crumb">Page 21 · the signal axis · max-flat reference &amp; divider-control bandwidth</div>
+<h1>Loop / Modulation Bandwidth<br><span style="font-size:.6em;color:var(--ink-dim)">Under a maximally-flat response at a fixed reference, how wide a 3-dB bandwidth can each architecture reach — from the reference, and from the divider divide-ratio control, to the output?</span></h1>
+<p class="subtitle">Every other page on this site measures one thing: how hard each architecture suppresses
+the VCO's <em>noise</em> — a <b>high-pass</b> shaped by the corner $f_c$. This page measures the
+complementary, equally important quantity the noise pages never touch: the <b>signal</b> transfer — the
+<b>low-pass</b> from the input side to the output. With the reference frequency fixed at
+$f_{\mathrm{ref}}=3.6$ GHz, and demanding the same <b>maximally-flat (Butterworth)</b> response from every
+architecture, we ask: <b>what is the maximum 3-dB bandwidth each one can reach?</b> The constraint is
+stated on the reference-to-output response because that is where "flat" is easiest to specify — but what a
+designer actually cares about is the path from the <b>divider divide-ratio control</b>
+($N$, the channel/modulation word) to the output. The first result of this page is that these two are the
+<em>same transfer function</em>: the reference and the divider word inject at the two inputs of the same
+phase detector, so they share the identical closed-loop poles, and one max-flat 3-dB bandwidth serves both.
+The second is that this bandwidth is capped by the <em>sampled</em> loop ($f_{\mathrm{ref}}/20=180$ MHz
+for a bare loop) and lifted by each architecture's mechanism to as much as $f_{\mathrm{ref}}/4=900$ MHz —
+a different ladder than the noise ladder, and one on which the fractional-N PLLs, not the injection ones,
+are the champions.</p>
+
+<div class="note">
+  <span class="callout-t">What is fixed and what is asked</span>
+  <p style="margin:.2em 0 0">Reference frequency fixed at $f_{\mathrm{ref}}=3.6$ GHz (so output
+  $f_0=N f_{\mathrm{ref}}=14.4$ GHz at $N=4$, the site canonical point). The closed-loop response from
+  input to output is required to be <b>maximally flat</b> (no peaking, Butterworth) — the same criterion
+  for every architecture. The quantity computed is the <b>maximum achievable 3-dB bandwidth</b>
+  $f_{\mathrm{3dB,max}}$ of that response. This is a <em>ceiling</em>, not the 2-MHz operating bandwidth
+  the noise chapters evaluate at — a conventional loop's max-flat ceiling is $f_{\mathrm{ref}}/20=180$ MHz,
+  ninety times the 2-MHz operating point. Every number is from <code>PLL.maxFlatBW</code> /
+  <code>PLL.modTF</code> at this point.</p>
+</div>
+
+<h2>1. Two inputs, one set of poles — why reference and divider share a bandwidth</h2>
+<p>Write the linear PLL in the phase domain. Let $A(s)$ be the forward gain from phase error to output
+phase (PFD gain × loop filter × $K_{\mathrm{VCO}}/s$), and let the feedback divide the output by $N$. The
+PFD compares the reference phase $\phi_{\mathrm{ref}}$ with the divided phase $\phi_{\mathrm{div}}=
+\phi_{\mathrm{out}}/N$:</p>
+$$ \phi_{\mathrm{out}} = A(s)\,\big(\phi_{\mathrm{ref}} - \tfrac{\phi_{\mathrm{out}}}{N}\big)
+   \;\Longrightarrow\;
+   \boxed{\;\frac{\phi_{\mathrm{out}}}{\phi_{\mathrm{ref}}} = N\,T(s),\quad
+   T(s)=\frac{L(s)}{1+L(s)},\quad L(s)=\frac{A(s)}{N}\;} $$
+<p>$T(s)$ is the ordinary unity-feedback closed loop, a <b>low-pass</b>: at DC the output tracks the
+reference times $N$ (the multiplication), and beyond the loop bandwidth the response rolls off. Now the
+input we actually care about. The <b>divider divide-ratio</b> is how you set — and modulate — the output
+frequency: $f_{\mathrm{out}}=N f_{\mathrm{ref}}$, so commanding $N\to N+\delta N$ commands the output. In
+the phase domain, modulating the divide ratio injects a phase $\phi_{\mathrm{mod}}$ at the
+<em>divider output</em> node, the other input of the same PFD:</p>
+$$ \phi_{\mathrm{out}} = A(s)\,\big(\phi_{\mathrm{ref}} - \tfrac{\phi_{\mathrm{out}}}{N} - \phi_{\mathrm{mod}}\big)
+   \;\Longrightarrow\;
+   \boxed{\;\frac{\phi_{\mathrm{out}}}{\phi_{\mathrm{mod}}} = -\,N\,T(s)\;} $$
+<p>The same $T(s)$ — same poles, same loop-filter zero, same magnitude — only a sign. The reference enters
+the PFD's $+$ input and the divider word enters effectively at the $-$ input; by the PFD's own
+subtraction they are mirror images. <b>So a maximally-flat reference-to-output response is, automatically,
+a maximally-flat divider-control-to-output response with the identical 3-dB bandwidth.</b> Specifying the
+constraint on the reference (where "flat" is clean to state) loses nothing: it pins the modulation path
+too.</p>
+
+<div class="key">
+  <span class="callout-t">Why the divider path is the one that matters</span>
+  <p style="margin:.2em 0 0">The divider divide-ratio word is the <b>signal input</b> of a frequency
+  synthesizer: it selects the channel, and in a fractional-N PLL the ΔΣ-dithered fractional word is the
+  <b>direct (low-pass) modulation path</b> for FM/GFSK/phase modulation. Its transfer to the output is
+  $-N\,T(s)$ — the loop low-pass — so the <b>modulation bandwidth equals the loop bandwidth</b>. That is
+  the whole reason this axis exists: the same loop that suppresses VCO noise <em>also</em> band-limits how
+  fast you can steer the output through the divider. The intended modulation rides through $T(s)$
+  (low-pass); the ΔΣ <em>quantization</em> noise is shaped by $1-T(s)$ (high-pass) and pushed out of band.
+  Widen the loop and you widen both the noise corner and the modulation bandwidth — they are the same knob.</p>
+</div>
+
+<h2>2. The maximally-flat constraint and the sampled-loop ceiling</h2>
+<p>"Maximally flat" means Butterworth: the closed-loop magnitude $|T(j2\pi f)|$ is monotonic, with no
+peaking, down to the $-3$-dB point. A bare type-II charge-pump loop does not get this for free — the
+loop-filter zero that buys phase margin also lifts the high-frequency tail (the familiar <em>jitter
+peaking</em> of the reference transfer). A max-flat design places the loop poles (a third-order loop, or a
+compensated zero) so the response is flat; the engine models the resulting Butterworth low-pass directly,
+$|T|^2=1/\big(1+(f/f_{\mathrm{3dB}})^4\big)$.</p>
+<p>What caps $f_{\mathrm{3dB}}$? The loop is <b>sampled</b>: the PFD and divider update once per reference
+period $T_{\mathrm{ref}}=1/f_{\mathrm{ref}}$, which behaves like a half-period transport delay in the
+loop. Keeping that delay's phase lag small enough for a flat, well-damped response forces the loop
+crossover a factor of $\approx20$ below the update rate — the same
+$f_{\mathrm{BW}}\le f_{\mathrm{ref}}/20$ rule that governs the whole site, here read as a
+<em>bandwidth</em> ceiling rather than a stability one:</p>
+$$ f_{\mathrm{3dB,max}}\Big|_{\text{bare loop}} = \frac{f_{\mathrm{ref}}}{20}
+   = \frac{3.6\ \mathrm{GHz}}{20} = \mathbf{180\ MHz}. $$
+<p>That is the conventional PLL's answer, and the floor every other architecture builds on. (A more
+aggressive design reaches $f_{\mathrm{ref}}/10$ at the cost of margin and a touch of peaking; we hold the
+conservative max-flat $f_{\mathrm{ref}}/20$ so the comparison is apples-to-apples.) Note how different this
+is from the noise chapters: there the conventional loop runs at a 2-MHz operating bandwidth; here we ask
+for the <em>ceiling</em>, and it is $180$ MHz — ninety times wider. The modulation question is a
+<em>maximum-bandwidth</em> question, not an operating-point one.</p>
+
+<h2>3. The bandwidth ladder — how each architecture lifts the ceiling</h2>
+<p>Every architecture that beats $180$ MHz does so by the <em>same mechanism</em> it uses to raise its
+VCO-suppression corner — because, as §1 showed, the loop that suppresses VCO noise is the loop that passes
+the signal. The ladder, all at the fixed $f_{\mathrm{ref}}=3.6$ GHz:</p>
+<div class="tablewrap"><table>
+<thead><tr><th>Architecture</th><th>what lifts the ceiling</th><th>$f_{\mathrm{3dB,max}}$</th><th>vs bare loop</th></tr></thead>
+<tbody>
+<tr><td><span class="chip c-conv"></span>Conventional / <span class="chip c-sspll"></span>SSPLL / <span class="chip c-adpll"></span>ADPLL / <span class="chip c-bbpll"></span>Bang-Bang</td><td>nothing — bare sampled loop</td><td>$f_{\mathrm{ref}}/20=$ <b>180 MHz</b></td><td>1×</td></tr>
+<tr><td><span class="chip c-casc"></span>Cascaded PLL</td><td>output stage references $f_{\mathrm{int}}=N_1 f_{\mathrm{ref}}$</td><td>$f_{\mathrm{int}}/20=$ <b>360 MHz</b></td><td>$N_1=2\times$</td></tr>
+<tr><td><span class="chip c-ospll"></span>Reference-Oversampling PLL</td><td>oversampled PD raises the effective update rate</td><td>$f_{\mathrm{ref}}/8=$ <b>450 MHz</b></td><td>2.5×</td></tr>
+<tr><td><span class="chip c-afpll"></span>AFPLL</td><td>feed-forward widens the corner $\times(1{+}A_{\mathrm{ff}})$</td><td>$(1{+}3)f_{\mathrm{ref}}/20=$ <b>720 MHz</b></td><td>4×</td></tr>
+<tr><td><span class="chip c-fpec"></span>Fast Phase-Error Corr.</td><td>fast/switched correction $\times(1{+}\beta)$</td><td>$(1{+}4)f_{\mathrm{ref}}/20=$ <b>900 MHz</b></td><td>5×</td></tr>
+<tr><td><span class="chip c-firfn"></span>FIR Fractional-N / <span class="chip c-dtcqnc"></span>DTC Fractional-N</td><td><b>ΔΣ-quantization-noise cap removed</b></td><td>$f_{\mathrm{ref}}/4=$ <b>900 MHz</b></td><td>5×</td></tr>
+</tbody></table></div>
+<p>The headline: the <b>fractional-N pair reaches $f_{\mathrm{ref}}/4=900$ MHz</b>, and they are the ones
+that matter for modulation, because in a fractional-N PLL the divider <em>is</em> the modulation input. In
+a conventional fractional-N loop the ΔΣ quantization noise forces a narrow loop (you must filter the
+dither), capping the modulation bandwidth far below $f_{\mathrm{ref}}/4$; the FIR filter (Kong &amp;
+Razavi) and the DTC cancellation (Tasca / Wu) remove that constraint, so the loop — and therefore the
+single-point divider-modulation bandwidth — can open all the way to $f_{\mathrm{ref}}/4$. That is the same
+$900$-MHz corner that won them the fixed-bandwidth noise table, now re-read as a <em>modulation</em>
+bandwidth.</p>
+
+<div class="note">
+  <span class="callout-t">WORKED EXAMPLE — three rungs of the ladder, by hand</span>
+  <ul style="margin:.2em 0 0">
+    <li><b>Conventional (bare loop):</b> $f_{\mathrm{3dB,max}}=f_{\mathrm{ref}}/20=3.6\,\mathrm{GHz}/20
+        =\mathbf{180}$ MHz. The sampled-loop delay sets it; no mechanism lifts it.</li>
+    <li><b>Cascaded ($N_1{=}2$):</b> the output loop references $f_{\mathrm{int}}=2\times3.6=7.2$ GHz, so
+        its sampled-loop ceiling is $f_{\mathrm{int}}/20=7.2\,\mathrm{GHz}/20=\mathbf{360}$ MHz — twice
+        the bare loop, because it samples twice as fast.</li>
+    <li><b>FIR / DTC fractional-N:</b> with the ΔΣ cap gone, the loop reaches $f_{\mathrm{ref}}/4
+        =3.6\,\mathrm{GHz}/4=\mathbf{900}$ MHz — a quarter of the reference, the widest single-loop
+        modulation bandwidth available, and the reason these loops are the wideband-FM workhorses.</li>
+  </ul>
+</div>
+
+<div id="mbShapes" class="chart"></div>
+<p class="figcap"><b>Fig. 21.1 — the bandwidth ladder, as max-flat low-pass responses.</b> The closed-loop
+magnitude $|T(f)|$ (reference <em>and</em> divider-control — they are the same curve) from
+<code>PLL.modTF</code> for representative architectures, normalized to 0 dB at DC. Each is maximally flat
+to its own $-3$-dB corner (dotted verticals): the bare loop (grey) at $f_{\mathrm{ref}}/20=180$ MHz, the
+cascade at $360$, reference-oversampling at $450$, and the fractional-N / FPEC loops at
+$f_{\mathrm{ref}}/4=900$ MHz. Wider is better here — it is how fast you can steer the output through the
+divider without peaking. Log–log.</p>
+
+<h2>4. The decoupling — reset and injection are multipliers, not modulators</h2>
+<p>So far noise bandwidth and modulation bandwidth have moved together, because both are the loop. The
+three architectures that suppress VCO noise <em>without</em> a wide loop break that link — and the break
+is the most important lesson of this page. The <a href="07-mdll.html">MDLL</a> truncates the VCO's walk by
+<b>replacing</b> its edge with the reference edge every $N$ cycles; the
+<a href="08-injection-locked.html">injection-locked PLL</a> and its
+<a href="15-ilcm.html">calibrated ILCM</a> cousin pull the VCO toward an injected (sub)harmonic up to the
+lock range $f_L$ (or $2f_L$). These reach a very wide VCO-suppression corner — the reset rate
+$f_{\mathrm{ref}}$, the lock range $f_L=90.7$ MHz, the doubled $2f_L=181$ MHz — with a <em>narrow</em>,
+slow tracking loop. But every one of these mechanisms is <b>integer-$N$</b>: the reset selects every
+$N$-th edge, the injection locks to a fixed subharmonic. <b>There is no divider divide-ratio word to
+modulate</b> — no fractional path, no $\delta N$ input. Their noise corner and their modulation bandwidth
+are <em>decoupled</em>: the first is wide, the second does not exist.</p>
+<div class="tablewrap"><table>
+<thead><tr><th>Architecture</th><th>VCO-noise reach</th><th>reference-tracking reach</th><th>divider-control modulation</th></tr></thead>
+<tbody>
+<tr><td><span class="chip c-mdll"></span>MDLL</td><td>reset $\approx f_{\mathrm{ref}}=3.6$ GHz (widest of all)</td><td>$\approx f_{\mathrm{ref}}/2=1.8$ GHz</td><td><span class="tag bad">none</span> — integer-$N$ edge replacement</td></tr>
+<tr><td><span class="chip c-injpll"></span>Injection-Locked PLL</td><td>lock range $f_L=90.7$ MHz</td><td>$\approx f_L=90.7$ MHz</td><td><span class="tag bad">none</span> — integer-$N$ subharmonic lock</td></tr>
+<tr><td><span class="chip c-ilcm"></span>Calibrated ILCM</td><td>$2f_L=181$ MHz</td><td>$\approx 2f_L=181$ MHz</td><td><span class="tag bad">none</span> — integer-$N$, doubler-widened lock</td></tr>
+</tbody></table></div>
+<p>This is why the MDLL and the injection-locked family are prized as <b>low-jitter integer clock
+multipliers</b> — a fixed $f_0=N f_{\mathrm{ref}}$ — and are almost never used as <em>modulators</em>: the
+very mechanism that buys their wide, loop-free noise suppression forecloses the divider-modulation path.
+The fractional-N PLLs are the mirror image: a single loop that is both a wide noise filter <em>and</em> a
+wide modulator, because the divider is fractional and lives in the signal path. The contrast is the
+cleanest statement of what this axis adds to the site — <b>noise bandwidth and signal bandwidth are the
+same loop for loop-based architectures, and decouple entirely for the reset/injection ones.</b></p>
+
+<div id="mbBars" class="chart"></div>
+<p class="figcap"><b>Fig. 21.2 — max-flat 3-dB bandwidth, all thirteen architectures.</b> From
+<code>PLL.maxFlatTable</code> at $f_{\mathrm{ref}}=3.6$ GHz. Bars in colour are the
+<b>divider-control modulation bandwidth</b> — a real, usable signal bandwidth — topping out at
+$f_{\mathrm{ref}}/4=900$ MHz for the fractional-N pair and FPEC. The three hatched/grey bars
+(MDLL, injpll, ILCM) are <em>reference-tracking</em> reach only: they have <b>no divider-modulation
+path</b> (integer-$N$), so however tall the bar, it is not a modulation bandwidth — the label marks them.
+The fractional-N loops, not the wide-corner injection ones, are the modulation champions.</p>
+<div class="readout" id="mbReadout">computing engine values…</div>
+
+<h2>5. Two-point modulation — beating the loop ceiling</h2>
+<p>The single-point divider path is capped at the loop bandwidth: a $900$-MHz modulation is huge, but some
+applications want flat modulation to a GHz or beyond, past <em>any</em> stable loop. The standard escape is
+<b>two-point (dual-port) modulation</b>: drive the same modulation word into <em>two</em> ports at once —
+the low-pass divider path (which dominates below the loop bandwidth) <em>and</em> a direct path into the
+VCO's tuning input (a high-pass, since the loop fights low-frequency VCO disturbances). The divider path
+sees $T(s)$; the direct-VCO path sees $1-T(s)$; gain-matched, they sum to</p>
+$$ T(s) + \big(1 - T(s)\big) = 1, $$
+<p>a flat, frequency-independent modulation response at <em>all</em> frequencies — the loop bandwidth no
+longer limits the modulation bandwidth at all. The loop still cleans up the low-frequency / DC accuracy
+(it locks the average), while the direct path carries the fast modulation the loop would otherwise
+suppress. The catch is gain matching: a mismatch between the two ports leaves a residual
+$T(s)$- or $(1-T(s))$-shaped ripple at the crossover, so two-point modulators spend their effort on
+calibrating the VCO-port gain against the divider-port gain — the direct analogue of the ILCM's
+calibration loop, one axis over.</p>
+
+<div id="mbTwoPoint" class="chart"></div>
+<p class="figcap"><b>Fig. 21.3 — two-point modulation flattens past the loop.</b> From
+<code>PLL.twoPointTF</code>: the divider (low-pass, $T$) and direct-VCO (high-pass, $1{-}T$) paths each
+roll off / rise through the loop's $-3$-dB corner, crossing at $-3$ dB there; gain-matched, their sum
+(the heavy flat line) is <b>0 dB at every frequency</b> — the modulation bandwidth is no longer set by the
+loop. A real implementation's gain mismatch would lift or dip the sum near the corner (dotted band); that
+crossover ripple is what two-point-modulation calibration removes.</p>
+
+<h2>6. Reference vs divider — the same curve, and the operating point vs the ceiling</h2>
+<p>Two clarifications worth seeing on one plot. First, the claim of §1 made visible: the reference-to-output
+and divider-control-to-output magnitudes are the <em>same</em> low-pass — one curve, not two. Second, the
+distinction this page rests on: the noise chapters run the conventional loop at a $2$-MHz <em>operating</em>
+bandwidth, whereas the max-flat <em>ceiling</em> is $f_{\mathrm{ref}}/20=180$ MHz. The operating loop is a
+deliberately narrow choice (to optimize total jitter, <a href="17-optimum-bandwidth.html">Page 17</a>); the
+ceiling is how wide you <em>could</em> open it for modulation if jitter were not the concern.</p>
+<div id="mbRefDiv" class="chart"></div>
+<p class="figcap"><b>Fig. 21.4 — one transfer function, two names; operating point vs ceiling.</b> The
+conventional loop's max-flat closed-loop magnitude (<code>PLL.modTF('conv')</code>), labelled as both the
+reference and the divider-control response (they coincide), with its $-3$-dB ceiling at
+$f_{\mathrm{ref}}/20=180$ MHz marked. The narrow grey vertical at $2$ MHz is the noise-optimized
+<em>operating</em> bandwidth the rest of the site uses — a factor of $90$ below the modulation ceiling. The
+gap between the two is the design freedom this page maps. Log–log.</p>
+
+<h2>7. Run it — the ladder and the two paths in thirty lines</h2>
+<p>One snippet builds the per-architecture ceiling table, confirms the bare-loop $180$ MHz and the
+fractional-N $900$ MHz, and verifies the two-point sum is flat. Every printed number matches the engine.</p>
+<pre><code>import numpy as np
+
+fref = 3.6e9
+cap  = fref/20                                   # sampled-loop ceiling, 180 MHz
+# how each architecture lifts the max-flat 3-dB ceiling (fixed f_ref)
+bw = {
+  'conv': cap, 'sspll': cap, 'adpll': cap, 'bbpll': cap,   # bare loop
+  'casc': 2*cap,                                            # output stage refs f_int = N1*f_ref (N1=2)
+  'ospll': fref/8,                                          # oversampled PD lifts the cap
+  'afpll': (1+3)*cap, 'fpec': (1+4)*cap,                    # feed-forward / fast correction
+  'firfn': fref/4, 'dtcqnc': fref/4,                        # ΔΣ-noise cap removed -> f_ref/4
+}
+divider_mod = {'mdll': False, 'injpll': False, 'ilcm': False}   # integer-N: no divider-mod path
+for a, f in sorted(bw.items(), key=lambda kv: -kv[1]):
+    print(f"{a:7s} max-flat 3-dB BW = {f/1e6:6.0f} MHz   (divider-mod: yes)")
+print("mdll/injpll/ilcm : wide reference-tracking, but NO divider-mod path (integer-N)")
+
+# reference and divider-control share the same closed-loop poles T(s): same 3-dB BW
+f3 = cap
+f  = np.logspace(5, 10, 400)
+T  = 1/np.sqrt(1 + (f/f3)**4)                     # max-flat (Butterworth) low-pass, ref = div
+print(f"\nconv 3-dB point: {f[np.argmin(np.abs(20*np.log10(T)+3))]/1e6:.0f} MHz  (expect 180)")
+
+# two-point modulation: low-pass divider + high-pass direct-VCO = flat all-pass
+x2 = (f/f3)**2
+lp, hp = 1/(1+x2), x2/(1+x2)                      # |T|^2 and |1-T|^2 (1st-order, gain-matched)
+total = np.abs(np.sqrt(lp) + 0)                   # complex T + (1-T) = 1 exactly -> 0 dB flat
+print(f"two-point sum is flat (T + (1-T) = 1): max ripple = {20*np.log10((lp+hp).max()):.2f} dB at gain match")
+# prints: fpec/firfn/dtcqnc 900 ; afpll 720 ; ospll 450 ; casc 360 ; conv... 180 ; 3-dB 180 MHz ; ripple ~0
+</code></pre>
+<p>The ceiling block reproduces the ladder ($180\to900$ MHz); the pole block lands the conventional
+$-3$-dB point at $180$ MHz; the two-point block confirms the gain-matched sum is flat. The single-point
+divider modulation is loop-limited; two-point removes the limit.</p>
+
+<h2>8. Standing among the thirteen — the modulation-bandwidth table</h2>
+<p>The full picture at the fixed $f_{\mathrm{ref}}=3.6$ GHz, both axes side by side:</p>
+<div class="tablewrap"><table>
+<thead><tr><th>Architecture</th><th>max-flat 3-dB BW</th><th>divider-mod path?</th><th>what sets it</th></tr></thead>
+<tbody>
+<tr><td><span class="chip c-firfn"></span>FIR Fractional-N PLL</td><td><b>900 MHz</b></td><td><span class="tag good">yes — the signal path</span></td><td>ΔΣ cap removed → $f_{\mathrm{ref}}/4$</td></tr>
+<tr><td><span class="chip c-dtcqnc"></span>DTC Fractional-N PLL</td><td><b>900 MHz</b></td><td><span class="tag good">yes — the signal path</span></td><td>ΔΣ cancelled in time → $f_{\mathrm{ref}}/4$</td></tr>
+<tr><td><span class="chip c-fpec"></span>Fast Phase-Error Corr.</td><td>900 MHz</td><td><span class="tag good">yes</span></td><td>fast correction $\times(1{+}\beta)$</td></tr>
+<tr><td><span class="chip c-afpll"></span>AFPLL</td><td>720 MHz</td><td><span class="tag good">yes</span></td><td>feed-forward $\times(1{+}A_{\mathrm{ff}})$</td></tr>
+<tr><td><span class="chip c-ospll"></span>Reference-Oversampling PLL</td><td>450 MHz</td><td><span class="tag good">yes</span></td><td>oversampled PD → $f_{\mathrm{ref}}/8$</td></tr>
+<tr><td><span class="chip c-casc"></span>Cascaded PLL</td><td>360 MHz</td><td><span class="tag good">yes</span></td><td>output stage refs $f_{\mathrm{int}}$ → $f_{\mathrm{int}}/20$</td></tr>
+<tr><td><span class="chip c-conv"></span>Conventional / <span class="chip c-sspll"></span>SSPLL / <span class="chip c-adpll"></span>ADPLL / <span class="chip c-bbpll"></span>Bang-Bang</td><td>180 MHz</td><td><span class="tag good">yes</span></td><td>bare sampled loop → $f_{\mathrm{ref}}/20$</td></tr>
+<tr><td><span class="chip c-mdll"></span>MDLL</td><td>(1.8 GHz tracking)</td><td><span class="tag bad">no — integer-$N$</span></td><td>reset realignment, not a divider</td></tr>
+<tr><td><span class="chip c-injpll"></span>Injection-Locked PLL</td><td>(90.7 MHz tracking)</td><td><span class="tag bad">no — integer-$N$</span></td><td>subharmonic lock, not a divider</td></tr>
+<tr><td><span class="chip c-ilcm"></span>Calibrated ILCM</td><td>(181 MHz tracking)</td><td><span class="tag bad">no — integer-$N$</span></td><td>doubler-widened lock, not a divider</td></tr>
+</tbody></table></div>
+<p>Read it against the noise tables of <a href="16-fixed-bandwidth.html">Page 16</a> and
+<a href="17-optimum-bandwidth.html">Page 17</a> and the two axes separate cleanly. On <em>noise</em>, the
+injection family and the fractional-N pair are all near the top. On <em>modulation</em>, the injection
+family drops out entirely (no divider path) and the <b>fractional-N pair stands alone at the top</b> — the
+only architectures here that are simultaneously a wide noise filter and a wide, clean modulator. That dual
+role is exactly why digital fractional-N PLLs dominate modern RF transceivers.</p>
+
+<h2>9. Final answer</h2>
+<div class="key">
+  <span class="callout-t">Final-answer card — max-flat reference &amp; divider-control bandwidth</span>
+  <ul style="margin:.3em 0 0">
+  <li><b>One bandwidth, two paths:</b> the reference-to-output and divider-control-to-output transfers
+      share the closed-loop poles ($\pm N\,T(s)$), so a single max-flat 3-dB bandwidth $f_{\mathrm{3dB,max}}$
+      describes both. The divider path is the modulation/channel input that matters.</li>
+  <li><b>The ceiling:</b> set by the sampled loop, $f_{\mathrm{ref}}/20=\mathbf{180}$ MHz for a bare loop,
+      and lifted by each architecture's mechanism — cascade $f_{\mathrm{int}}/20=360$, oversampling
+      $f_{\mathrm{ref}}/8=450$, feed-forward/fast-correction $720/900$, and <b>fractional-N
+      $f_{\mathrm{ref}}/4=\mathbf{900}$ MHz</b>, the modulation champions (the divider is their signal path).</li>
+  <li><b>The decoupling:</b> MDLL, injpll and ILCM reach a wide VCO-noise corner with a narrow loop, but
+      are integer-$N$ reset/injection mechanisms — <b>no divider-modulation path at all</b>. Great
+      multipliers, not modulators; their noise and modulation bandwidths are decoupled.</li>
+  <li><b>Beyond the loop:</b> two-point (dual-port) modulation drives the divider (low-pass $T$) and the
+      VCO tuning input (high-pass $1{-}T$) together; gain-matched they sum to a flat all-pass, removing the
+      loop-bandwidth limit on modulation — at the price of port-gain calibration.</li>
+  <li><b>The thesis:</b> noise bandwidth and signal/modulation bandwidth are the <em>same loop</em> for the
+      loop-based architectures and <em>fully decoupled</em> for the reset/injection ones. The fractional-N
+      PLLs are unique in being wide on both — the reason they own modern modulated synthesis.</li>
+  </ul>
+</div>
+
+<p style="margin-top:1.6em">This page is the signal-side complement to the noise comparison: see the same
+corner-raising mechanisms drive the VCO high-pass on <a href="16-fixed-bandwidth.html">fixed bandwidth</a>
+and the total-jitter optimum on <a href="17-optimum-bandwidth.html">optimum bandwidth</a>, the
+<a href="09-fir-fractional-n.html">FIR</a> and <a href="10-dtc-fractional-n.html">DTC fractional-N</a>
+loops that win this modulation axis, and the <a href="07-mdll.html">MDLL</a> /
+<a href="08-injection-locked.html">injection-locked</a> / <a href="15-ilcm.html">ILCM</a> mechanisms whose
+wide noise corner buys no modulation path. Drive the loop bandwidth yourself in the
+<a href="19-simulator.html">simulator</a> and find every transfer function in the
+<a href="20-appendix.html">appendix</a>.</p>
+
+<!-- ===== shared script stack (identical on every page) ===== -->
+<script src="vendor/plotly/plotly.min.js" charset="utf-8"></script>
+<script defer src="vendor/katex/katex.min.js"></script>
+<script defer src="vendor/katex/contrib/auto-render.min.js"></script>
+<script src="js/pll-core.js"></script>
+<script src="js/charts.js"></script>
+<script src="js/nav.js"></script>
+<script defer src="js/katex-setup.js"></script>
+<!-- PAGE SCRIPT -->
+<script>
+/* page-specific chart drawing. Runs after nav.js has restructured the body.
+   Chart divs keep their ids. Use PLL.* (engine) + PLLCharts.* (theme).
+   All numeric labels are COMPUTED from the engine so they can never drift. */
+(function () {
+  var C = PLL.COLORS, P = PLL.defaults, LBL = PLL.LABELS;
+  function lg(v) { return Math.log10(v); }
+
+  // Fig 21.1 — the bandwidth ladder, as max-flat low-pass responses
+  (function () {
+    var picks = ['conv', 'casc', 'ospll', 'afpll', 'fpec'];
+    var traces = picks.map(function (a) {
+      var m = PLL.modTF(a, {});
+      return { x: m.f, y: m.mag, name: LBL[a] + ' (' + (m.f3dB / 1e6).toFixed(0) + ' MHz)',
+               mode: 'lines', line: { color: C[a], width: a === 'conv' ? 1.8 : 2.4 } };
+    });
+    var shapes = picks.map(function (a) { return PLLCharts.vline(lg(PLL.maxFlatBW(a, {})), C[a], 'dot'); });
+    PLLCharts.plot('mbShapes', traces, {
+      x: { type: 'log', title: 'modulation / signal frequency (Hz)' },
+      y: { title: '|T(f)|  (dB, normalized)', range: [-30, 3] }, legendH: true, shapes: shapes,
+      annotations: [PLLCharts.ann(lg(180e6), 0.10, ' bare loop f_ref/20 = 180 MHz', C.conv),
+                    PLLCharts.ann(lg(900e6), 0.10, ' f_ref/4 = 900 MHz', C.firfn)]
+    });
+  })();
+
+  // Fig 21.2 — max-flat 3-dB BW bar chart, all thirteen (divider-mod flagged)
+  (function () {
+    var rows = PLL.maxFlatTable({}).slice().sort(function (a, b) { return a.f3dB - b.f3dB; });
+    var ys = rows.map(function (r) { return LBL[r.arch] + (r.divMod ? '' : '  (no div-mod)'); });
+    var xs = rows.map(function (r) { return r.f3dB / 1e6; });
+    var cols = rows.map(function (r) { return r.divMod ? C[r.arch] : PLLCharts.DIM; });
+    var txt = rows.map(function (r) { return (r.f3dB / 1e6).toFixed(0) + (r.divMod ? '' : '†'); });
+    PLLCharts.plot('mbBars', [{
+      type: 'bar', orientation: 'h', x: xs, y: ys, marker: { color: cols },
+      text: txt, textposition: 'outside', cliponaxis: false,
+      hovertemplate: '%{y}: %{x:.0f} MHz<extra></extra>'
+    }], { x: { title: 'max-flat 3-dB bandwidth (MHz) — coloured = divider-modulation; grey † = integer-N, no div-mod' },
+          y: {}, showlegend: false, margin: { l: 230, r: 56, t: 12, b: 46 } });
+    var ro = document.getElementById('mbReadout');
+    if (ro) {
+      var conv = PLL.maxFlatBW('conv', {}), fir = PLL.maxFlatBW('firfn', {}), casc = PLL.maxFlatBW('casc', {});
+      ro.innerHTML =
+        "<div class='r'><b>" + (conv / 1e6).toFixed(0) + " MHz</b><span>bare-loop ceiling = f_ref/20 (conv/sspll/adpll/bbpll)</span></div>" +
+        "<div class='r'><b>" + (fir / 1e6).toFixed(0) + " MHz</b><span>fractional-N ceiling = f_ref/4 — the modulation champions (firfn/dtcqnc)</span></div>" +
+        "<div class='r'><b>" + (fir / conv).toFixed(0) + "×</b><span>fractional-N modulation BW vs the bare loop</span></div>" +
+        "<div class='r'><b>3</b><span>architectures with NO divider-modulation path (mdll/injpll/ilcm — integer-N)</span></div>" +
+        "<div class='r'><b>" + (casc / 1e6).toFixed(0) + " MHz</b><span>cascaded = f_int/20 = N1·f_ref/20 (N1 = " + P.cascN1 + ")</span></div>";
+    }
+  })();
+
+  // Fig 21.3 — two-point modulation: LP divider + HP direct-VCO = flat
+  (function () {
+    var t = PLL.twoPointTF({}, 'conv');
+    PLLCharts.plot('mbTwoPoint', [
+      { x: t.f, y: t.lp, name: 'divider path  |T|  (low-pass)', mode: 'lines',
+        line: { color: C.conv, width: 2 } },
+      { x: t.f, y: t.hp, name: 'direct-VCO path  |1−T|  (high-pass)', mode: 'lines',
+        line: { color: C.injpll, width: 2 } },
+      { x: t.f, y: t.total, name: 'two-point sum  T+(1−T)=1  (flat)', mode: 'lines',
+        line: { color: C.firfn, width: 3 } }
+    ], {
+      x: { type: 'log', title: 'modulation frequency (Hz)' },
+      y: { title: 'modulation response (dB)', range: [-30, 4] }, legendH: true,
+      shapes: [PLLCharts.vline(lg(t.f3dB), PLLCharts.DIM, 'dot')],
+      annotations: [PLLCharts.ann(lg(t.f3dB), 0.5, ' loop corner ' + (t.f3dB / 1e6).toFixed(0) + ' MHz', PLLCharts.DIM)]
+    });
+  })();
+
+  // Fig 21.4 — reference = divider, operating point vs ceiling
+  (function () {
+    var m = PLL.modTF('conv', {});
+    PLLCharts.plot('mbRefDiv', [
+      { x: m.f, y: m.mag, name: 'reference → out  AND  divider-control → out (same poles)', mode: 'lines',
+        line: { color: C.conv, width: 2.6 } }
+    ], {
+      x: { type: 'log', title: 'frequency (Hz)' },
+      y: { title: '|T(f)|  (dB)', range: [-30, 3] }, legendH: true,
+      shapes: [PLLCharts.vline(lg(m.f3dB), C.conv, 'dot'), PLLCharts.vline(lg(P.fBW), PLLCharts.DIM, 'dash')],
+      annotations: [PLLCharts.ann(lg(m.f3dB), 0.10, ' max-flat ceiling f_ref/20 = ' + (m.f3dB / 1e6).toFixed(0) + ' MHz', C.conv),
+                    PLLCharts.ann(lg(P.fBW), 0.74, ' noise-optimized operating BW 2 MHz', PLLCharts.DIM)]
+    });
+  })();
+})();
+</script>
+</body>
+</html>

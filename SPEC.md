@@ -569,3 +569,39 @@ ilcmDoubler, ilcmCalSpur_dBc`.
 
 Page chart scripts must **only** read from this API + the numbers in this spec — never hardcode
 divergent equations.
+
+---
+
+## 13. Loop / modulation bandwidth — max-flat reference & divider-control (Page 21)
+
+The signal-side complement to the noise analysis. With `f_ref` fixed, demand a **maximally-flat
+(Butterworth)** closed-loop response and ask for the **maximum 3-dB bandwidth** each architecture reaches.
+
+**One bandwidth, two paths.** The reference and the divider divide-ratio word inject at the two PFD
+inputs, so `H_ref(s)=N·T(s)` and `H_div(s)=−N·T(s)` share the same closed-loop poles `T=L/(1+L)`. A single
+`maxFlatBW` describes both the reference→output and the divider-control→output (modulation) 3-dB bandwidth.
+
+**The ceiling** is the sampled loop: crossover ≲ `f_ref/20`, so the bare loop tops out at
+`f_ref/20 = 180 MHz`. Each architecture lifts it by the **same mechanism** that raises its VCO corner:
+
+| arch | `maxFlatBW` | divider-mod path |
+|------|-------------|------------------|
+| conv / sspll / adpll / bbpll | `f_ref/20` = **180 MHz** | yes |
+| casc | `cascN1·f_ref/20` = **360 MHz** | yes |
+| ospll | `f_ref/8` = **450 MHz** | yes |
+| afpll | `(1+Aff)·f_ref/20` = **720 MHz** | yes |
+| fpec | `(1+betaFpec)·f_ref/20` = **900 MHz** | yes |
+| firfn / dtcqnc | `firBWfrac·f_ref` = `f_ref/4` = **900 MHz** | yes — the signal path |
+| mdll | `f_ref/2` = 1.8 GHz (reference-tracking) | **no — integer-N** |
+| injpll | `f_L` = 90.7 MHz (reference-tracking) | **no — integer-N** |
+| ilcm | `ilcmDoubler·f_L` = 181 MHz (reference-tracking) | **no — integer-N** |
+
+**The decoupling (the thesis):** for loop-based architectures noise bandwidth and modulation bandwidth are
+the same loop; for the reset/injection ones (mdll, injpll, ilcm) they **decouple** — wide noise corner,
+but integer-N so **no divider-modulation path** (great multipliers, not modulators). The fractional-N pair
+is unique in being wide on both. **Two-point modulation** (low-pass divider `T` + high-pass direct-VCO
+`1−T`, gain-matched ⇒ flat all-pass) removes the loop-bandwidth limit on modulation.
+
+API: `PLL.maxFlatBW(arch,p)→Hz`, `PLL.hasDividerMod(arch)→bool`, `PLL.modTF(arch,p)→{f,mag,f3dB}`
+(max-flat Butterworth magnitude, ref=div), `PLL.twoPointTF(p,arch)→{f,lp,hp,total,f3dB}`,
+`PLL.maxFlatTable(p)→[{arch,f3dB,divMod}]`.

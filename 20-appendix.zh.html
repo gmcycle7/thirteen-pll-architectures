@@ -730,6 +730,8 @@ $$ \approx \sqrt{\;\underbrace{K_{\mathrm{inj}}^2\sigma_{\mathrm{VCO,c2c}}^2}_{\
 <tr><td><code>PLL.totalJitterCurve(arch, p)</code></td><td><code>{fBW, total, vco, inp, …}</code></td><td><a href="17-optimum-bandwidth.zh.html">第 17 頁</a></td></tr>
 <tr><td><code>PLL.optimumBW(arch, p)</code></td><td><code>{fBWopt, sigmaTotalMin, sigmaVco, sigmaIn, curve}</code></td><td><a href="17-optimum-bandwidth.zh.html">第 17 頁</a></td></tr>
 <tr><td><code>PLL.spurModel(p)</code></td><td><code>{refSpur_dBc, pseudoToneSpacing_Hz, Tcyc_s, wInjEff_Hz, theta0_deg, djic_ps, locked}</code></td><td>第 8、11 頁</td></tr>
+<tr><td><code>PLL.maxFlatBW(arch, p)</code> / <code>PLL.hasDividerMod(arch)</code></td><td>max-flat 3-dB 頻寬上限 [Hz]（reference = divider-control）；是否存在 divider-modulation 路徑</td><td><a href="21-modulation-bandwidth.zh.html">第 21 頁</a></td></tr>
+<tr><td><code>PLL.modTF(arch, p)</code> / <code>PLL.twoPointTF(p, arch)</code> / <code>PLL.maxFlatTable(p)</code></td><td><code>{f, mag, f3dB}</code>（Butterworth 低通）/ <code>{f, lp, hp, total, f3dB}</code>（two-point）/ <code>[{arch, f3dB, divMod}]</code></td><td><a href="21-modulation-bandwidth.zh.html">第 21 頁</a></td></tr>
 <tr><td><code>PLL.ARCHS / LABELS / LABELS_ZH / COLORS / defaults</code></td><td>十三個鍵（<code>PLL.ARCHS.length === 13</code>）、標籤、調色盤、基準參數</td><td>每一頁</td></tr>
 </tbody></table></div>
 <p>每個呼叫都接受一個參數物件 <code>p</code>，它會疊在 <code>PLL.defaults</code> 之上合併——

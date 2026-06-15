@@ -293,6 +293,24 @@ for (const fBW of [1e6, 2e6, 5e6]) {
       tbl.length === 13 && tbl.every(r => Number.isFinite(r.K) && r.K > 0),
       tbl.map(r => r.arch).join(','));
 }
+{ // Page 21: max-flat reference & divider-control bandwidth ceilings
+  const fref = PLL.defaults.fref, cap = fref / 20;
+  eng('maxFlatBW(conv) = f_ref/20 (bare sampled-loop ceiling, 180 MHz)',
+      Math.abs(PLL.maxFlatBW('conv', {}) - cap) < 1e3, (PLL.maxFlatBW('conv', {}) / 1e6).toFixed(0) + ' MHz');
+  eng('maxFlatBW(firfn) = f_ref/4 (ΔΣ cap removed → 900 MHz, the modulation champion)',
+      Math.abs(PLL.maxFlatBW('firfn', {}) - fref / 4) < 1e3, (PLL.maxFlatBW('firfn', {}) / 1e6).toFixed(0) + ' MHz');
+  eng('maxFlatBW(casc) = cascN1·f_ref/20 (output stage refs f_int, 360 MHz)',
+      Math.abs(PLL.maxFlatBW('casc', {}) - PLL.defaults.cascN1 * cap) < 1e3, (PLL.maxFlatBW('casc', {}) / 1e6).toFixed(0) + ' MHz');
+  eng('hasDividerMod: firfn=true, injpll/ilcm/mdll=false (integer-N, no divider-mod path)',
+      PLL.hasDividerMod('firfn') && !PLL.hasDividerMod('injpll') && !PLL.hasDividerMod('ilcm') && !PLL.hasDividerMod('mdll'),
+      'firfn=' + PLL.hasDividerMod('firfn') + ' injpll=' + PLL.hasDividerMod('injpll'));
+  const mtf = PLL.modTF('conv', {}), i3 = mtf.mag.findIndex(v => v <= -3);
+  eng('modTF(conv) is max-flat with the −3 dB point at maxFlatBW (ref = div, same poles)',
+      Math.abs(mtf.f3dB - cap) < 1e3 && Math.abs(mtf.f[i3] / cap - 1) < 0.05, (mtf.f[i3] / 1e6).toFixed(0) + ' MHz ≈ 180');
+  eng('maxFlatTable() returns 13 entries with finite f3dB',
+      PLL.maxFlatTable({}).length === 13 && PLL.maxFlatTable({}).every(r => Number.isFinite(r.f3dB) && r.f3dB > 0),
+      PLL.maxFlatTable({}).filter(r => r.divMod).length + ' have a divider-mod path');
+}
 { // jitterVsStrength implements σ_T·sqrt(N/(α(2-α))) — same as case-3 closed form
   const js = PLL.jitterVsStrength({ N: N_INJ, sigmaC2C });
   let ok = true, worst = 0;

@@ -408,8 +408,61 @@ var PLL = (function () {
     };
   }
 
+  // ============================================================
+  // 8. Loop / modulation bandwidth — max-flat reference & divider-control (SPEC §13)
+  //    The reference (φ_ref) and the divider divide-ratio word inject at the two PFD
+  //    inputs, so H_ref(s)=N·T(s) and H_div(s)=−N·T(s) share the SAME closed-loop poles
+  //    (T=L/(1+L)). One max-flat 3-dB bandwidth therefore serves both paths; it is
+  //    capped by the sampled loop (crossover ≪ f_ref) and lifted by each architecture's
+  //    mechanism. mdll/injpll/ilcm are integer-N reset/injection (no divider-mod path).
+  // ============================================================
+  function maxFlatBW(arch, p) {                       // max-flat closed-loop 3-dB BW ceiling [Hz]
+    p = merge(p);
+    var cap = p.fref / 20;                            // sampled-loop stability ceiling (max-flat)
+    switch (arch) {
+      case "afpll": return (1 + p.Aff) * cap;          // feed-forward widens the corner ×(1+A_ff)
+      case "fpec":  return (1 + p.betaFpec) * cap;     // fast correction widens it ×(1+β)
+      case "ospll": return p.fref / 8;                 // oversampled PD lifts the sampled-loop cap
+      case "firfn": case "dtcqnc": return p.firBWfrac * p.fref; // ΔΣ-noise cap removed → f_ref/4
+      case "casc":  return p.cascN1 * cap;             // output stage references f_int = N1·f_ref
+      case "mdll":  return p.fref / 2;                 // reset realigns at f_ref → tracks to ~f_ref/2 (integer-N)
+      case "injpll":return fL(p);                      // lock range (integer-N)
+      case "ilcm":  return p.ilcmDoubler * fL(p);      // doubler lock range (integer-N)
+      default:      return cap;                         // conv/sspll/adpll/bbpll: bare sampled-loop cap
+    }
+  }
+  function hasDividerMod(arch) {                       // real divider-control (fractional) modulation path?
+    return arch !== "mdll" && arch !== "injpll" && arch !== "ilcm";
+  }
+  function modTF(arch, p) {                            // max-flat (Butterworth) closed-loop magnitude; ref = div
+    p = merge(p);
+    var f3 = maxFlatBW(arch, p), npts = 220, fmin = 1e5, fmax = 1e10, f = [], mag = [], i;
+    for (i = 0; i < npts; i++) {
+      var ff = fmin * Math.pow(fmax / fmin, i / (npts - 1)), x2 = (ff / f3) * (ff / f3);
+      f.push(ff); mag.push(-10 * Math.log10(1 + x2 * x2));   // 2nd-order Butterworth, 3-dB at f3
+    }
+    return { f: f, mag: mag, f3dB: f3 };
+  }
+  function twoPointTF(p, arch) {                       // two-point mod: LP divider + HP direct-VCO = flat all-pass
+    p = merge(p); arch = arch || "conv";
+    var f3 = maxFlatBW(arch, p), npts = 220, fmin = 1e5, fmax = 1e10, f = [], lp = [], hp = [], tot = [], i;
+    for (i = 0; i < npts; i++) {
+      var ff = fmin * Math.pow(fmax / fmin, i / (npts - 1)), x2 = (ff / f3) * (ff / f3);
+      f.push(ff);
+      lp.push(10 * Math.log10(1 / (1 + x2)));          // |T| low-pass (divider path)
+      hp.push(10 * Math.log10(x2 / (1 + x2)));         // |1−T| high-pass (direct-VCO path)
+      tot.push(0);                                     // gain-matched complex sum T+(1−T)=1 ⇒ flat
+    }
+    return { f: f, lp: lp, hp: hp, total: tot, f3dB: f3 };
+  }
+  function maxFlatTable(p) {                           // per-arch max-flat 3-dB BW + divider-mod flag
+    return ["conv", "sspll", "afpll", "fpec", "mdll", "injpll", "firfn", "dtcqnc", "ospll", "adpll", "bbpll", "casc", "ilcm"]
+      .map(function (a) { return { arch: a, f3dB: maxFlatBW(a, p), divMod: hasDividerMod(a) }; });
+  }
+
   return {
     defaults: defaults, merge: merge, C_HP: C_HP,
+    maxFlatBW: maxFlatBW, hasDividerMod: hasDividerMod, modTF: modTF, twoPointTF: twoPointTF, maxFlatTable: maxFlatTable,
     lockRange: lockRange, fL: fL, aInj: aInj, fcArch: fcArch,
     kArch: kArch, sigmaVco: sigmaVco, jitterRatioTable: jitterRatioTable,
     Sphi_vco: Sphi_vco, Sphi_srcOut: Sphi_srcOut, toDbc: toDbc, D_vco: D_vco,

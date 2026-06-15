@@ -778,6 +778,8 @@ $$ \approx \sqrt{\;\underbrace{K_{\mathrm{inj}}^2\sigma_{\mathrm{VCO,c2c}}^2}_{\
 <tr><td><code>PLL.totalJitterCurve(arch, p)</code></td><td><code>{fBW, total, vco, inp, …}</code></td><td><a href="17-optimum-bandwidth.html">Page 17</a></td></tr>
 <tr><td><code>PLL.optimumBW(arch, p)</code></td><td><code>{fBWopt, sigmaTotalMin, sigmaVco, sigmaIn, curve}</code></td><td><a href="17-optimum-bandwidth.html">Page 17</a></td></tr>
 <tr><td><code>PLL.spurModel(p)</code></td><td><code>{refSpur_dBc, pseudoToneSpacing_Hz, Tcyc_s, wInjEff_Hz, theta0_deg, djic_ps, locked}</code></td><td>Pages 8, 11</td></tr>
+<tr><td><code>PLL.maxFlatBW(arch, p)</code> / <code>PLL.hasDividerMod(arch)</code></td><td>max-flat 3-dB BW ceiling [Hz] (reference = divider-control); whether a divider-modulation path exists</td><td><a href="21-modulation-bandwidth.html">Page 21</a></td></tr>
+<tr><td><code>PLL.modTF(arch, p)</code> / <code>PLL.twoPointTF(p, arch)</code> / <code>PLL.maxFlatTable(p)</code></td><td><code>{f, mag, f3dB}</code> (Butterworth low-pass) / <code>{f, lp, hp, total, f3dB}</code> (two-point) / <code>[{arch, f3dB, divMod}]</code></td><td><a href="21-modulation-bandwidth.html">Page 21</a></td></tr>
 <tr><td><code>PLL.ARCHS / LABELS / LABELS_ZH / COLORS / defaults</code></td><td>the thirteen keys (<code>PLL.ARCHS.length === 13</code>), labels, palette, baseline parameters</td><td>every page</td></tr>
 </tbody></table></div>
 <p>Every call takes a parameter object <code>p</code> that is merged over <code>PLL.defaults</code> —

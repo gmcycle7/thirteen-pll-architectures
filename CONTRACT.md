@@ -85,6 +85,7 @@ terms (jitter, lock range, pseudo-locking, injection pulling, …) in English in
 - `PLL.jitterVsStrength(p)` → `{a,sigma,ratio,fL}`;  `PLL.lockRangeVsStrength(p)` → `{r,fL_sub,fL_fund}`
 - `PLL.totalJitterCurve(arch,p)` → `{fBW,total,vco,inp,...}`;  `PLL.optimumBW(arch,p)` → `{fBWopt,sigmaTotalMin,sigmaVco,sigmaIn,curve}`
 - `PLL.lockRange(p)`→ω_L rad/s; `PLL.fL(p)`→Hz; `PLL.aInj(p)`→α_inj; `PLL.spurModel(p)`→`{refSpur_dBc,pseudoToneSpacing_Hz,Tcyc_s,wInjEff_Hz,theta0_deg,djic_ps,locked}`
+- `PLL.maxFlatBW(arch,p)`→Hz (max-flat 3-dB BW ceiling, ref=div); `PLL.hasDividerMod(arch)`→bool; `PLL.modTF(arch,p)`→`{f,mag,f3dB}`; `PLL.twoPointTF(p,arch)`→`{f,lp,hp,total,f3dB}`; `PLL.maxFlatTable(p)`→`[{arch,f3dB,divMod}]` (Page 21)
 - `PLL.ARCHS` (13), `PLL.LABELS`, `PLL.LABELS_ZH`, `PLL.COLORS`, `PLL.defaults`
 - Plotly axis log scale: `opts={x:{type:'log',title:'…'}, y:{title:'…'}}`. Helpers: `PLLCharts.vline(x,color)`, `PLLCharts.ann(x,yPaper,text,color)`.
 
@@ -93,4 +94,5 @@ terms (jitter, lock range, pseudo-locking, injection pulling, …) in English in
 04 04-sspll · 05 05-afpll · 06 06-fpec · 07 07-mdll · 08 08-injection-locked ·
 09 09-fir-fractional-n · 10 10-dtc-fractional-n · 11 11-reference-oversampling ·
 12 12-adpll · 13 13-bbpll · 14 14-cascaded · 15 15-ilcm · 16 16-fixed-bandwidth ·
-17 17-optimum-bandwidth · 18 18-modern-digital-landscape · 19 19-simulator · 20 20-appendix
+17 17-optimum-bandwidth · 18 18-modern-digital-landscape · 19 19-simulator · 20 20-appendix ·
+21 21-modulation-bandwidth
