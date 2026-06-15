@@ -36,7 +36,10 @@ var PLLCharts = (function () {
     a = a || {};
     return {
       title: a.title ? { text: a.title, font: { size: 12.5, color: dim() } } : undefined,
-      type: a.type || "linear", gridcolor: line(), zerolinecolor: line(),
+      // "-" lets Plotly auto-detect: numeric→linear, strings→category (horizontal
+      // bar charts put their architecture labels on the category axis). Forcing
+      // "linear" here silently blanks every categorical-axis bar chart.
+      type: a.type || "-", gridcolor: line(), zerolinecolor: line(),
       linecolor: line(), tickfont: { color: dim(), size: 11 },
       range: a.range, dtick: a.dtick, tickformat: a.tickformat,
       exponentformat: a.type === "log" ? "power" : undefined, autorange: a.range ? undefined : true

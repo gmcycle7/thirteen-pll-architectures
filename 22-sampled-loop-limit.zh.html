@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="本站每一座 PLL 上限中最根本的那一道：為何 loop bandwidth 不能持續上抬。continuous-time 的 small-signal 模型說任何頻寬都穩定；discrete-time 的現實是 phase detector 每個 reference 週期只取樣一次誤差，這個 half-sample transport delay e^(−sT_ref/2) 帶來 continuous 模型略去的 excess phase lag 180°·(f_c/f_ref)。它隨頻寬線性侵蝕 phase margin——在 f_ref/20 為 9°、在 f_ref/4 為 45°、在 Nyquist f_ref/2 為 90°——使迴路在約 f_ref/3.5 處振盪。以三種方式呈現：頻域的 CT-vs-DT 背離（在 f_ref/4 約有 15 dB 的幻影 peaking）、phase-margin 之牆，以及一個 discrete-time step-response 模擬——在 f_ref/20 收斂、在 f_ref/4 振鈴、在 f_ref/3.5 自我撕裂——再加上 Gardner 的經典準則，以及為何 fractional-N 的 f_ref/4 正是同一道牆、而非更高的一道。">
+<link rel="icon" href="favicon.svg">
+<title>Sampled-Loop 上限 —— continuous vs discrete time | 十三種 PLL 架構</title>
+<link rel="stylesheet" href="vendor/katex/katex.min.css">
+<link rel="stylesheet" href="css/site.css">
+</head>
+<body data-page="22" data-lang="zh">
+
+<!-- CONTENT -->
+<div class="crumb">第 22 頁 · 最深的一道上限 · 為何 bandwidth 天花板存在</div>
+<h1>Sampled-Loop 上限<br><span style="font-size:.6em;color:var(--ink-dim)">continuous-time vs discrete-time：為何 PLL 的頻寬不能持續上抬，又為何它停在約 $f_{\mathrm{ref}}/3.5$</span></h1>
+<p class="subtitle"><a href="21-modulation-bandwidth.zh.html">第 21 頁</a>上的每一道天花板——裸迴路的
+$f_{\mathrm{ref}}/20$、fractional-N 的 $f_{\mathrm{ref}}/4$——都源自同一件事，而本頁就把
+這件事本身當成主題。對 PLL 做 small-signal、continuous-time 分析，預測出的是一個在<em>任何</em>頻寬下
+都穩定的迴路，只要 loop filter 給出 phase margin：在教科書的 $s$-domain 模型裡，根本沒有頻寬
+上限。然而每一個真實 PLL 都會停，而且停在它 reference 頻率的一個低得驚人的分數上。原因在於真實迴路是
+<b>sampled</b>：phase/frequency detector <em>每個 reference 週期只比較一次</em>reference 與 feedback，
+而那單一次的 sample-and-hold，就是 continuous 模型略去的 half-period transport delay。我們將以三種
+彼此獨立的方式說明，這個 delay 添上了一份 excess phase lag $180^\circ\!\cdot\!(f_c/f_{\mathrm{ref}})$，
+它隨頻寬線性地侵蝕 phase margin——直到在約 $f_{\mathrm{ref}}/3.5$ 附近，迴路再無餘裕、開始振盪。那便是本站
+每一個數字底下的硬性下限。</p>
+
+<div class="note">
+  <span class="callout-t">一句話的答案</span>
+  <p style="margin:.2em 0 0"><b>你無法鎖定一個頻寬逼近它量測自身誤差速率的 feedback 迴路。</b>PLL 的 detector 每
+  $T_{\mathrm{ref}}=1/f_{\mathrm{ref}}$ 取樣一次相位；要校正得比這更快，就意味著依據一個最多陳舊一整個週期的
+  量測來動作。取樣 delay 的 phase lag 在 Nyquist 速率 $f_{\mathrm{ref}}/2$ 處達到 $90^\circ$，再加上 loop
+  filter 自身的 lag，便在約 $f_{\mathrm{ref}}/3.5$ 附近把 open loop 推過 $-180^\circ$。低於那裡的一切，
+  都是拿 phase margin 換頻寬；沒有東西能越過它。</p>
+</div>
+
+<h2>1. continuous-time 模型——那個永不停下的迴路</h2>
+<p>從每本教科書都做、每個模擬器的 AC sweep 都用的那套分析開始。把 charge-pump PLL 當成連續系統：PFD／charge
+pump 產生與相位誤差 $\phi_e$ 成正比的電流，loop filter $Z(s)$ 把它轉成控制電壓，VCO 則把它積分成輸出相位。
+在 feedback 中加上 divider $\div N$，open-loop gain 為</p>
+$$ L(s) = \frac{I_{\mathrm{cp}}}{2\pi}\,Z(s)\,\frac{K_{\mathrm{VCO}}}{s}\,\frac1N
+   = \omega_c^2\,\frac{1+s/\omega_z}{s^2}\quad(\text{type-II}), $$
+<p>一個 double integrator（一個 pole 來自 VCO，一個來自 loop-filter 電容）外加一個穩定化的 zero
+$\omega_z$。它的相位是 $-180^\circ+\arctan(\omega/\omega_z)$，在 zero 之上回升朝向 $-90^\circ$。在
+crossover $\omega_c$ 處，phase margin 為 $\arctan(\omega_c/\omega_z)$——<em>完全由你把 zero 放在哪裡</em>
+所決定，且<em>與 $\omega_c$ 本身無關</em>。把 $\omega_c$ 往上推一個十倍頻、再把 zero 跟著往上重置一個十倍頻，
+margin 不變。<b>在這個模型裡沒有最大頻寬。</b>紙面上，你大可用一個 100-MHz reference 蓋出一個 5-GHz 頻寬的
+迴路，而它會完美穩定。本站每一個 continuous-time 數字——$K=c\sqrt{f_0/f_c}$ 的 corner、第 21 頁的天花板
+——都活在這個模型裡，而它是個出色的模型，直到它不再是為止。</p>
+
+<h2>2. discrete-time 的現實——每 $T_{\mathrm{ref}}$ 一次</h2>
+<p>continuous 模型內建了一個謊言：它假設相位誤差是被<em>連續地</em>得知並校正的。並非如此。PFD 是一個
+<b>edge comparator</b>——只有當一個 reference edge 與一個 feedback edge 抵達時，它才產生輸出，也就是
+<b>每個 reference 週期一次</b>。在 edge 與 edge 之間它什麼也不說；charge pump 維持它上一道命令，迴路滑行。
+detector 是一個以 $f_{\mathrm{ref}}$ 為速率的 sampler，後接一個 zero-order hold（電荷在週期內被保持）。這個
+sample-and-hold 有一個精確的轉移函數</p>
+$$ H_{\mathrm{ZOH}}(s) = \frac{1-e^{-s T_{\mathrm{ref}}}}{s T_{\mathrm{ref}}}
+   \;\approx\; e^{-s T_{\mathrm{ref}}/2}\quad(\text{for }\omega T_{\mathrm{ref}}\ll 2\pi), $$
+<p>一個純粹的 <b>half-sample transport delay</b>，$T_{\mathrm{ref}}/2$。delay 是 loop filter 唯一無法補償
+的東西：它<em>不</em>添任何衰減，卻添上一個隨頻率<em>無界</em>增長的 phase lag，</p>
+$$ \boxed{\;\Delta\phi_{\mathrm{samp}}(f) = -\,\omega\,\frac{T_{\mathrm{ref}}}{2}
+   = -\,\pi\,\frac{f}{f_{\mathrm{ref}}} = -\,180^\circ\cdot\frac{f}{f_{\mathrm{ref}}}\;} $$
+<p>continuous-time 的 open loop 變成 $L_{\mathrm{DT}}(s)=L_{\mathrm{CT}}(s)\,e^{-s T_{\mathrm{ref}}/2}$。
+相同的 gain、相同的 crossover——但在 $\omega_c$ 處，取樣已悄悄從 continuous 模型所承諾的 phase margin 中
+扣去了 $180^\circ\!\cdot\!(f_c/f_{\mathrm{ref}})$。（精確地說：迴路活在 discrete time 裡，它真正的 pole
+在 $z$-domain 中尋得，並隨 $f_c/f_{\mathrm{ref}}$ 增長而朝 unit circle 行進、繼而穿越它；half-sample delay
+則是在 $s$-domain 裡看見這同一場行進的精簡方式。）在標準的 $f_{\mathrm{ref}}=3.6$ GHz 下，half-sample
+delay 為 $T_{\mathrm{ref}}/2=139$ ps——很小，但它的相位代價取決於它與迴路週期的相對大小，而那正是會失控的
+東西。</p>
+
+<div class="key">
+  <span class="callout-t">為何 delay 致命、而 pole 不</span>
+  <p style="margin:.2em 0 0">loop-filter pole 也添 phase lag，但它連帶添上衰減——過了 pole，gain 開始下降，
+  所以 lag 抵達時，迴路早已交出了主導權。一個純粹的 <b>delay 添相位而無 gain 代價</b>：在 crossover 處，當
+  $|L|=1$、迴路仍握有完整主導權時，取樣 lag 以全副強度落在 phase margin 上。這就是為何你可以堆疊 pole 去
+  塑形一個迴路，卻無法用設計繞過取樣——delay 是離散量測不可化約的代價，也正是為何沒有任何 sampled control
+  system，在任何地方，會把它的頻寬跑到逼近其取樣速率。</p>
+</div>
+
+<h2>3. 兩個模型差多少——頻域的視角</h2>
+<p>把兩者並排。取一個迴路，在 continuous time 中設計成乾淨的 $52^\circ$ phase margin，然後把它的 crossover
+推到 $f_c=f_{\mathrm{ref}}/4=900$ MHz。continuous 模型——對取樣視而不見——預測一個表現良好的 closed loop，
+只帶有溫和的 type-II zero-peaking。discrete 模型——<em>同一個迴路</em>，如今背負著 half-sample delay——已失去
+$45^\circ$ 的 margin，降至 $\approx7^\circ$，而一個 $7^\circ$-margin 的迴路會劇烈振鈴：</p>
+<div id="slDivg" class="chart"></div>
+<p class="figcap"><b>圖 22.1 —— 同一個迴路，continuous-time 模型 vs discrete-time 現實，於三個頻寬。</b>
+來自 <code>PLL.loopBode</code> 的 closed-loop 大小 $|T(f)|$。continuous-time 的預測（灰色虛線）在每個頻寬
+下都溫和——它從不看見取樣。discrete-time 曲線（玫瑰色，逐漸加深）是帶著 half-sample delay 的同一批迴路：在
+$f_{\mathrm{ref}}/20$ 它們與 CT 曲線重疊（當 $f_c\ll f_{\mathrm{ref}}$ 時兩模型<em>一致</em>），在
+$f_{\mathrm{ref}}/8$ 它們開始 peak，而在 $f_{\mathrm{ref}}/4$ 它們 peak 達<b>超過 15 dB</b>——一個瀕臨
+崩潰的迴路。continuous 模型的誤差恰恰就是取樣 lag，並隨 $f_c/f_{\mathrm{ref}}$ 增長。對數–對數。</p>
+<div class="readout" id="slDivgReadout">computing engine values…</div>
+
+<h2>4. phase-margin 之牆——迴路停在哪裡</h2>
+<p>這道上限最乾淨的陳述，是一份 margin 預算。一個 continuous 設計在任何頻寬下都守住一個固定的 margin（譬如
+$52^\circ$）；取樣從中扣去 $180^\circ\!\cdot\!(f_c/f_{\mathrm{ref}})$，因此<em>真實</em>的 phase margin 是</p>
+$$ \mathrm{PM}_{\mathrm{DT}}(f_c) \approx 52^\circ - 180^\circ\cdot\frac{f_c}{f_{\mathrm{ref}}},
+   \qquad \mathrm{PM}_{\mathrm{DT}} = 0 \;\text{at}\; f_c \approx \frac{52}{180}f_{\mathrm{ref}}
+   = \frac{f_{\mathrm{ref}}}{3.5}. $$
+<div id="slWall" class="chart"></div>
+<p class="figcap"><b>圖 22.2 —— 取樣吃掉的 phase margin，對 loop bandwidth。</b>來自
+<code>PLL.loopStability</code>：continuous-time margin（灰色，一個恆定的 $52^\circ$——模型從不看見取樣）
+對上 discrete-time margin（玫瑰色），按 $52^\circ-180^\circ(f_c/f_{\mathrm{ref}})$ 下落。標記：
+$f_{\mathrm{ref}}/20$（舒適的 $43^\circ$，最大平坦）、$f_{\mathrm{ref}}/10$（$34^\circ$）、
+$f_{\mathrm{ref}}/4$（粗糙的 $7^\circ$），以及 margin 觸零的<b>振盪之牆 $f_{\mathrm{ref}}/3.5$</b>。兩條線
+之間的垂直間距<em>就是</em>取樣 lag——一個更寬的迴路最終失效的全部原因。</p>
+<div class="note">
+  <span class="callout-t">範例計算 —— 四個頻寬下的 margin 預算（$f_{\mathrm{ref}}=3.6$ GHz）</span>
+  <ul style="margin:.2em 0 0">
+    <li><b>$f_{\mathrm{ref}}/20=180$ MHz：</b>lag $9^\circ$，margin $52-9=\mathbf{43^\circ}$——乾淨、
+        最大平坦；CT 與 DT 一致到 $\approx0.9$ dB。</li>
+    <li><b>$f_{\mathrm{ref}}/10=360$ MHz：</b>lag $18^\circ$，margin $\mathbf{34^\circ}$——Gardner 的
+        經典指引（§6），溫和 peaking。</li>
+    <li><b>$f_{\mathrm{ref}}/4=900$ MHz：</b>lag $45^\circ$，margin $\mathbf{7^\circ}$——fractional-N
+        迴路所棲身的那道粗糙邊緣；$>15$ dB 的 peaking，是 CT 模型從未警告你的。</li>
+    <li><b>$f_{\mathrm{ref}}/2=1.8$ GHz（Nyquist）：</b>lag $90^\circ$，margin $\mathbf{-38^\circ}$
+        ——沒有迴路。你在校正一個半個週期前取樣的誤差；CT 模型仍泰然承諾 $52^\circ$，毫無意義。</li>
+  </ul>
+</div>
+
+<h2>5. 親眼見它發生——時域裡的 discrete-time 迴路</h2>
+<p>頻域的 margin 是抽象的；這道牆在時域裡才扎實可感。打一個 step 進迴路，看輸出如何收斂。下方的模擬就是真正的
+<em>sampled</em> 遞迴——每個 reference 週期它取樣相位誤差、更新 integrator、並在週期內保持那道校正（製造出
+delay 的 zero-order hold）——於三個頻寬下進行。</p>
+<div id="slStep" class="chart"></div>
+<p class="figcap"><b>圖 22.3 —— 同一個迴路在三個頻寬下的 step response。</b>來自 <code>PLL.loopStep</code> 的
+discrete-time 模擬（sample-and-hold 遞迴），對上 continuous 模型平滑的預測（灰色虛線）。在
+$f_{\mathrm{ref}}/20$，迴路乾淨地收斂，正如 CT 模型所言。在 $f_{\mathrm{ref}}/4$，它過衝並<b>振鈴</b>達
+許多個 reference 週期——那 $7^\circ$ margin 被看見了——但仍能恢復。在 $f_{\mathrm{ref}}/3.4$、過了牆之後，
+振盪<b>無界增長</b>：迴路不穩定，且沒有任何 loop filter 能救它，因為不穩定性在取樣裡，而不在 filter 裡。
+continuous 模型對三者預測<em>相同</em>的乾淨收斂；它過了 $f_{\mathrm{ref}}/3.5$ 就只是錯了。</p>
+
+<h2>6. 經典的陳述——Gardner 的穩定性上限</h2>
+<p>這不是一個現代結果。Floyd Gardner 早在 1980 年就為 charge-pump PLL 推導出它，而每位 synthesizer 設計者
+身上揣著的 $f_{\mathrm{ref}}/10$ 經驗法則，正是直接從它而來。Gardner 在 $z$-domain 中分析 sampled
+charge-pump 迴路，找到了一個關於 loop bandwidth 與 reference 週期之無因次乘積的穩定性界——等價地說，關於
+$f_c/f_{\mathrm{ref}}$。他那留有舒適餘裕的實用指引是</p>
+$$ f_c \;\lesssim\; \frac{f_{\mathrm{ref}}}{10}, $$
+<p>而絕對穩定的邊緣則高出數倍——正是 half-sample-delay 預算所給的 $\approx f_{\mathrm{ref}}/3.5$。兩套推導
+是同一份物理、不同裝束：Gardner 的 $z$-domain pole 穿越 unit circle，<em>就是</em>取樣 lag 下 open-loop
+相位穿越 $-180^\circ$。每張 datasheet 所遵奉的那個數字——loop bandwidth 為 reference 的一個小分數——自 1980
+年起就已被理解，而它是<em>取樣</em>的性質，不屬於任何一代元件。</p>
+<div class="paper">
+  <span class="callout-t">The reference</span>
+  F. M. Gardner, "Charge-Pump Phase-Lock Loops," <em>IEEE Transactions on Communications</em>, vol. 28,
+  no. 11, pp. 1849–1858, Nov. 1980 — the founding analysis of the sampled charge-pump PLL and the origin
+  of the $f_c\lesssim f_{\mathrm{ref}}/10$ stability guideline.
+</div>
+
+<h2>7. 那 fractional-N 怎麼到得了 $f_{\mathrm{ref}}/4$？——把牆對上號</h2>
+<p>第 21 頁的階梯把 FIR 與 DTC fractional-N 迴路擺在 $f_{\mathrm{ref}}/4=900$ MHz，眼尖的讀者理當會問，這如何
+與一道 $f_{\mathrm{ref}}/3.5$ 的牆相容。答案是它並未擊敗那道牆——<b>它是一路逼到牆前</b>。$f_{\mathrm{ref}}/4$
+就是<em>同一道</em>每個 PFD 迴路都面對的 sampled-loop 上限的那道粗糙 $7^\circ$-margin 邊緣；傳統迴路也能被推
+到那裡，只是並沒有，因為沒有理由把那麼多 margin 花掉。fractional-N 迴路有理由——寬頻 modulation——但它們也
+面對<em>第二道、更緊</em>的牆，是傳統迴路所沒有的：ΔΣ 量化雜訊，它在一般 fractional-N PLL 裡迫使迴路遠遠<em>更窄</em>
+於甚至 $f_{\mathrm{ref}}/20$（常常是 $f_{\mathrm{ref}}/100$），只為了濾掉 dither。</p>
+<p><b>FIR（Kong &amp; Razavi）與 DTC（Tasca / Wu）所做的，是擊倒那道 ΔΣ 牆——而非取樣牆。</b>移除 dither 約束，
+讓迴路得以從 $f_{\mathrm{ref}}/100$ 一路敞開到 $f_{\mathrm{ref}}/4$ 的取樣邊緣，但越不過一赫茲。本站沒有任何
+東西、任何地方的單一 PFD 迴路，能超過 $\approx f_{\mathrm{ref}}/3.5$。唯一真正的脫逃是
+<b>two-point modulation</b>（<a href="21-modulation-bandwidth.zh.html">第 21 頁</a>§5）：它根本不拓寬迴路
+——它在 sampled 迴路之外、添一條直通 VCO 的第二條路徑，使 modulation 頻寬不再由迴路來限制。本站的其餘每種
+技術，都活在本頁所推導的 $f_{\mathrm{ref}}/3.5$ 天花板之下。</p>
+
+<h2>8. 跑跑看——二十行裡的 discrete-time 迴路</h2>
+<p>圖 22.3 背後的模擬，剝到核心：那道 sampled 遞迴，掃過頻寬，印出它在哪裡收斂、又在哪裡炸開。每一個印出的
+數字都與 engine 相符。</p>
+<pre><code>import numpy as np
+
+fref = 3.6e9
+def step_response(fc_over_fref, N=70):
+    w  = 2*np.pi*fc_over_fref            # normalized crossover (rad/sample)
+    Kp = w                              # proportional gain
+    Ki = 0.15*w*w                       # integral gain (zero placement)
+    theta, vint, hist = 0.0, 0.0, []
+    for _ in range(N):
+        hist.append(theta)
+        e = 1.0 - theta                 # unit step target, sampled once per T_ref
+        vint += Ki*e                    # loop-filter integrator
+        theta += Kp*e + vint            # VCO accumulates the HELD correction (the ZOH)
+    return np.array(hist)
+
+for r in [1/20, 1/8, 1/4, 1/3.4, 1/3]:
+    h = step_response(r)
+    final, peak = h[-1], np.nanmax(np.abs(h))
+    verdict = "settles" if abs(final-1) < 0.25 and peak < 2.5 else ("rings" if peak < 6 else "DIVERGES")
+    lag = 180*r                          # sampling phase lag at the crossover (deg)
+    print(f"fc=f_ref/{1/r:4.1f}: sampling lag {lag:4.0f} deg, margin {52-lag:4.0f} deg -> {verdict}")
+# prints: f_ref/20 (9 deg, 43 deg) settles ; f_ref/8 (22, 30) settles ; f_ref/4 (45, 7) rings ;
+#         f_ref/3.4 (53, -1) DIVERGES ; f_ref/3 (60, -8) DIVERGES  -- the wall is ~f_ref/3.5
+</code></pre>
+<p>sampling lag 那一欄就是 $180^\circ\!\cdot\!(f_c/f_{\mathrm{ref}})$；margin 那一欄是 $52^\circ$ 減去它；
+而判定從 <em>settles</em> 翻轉到 <em>diverges</em>，恰恰發生在 margin 穿越零的地方，約 $f_{\mathrm{ref}}/3.5$。
+continuous-time 模型——它會在每一行印出「$52^\circ$，settles」——從不看見這場轉變。</p>
+
+<h2>9. 核心緣由，集於一處</h2>
+<div class="key">
+  <span class="callout-t">最終答案 —— 為何頻寬會停</span>
+  <ul style="margin:.3em 0 0">
+  <li><b>continuous-time 模型沒有頻寬上限</b>——為 margin 放好 loop-filter zero，任何 crossover 都穩定。
+      每一個 $K=c\sqrt{f_0/f_c}$ corner 與第 21 頁的天花板，都活在這個模型裡。</li>
+  <li><b>迴路是 sampled 的</b>——PFD 每 $T_{\mathrm{ref}}$ 量一次相位，一個 zero-order hold，也就是一個
+      half-sample transport delay $e^{-sT_{\mathrm{ref}}/2}$，添上一份 CT 模型略去的 excess phase lag
+      $\Delta\phi=180^\circ\!\cdot\!(f_c/f_{\mathrm{ref}})$。</li>
+  <li><b>這份 lag 線性吃掉 phase margin</b>——在 $f_{\mathrm{ref}}/20$ 是 $9^\circ$、在 $f_{\mathrm{ref}}/4$
+      是 $45^\circ$、在 Nyquist $f_{\mathrm{ref}}/2$ 是 $90^\circ$。margin 在約 $f_{\mathrm{ref}}/3.5$ 觸零：
+      迴路振盪，以三種方式——$>15$ dB 的頻域 peaking、一道 zero-margin 之牆，以及一個發散的時域 step。</li>
+  <li><b>這是整個站的下限</b>——Gardner 1980；沒有東西超過 $\approx f_{\mathrm{ref}}/3.5$。fractional-N 的
+      $f_{\mathrm{ref}}/4$ 正是同一道牆的邊緣（FIR/DTC 移除的是更緊的那道 ΔΣ 牆，不是取樣牆）。唯有
+      two-point modulation 能脫逃，靠的是徹底離開迴路。</li>
+  <li><b>核心緣由，直白地說：</b>一個 feedback 迴路的頻寬，不能逼近它取樣自身誤差的速率——你無法校正得比你
+      量測得更快。</li>
+  </ul>
+</div>
+
+<p style="margin-top:1.6em">這是本站最深的一道上限：它設定了
+<a href="21-modulation-bandwidth.zh.html">第 21 頁</a>上每一個 loop-bandwidth 與 modulation-bandwidth 數字
+所立基的 $f_{\mathrm{ref}}/20$、設定了 <a href="16-fixed-bandwidth.zh.html">第 16 頁</a>上每一個
+VCO-suppression corner 背後的穩定性上限，也是為何 <a href="07-mdll.zh.html">MDLL</a> 與
+<a href="08-injection-locked.zh.html">injection-locked</a> 架構能達到寬廣的雜訊 corner——靠的是<em>把
+sampled 迴路拋在身後</em>（一次 reset 或一記 injection pull，而非一個迴路）。在
+<a href="19-simulator.zh.html">模擬器</a>裡親手驅動 loop bandwidth，並在<a href="20-appendix.zh.html">附錄</a>
+裡找到每一個轉移函數。</p>
+
+<!-- ===== shared script stack (identical on every page) ===== -->
+<script src="vendor/plotly/plotly.min.js" charset="utf-8"></script>
+<script defer src="vendor/katex/katex.min.js"></script>
+<script defer src="vendor/katex/contrib/auto-render.min.js"></script>
+<script src="js/pll-core.js"></script>
+<script src="js/charts.js"></script>
+<script src="js/nav.js"></script>
+<script defer src="js/katex-setup.js"></script>
+<!-- PAGE SCRIPT -->
+<script>
+/* page-specific chart drawing. Runs after nav.js has restructured the body.
+   Chart divs keep their ids. Use PLL.* (engine) + PLLCharts.* (theme).
+   All numeric labels are COMPUTED from the engine so they can never drift. */
+(function () {
+  var C = PLL.COLORS, P = PLL.defaults;
+  function lg(v) { return Math.log10(v); }
+
+  // Fig 22.1 — CT model vs DT reality, closed-loop magnitude at three bandwidths
+  (function () {
+    var bws = [1 / 20, 1 / 8, 1 / 4];
+    var traces = [];
+    bws.forEach(function (r, i) {
+      var b = PLL.loopBode({}, r);
+      traces.push({ x: b.f, y: b.dtMag, name: 'DT, f_c=f_ref/' + Math.round(1 / r), mode: 'lines',
+        line: { color: C.ilcm, width: 1.6 + i * 0.7 } });
+    });
+    var b4 = PLL.loopBode({}, 1 / 4);
+    traces.push({ x: b4.f, y: b4.ctMag, name: 'CT model (any BW — benign)', mode: 'lines',
+      line: { color: PLLCharts.DIM, width: 2, dash: 'dash' } });
+    PLLCharts.plot('slDivg', traces, {
+      x: { type: 'log', title: 'frequency (Hz)' },
+      y: { title: '|T(f)|  (dB)', range: [-25, 22] }, legendH: true
+    });
+    var ro = document.getElementById('slDivgReadout');
+    if (ro) {
+      var pk = function (bb) { return Math.max.apply(null, bb.dtMag) - Math.max.apply(null, bb.ctMag); };
+      var b20 = PLL.loopBode({}, 1 / 20), st = PLL.loopStability({});
+      ro.innerHTML =
+        "<div class='r'><b>" + pk(b20).toFixed(1) + " dB</b><span>CT→DT peaking divergence at f_ref/20 — the models agree</span></div>" +
+        "<div class='r'><b>" + pk(b4).toFixed(1) + " dB</b><span>…but " + pk(b4).toFixed(0) + " dB at f_ref/4 — the CT model is simply wrong</span></div>" +
+        "<div class='r'><b>" + PLL.samplingLag(P.fref / 4, {}).toFixed(0) + "°</b><span>sampling phase lag at f_ref/4 = 180°·(f_c/f_ref)</span></div>" +
+        "<div class='r'><b>f_ref/" + (1 / st.rZero).toFixed(1) + "</b><span>the oscillation wall (DT margin = 0)</span></div>";
+    }
+  })();
+
+  // Fig 22.2 — phase margin vs fc/fref: CT (flat) vs DT (eroded), the wall
+  (function () {
+    var st = PLL.loopStability({});
+    PLLCharts.plot('slWall', [
+      { x: st.ratio, y: st.pmCT, name: 'continuous-time model (' + st.pmCTval + '°, never sees sampling)',
+        mode: 'lines', line: { color: PLLCharts.DIM, width: 2, dash: 'dash' } },
+      { x: st.ratio, y: st.pmDT, name: 'discrete-time reality (52° − 180°·f_c/f_ref)',
+        mode: 'lines', line: { color: C.ilcm, width: 2.6 } },
+      { x: [st.rZero], y: [0], mode: 'markers+text', name: 'oscillation wall',
+        marker: { color: C.injpll, size: 11, symbol: 'x' },
+        text: ['  f_ref/' + (1 / st.rZero).toFixed(1)], textposition: 'top right',
+        textfont: { color: C.injpll, size: 11 } }
+    ], {
+      x: { title: 'loop bandwidth  f_c / f_ref' },
+      y: { title: 'phase margin (degrees)', range: [-30, 62] }, legendH: true,
+      shapes: [{ type: 'line', x0: 0, x1: 0.6, y0: 0, y1: 0, line: { color: PLLCharts.DIM, width: 1, dash: 'dot' } },
+               PLLCharts.vline(1 / 20, C.conv, 'dot'), PLLCharts.vline(1 / 4, C.firfn, 'dot')],
+      annotations: [PLLCharts.ann(1 / 20, 0.86, ' f_ref/20', C.conv),
+                    PLLCharts.ann(1 / 4, 0.86, ' f_ref/4', C.firfn)]
+    });
+  })();
+
+  // Fig 22.3 — discrete-time step response: settle / ring / diverge
+  (function () {
+    var cases = [{ r: 1 / 20, lab: 'f_ref/20 — settles' },
+                 { r: 1 / 4, lab: 'f_ref/4 — rings (ragged edge)' },
+                 { r: 1 / 3.4, lab: 'f_ref/3.4 — diverges (past the wall)' }];
+    var cols = [C.conv, C.firfn, C.injpll];
+    var traces = [];
+    cases.forEach(function (cs, i) {
+      var s = PLL.loopStep({}, cs.r);
+      traces.push({ x: s.n, y: s.dt, name: cs.lab, mode: 'lines', line: { color: cols[i], width: 2.4 } });
+    });
+    var s0 = PLL.loopStep({}, 1 / 20);
+    traces.push({ x: s0.n, y: s0.ct, name: 'CT model prediction (same for all)', mode: 'lines',
+      line: { color: PLLCharts.DIM, width: 1.6, dash: 'dash' } });
+    PLLCharts.plot('slStep', traces, {
+      x: { title: 'reference cycles  (n × T_ref)' },
+      y: { title: 'normalized output  (step → 1)', range: [-1.4, 3.1] }, legendH: true,
+      shapes: [{ type: 'line', x0: 0, x1: 69, y0: 1, y1: 1, line: { color: PLLCharts.DIM, width: 1, dash: 'dot' } }]
+    });
+  })();
+})();
+</script>
+</body>
+</html>

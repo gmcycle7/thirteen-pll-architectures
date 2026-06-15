@@ -96,7 +96,10 @@ $$ f_{\mathrm{3dB,max}}\Big|_{\text{bare loop}} = \frac{f_{\mathrm{ref}}}{20}
    = \frac{3.6\ \mathrm{GHz}}{20} = \mathbf{180\ MHz}. $$
 <p>That is the conventional PLL's answer, and the floor every other architecture builds on. (A more
 aggressive design reaches $f_{\mathrm{ref}}/10$ at the cost of margin and a touch of peaking; we hold the
-conservative max-flat $f_{\mathrm{ref}}/20$ so the comparison is apples-to-apples.) Note how different this
+conservative max-flat $f_{\mathrm{ref}}/20$ so the comparison is apples-to-apples. <b>§7 derives exactly
+why this ceiling exists and why nothing — not even the $f_{\mathrm{ref}}/4$ fractional-N loops — can pass
+$\approx f_{\mathrm{ref}}/3.5$:</b> it is the continuous-time-vs-discrete-time story, the single most
+fundamental limit on this page.) Note how different this
 is from the noise chapters: there the conventional loop runs at a 2-MHz operating bandwidth; here we ask
 for the <em>ceiling</em>, and it is $180$ MHz — ninety times wider. The modulation question is a
 <em>maximum-bandwidth</em> question, not an operating-point one.</p>
@@ -122,7 +125,9 @@ dither), capping the modulation bandwidth far below $f_{\mathrm{ref}}/4$; the FI
 Razavi) and the DTC cancellation (Tasca / Wu) remove that constraint, so the loop — and therefore the
 single-point divider-modulation bandwidth — can open all the way to $f_{\mathrm{ref}}/4$. That is the same
 $900$-MHz corner that won them the fixed-bandwidth noise table, now re-read as a <em>modulation</em>
-bandwidth.</p>
+bandwidth. (That $f_{\mathrm{ref}}/4$ is the <em>same</em> sampled-loop wall the conventional loop faces,
+run to its ragged edge — not a higher ceiling; <b>§7</b> shows why the ΔΣ removal lets fractional-N reach
+it while nothing passes $f_{\mathrm{ref}}/3.5$.)</p>
 
 <div class="note">
   <span class="callout-t">WORKED EXAMPLE — three rungs of the ladder, by hand</span>
@@ -224,7 +229,106 @@ $f_{\mathrm{ref}}/20=180$ MHz marked. The narrow grey vertical at $2$ MHz is the
 <em>operating</em> bandwidth the rest of the site uses — a factor of $90$ below the modulation ceiling. The
 gap between the two is the design freedom this page maps. Log–log.</p>
 
-<h2>7. Run it — the ladder and the two paths in thirty lines</h2>
+<h2>7. Why not $f_{\mathrm{ref}}/4$, or more — continuous-time vs discrete-time, and the core reason</h2>
+<p>Every ceiling above traces to one sentence in §2: the loop is <b>sampled</b>. It is worth making that
+the core of the page, because it answers the sharpest question a reader can ask — <em>if a wider loop is a
+wider modulation bandwidth, why stop at $f_{\mathrm{ref}}/20$? Why can a fractional-N loop reach
+$f_{\mathrm{ref}}/4$ but nothing reaches $f_{\mathrm{ref}}/2$ or beyond?</em> The whole answer is the
+difference between the <b>continuous-time (CT)</b> model every textbook small-signal analysis uses and the
+<b>discrete-time (DT)</b> reality of the hardware. This section gives the core of it; the full treatment —
+the zero-order-hold derivation, a discrete-time step-response simulation, and Gardner's classic stability
+criterion — is the dedicated subject of <a href="22-sampled-loop-limit.html">Page 22</a>.</p>
+
+<div class="key">
+  <span class="callout-t">The one core reason — you cannot correct phase faster than you measure it</span>
+  <p style="margin:.2em 0 0">The phase/frequency detector compares reference and feedback <b>once per
+  reference period</b> $T_{\mathrm{ref}}=1/f_{\mathrm{ref}}$, then holds that correction for the whole
+  period. A zero-order hold of one sample is, to the loop, a <b>transport delay of half a sample</b>,
+  $e^{-s T_{\mathrm{ref}}/2}$. That delay contributes <em>nothing</em> to the gain but an
+  <b>excess phase lag that grows without bound with frequency</b>:</p>
+  $$ \Delta\phi_{\mathrm{samp}}(f) = -\,\omega\,\frac{T_{\mathrm{ref}}}{2}
+     = -\,\pi\,\frac{f}{f_{\mathrm{ref}}}
+     = -\,180^\circ\cdot\frac{f}{f_{\mathrm{ref}}}. $$
+  <p style="margin:.4em 0 0">The CT model omits this term entirely — it treats the detector as
+  continuous, so it predicts a loop that is stable at <em>any</em> bandwidth if the filter gives margin.
+  The DT model keeps it. At the loop crossover $f_c$ the sampling alone burns
+  $180^\circ\!\cdot\!(f_c/f_{\mathrm{ref}})$ of phase margin: <b>$9^\circ$ at $f_{\mathrm{ref}}/20$,
+  $45^\circ$ at $f_{\mathrm{ref}}/4$, and $90^\circ$ at the Nyquist rate $f_{\mathrm{ref}}/2$.</b> At
+  $f_{\mathrm{ref}}/2$ the loop is trying to correct an error it has measured only once that period — a
+  half-cycle late — and the $90^\circ$ lag, on top of the filter's own, drives the open loop through
+  $-180^\circ$: it oscillates. That is the wall, and it is set by the sampling theorem, not by any
+  device: <b>a feedback loop cannot have a bandwidth approaching the rate at which it samples its own
+  error.</b></p>
+</div>
+
+<p>Put a number on the margin. A clean type-II loop is designed for a continuous-time phase margin of
+$\approx52^\circ$ (the loop-filter zero placement). The sampling subtracts
+$180^\circ\!\cdot\!(f_c/f_{\mathrm{ref}})$ from it, so the <em>real</em> (DT) margin is</p>
+$$ \mathrm{PM}_{\mathrm{DT}}(f_c) \approx 52^\circ - 180^\circ\cdot\frac{f_c}{f_{\mathrm{ref}}},
+   \qquad \mathrm{PM}_{\mathrm{DT}}=0 \ \text{at}\ f_c \approx \frac{52}{180}f_{\mathrm{ref}}
+   = \frac{f_{\mathrm{ref}}}{3.5}. $$
+<p>So the absolute oscillation wall sits near $f_{\mathrm{ref}}/3.5$, and everything below it is a trade of
+margin for bandwidth: $f_{\mathrm{ref}}/20$ keeps a comfortable $43^\circ$ (maximally flat);
+$f_{\mathrm{ref}}/10$ keeps $34^\circ$ (mild peaking); $f_{\mathrm{ref}}/4$ keeps a ragged $7^\circ$
+(heavy peaking, the practical edge); past $f_{\mathrm{ref}}/3.5$ there is no loop at all.</p>
+
+<div id="mbMargin" class="chart"></div>
+<p class="figcap"><b>Fig. 21.5 — the phase margin the sampling eats, vs loop bandwidth.</b> From
+<code>PLL.loopStability</code>: the continuous-time phase margin (grey, a constant $52^\circ$ — the CT
+model never sees the sampling) against the discrete-time margin (rose), which falls as
+$52^\circ-180^\circ(f_c/f_{\mathrm{ref}})$. The markers are the rungs of §3: $f_{\mathrm{ref}}/20$
+(comfortable, max-flat), $f_{\mathrm{ref}}/10$ (aggressive), $f_{\mathrm{ref}}/4$ (ragged edge), and the
+<b>zero-margin wall at $f_{\mathrm{ref}}/3.5$</b> where the loop oscillates. The gap between the two lines
+<em>is</em> the sampling lag, and it is the entire reason a wider loop eventually fails.</p>
+
+<p><b>How much do the two models differ?</b> Below $f_{\mathrm{ref}}/20$ they essentially agree — the
+sampling lag is a few degrees and the closed-loop responses overlap. As the bandwidth opens they diverge
+fast, because the DT margin is collapsing while the CT model serenely predicts the same well-damped
+response at every bandwidth. At $f_{\mathrm{ref}}/4$ the divergence is dramatic.</p>
+
+<div id="mbCTDT" class="chart"></div>
+<p class="figcap"><b>Fig. 21.6 — the same loop, CT model vs DT reality, at $f_c=f_{\mathrm{ref}}/4$.</b>
+Closed-loop magnitude $|T(f)|$ from <code>PLL.loopBode</code> for a loop pushed to
+$f_c=f_{\mathrm{ref}}/4=900$ MHz. The <b>continuous-time</b> model (grey) predicts a benign response with
+only the mild type-II zero-peaking; the <b>discrete-time</b> model (rose) — the same loop, now with the
+half-sample delay — peaks by <b>more than 15 dB</b> at the crossover, a loop on the verge of oscillation.
+The CT model is simply <em>wrong</em> here. At $f_{\mathrm{ref}}/20$ (inset numbers in the readout) the two
+curves differ by under a dB; the error is what grows with $f_c/f_{\mathrm{ref}}$. Log–log.</p>
+<div class="readout" id="mbCTDTreadout">computing engine values…</div>
+
+<div class="note">
+  <span class="callout-t">So what about the fractional-N $f_{\mathrm{ref}}/4$? — reconciling §3 with the wall</span>
+  <p style="margin:.2em 0 0">This is the subtlety worth stating plainly. The $f_{\mathrm{ref}}/4$ that
+  the FIR and DTC fractional-N loops reach is <em>not</em> a different, higher ceiling than the
+  conventional loop's — it is <b>the same sampled-loop wall, run right up to its ragged edge</b>
+  ($\approx7^\circ$ margin, with peaking). A bare conventional loop <em>could</em> be pushed there too;
+  it usually is not, because there is no reason to trade all that margin. The fractional-N loops have a
+  reason — wideband modulation — but they face a <em>second, tighter</em> constraint a conventional loop
+  does not: the ΔΣ quantization noise, which in an ordinary fractional-N PLL forces the loop far
+  <em>narrower</em> than even $f_{\mathrm{ref}}/20$ (often $f_{\mathrm{ref}}/100$) just to filter the
+  dither. <b>The FIR (Kong &amp; Razavi) and the DTC (Tasca / Wu) remove that ΔΣ wall, which lets the loop
+  open all the way out to the sampling wall — but not past it.</b> Nothing on this site, or in any
+  single PFD loop, exceeds $f_{\mathrm{ref}}/3.5$: the sampling theorem is the floor under every number on
+  this page. (The lone escape is two-point modulation of §5, which does not widen the <em>loop</em> at all
+  — it adds a second, loop-independent path straight into the VCO.)</p>
+</div>
+
+<div class="note">
+  <span class="callout-t">WORKED EXAMPLE — the margin budget at three bandwidths</span>
+  <ul style="margin:.2em 0 0">
+    <li><b>$f_{\mathrm{ref}}/20=180$ MHz:</b> sampling lag $180^\circ/20=9^\circ$; DT margin
+        $52-9=\mathbf{43^\circ}$. Maximally flat, CT and DT agree to $\approx0.9$ dB. The comfortable
+        choice §2 uses.</li>
+    <li><b>$f_{\mathrm{ref}}/4=900$ MHz:</b> sampling lag $180^\circ/4=45^\circ$; DT margin
+        $52-45=\mathbf{7^\circ}$. The loop peaks $>15$ dB beyond what the CT model predicts — the ragged
+        edge the fractional-N loops live on for wideband modulation.</li>
+    <li><b>$f_{\mathrm{ref}}/2=1.8$ GHz (Nyquist):</b> sampling lag $\mathbf{90^\circ}$; DT margin
+        $52-90=\mathbf{-38^\circ}$. No loop exists — you are correcting an error half a cycle stale. The
+        CT model still cheerfully predicts a stable $52^\circ$; it is meaningless here.</li>
+  </ul>
+</div>
+
+<h2>8. Run it — the ladder and the two paths in thirty lines</h2>
 <p>One snippet builds the per-architecture ceiling table, confirms the bare-loop $180$ MHz and the
 fractional-N $900$ MHz, and verifies the two-point sum is flat. Every printed number matches the engine.</p>
 <pre><code>import numpy as np
@@ -261,7 +365,7 @@ print(f"two-point sum is flat (T + (1-T) = 1): max ripple = {20*np.log10((lp+hp)
 $-3$-dB point at $180$ MHz; the two-point block confirms the gain-matched sum is flat. The single-point
 divider modulation is loop-limited; two-point removes the limit.</p>
 
-<h2>8. Standing among the thirteen — the modulation-bandwidth table</h2>
+<h2>9. Standing among the thirteen — the modulation-bandwidth table</h2>
 <p>The full picture at the fixed $f_{\mathrm{ref}}=3.6$ GHz, both axes side by side:</p>
 <div class="tablewrap"><table>
 <thead><tr><th>Architecture</th><th>max-flat 3-dB BW</th><th>divider-mod path?</th><th>what sets it</th></tr></thead>
@@ -284,7 +388,7 @@ family drops out entirely (no divider path) and the <b>fractional-N pair stands 
 only architectures here that are simultaneously a wide noise filter and a wide, clean modulator. That dual
 role is exactly why digital fractional-N PLLs dominate modern RF transceivers.</p>
 
-<h2>9. Final answer</h2>
+<h2>10. Final answer</h2>
 <div class="key">
   <span class="callout-t">Final-answer card — max-flat reference &amp; divider-control bandwidth</span>
   <ul style="margin:.3em 0 0">
@@ -407,6 +511,57 @@ wide noise corner buys no modulation path. Drive the loop bandwidth yourself in 
       annotations: [PLLCharts.ann(lg(m.f3dB), 0.10, ' max-flat ceiling f_ref/20 = ' + (m.f3dB / 1e6).toFixed(0) + ' MHz', C.conv),
                     PLLCharts.ann(lg(P.fBW), 0.74, ' noise-optimized operating BW 2 MHz', PLLCharts.DIM)]
     });
+  })();
+
+  // Fig 21.5 — phase margin the sampling eats: CT (flat) vs DT (eroded) vs fc/fref
+  (function () {
+    var st = PLL.loopStability({});
+    var mk = function (r) { return st.ratio.reduce(function (best, v, i) { return Math.abs(v - r) < Math.abs(st.ratio[best] - r) ? i : best; }, 0); };
+    PLLCharts.plot('mbMargin', [
+      { x: st.ratio, y: st.pmCT, name: 'continuous-time model (' + st.pmCTval + '°, never sees sampling)',
+        mode: 'lines', line: { color: PLLCharts.DIM, width: 2, dash: 'dash' } },
+      { x: st.ratio, y: st.pmDT, name: 'discrete-time reality (52° − 180°·f_c/f_ref)',
+        mode: 'lines', line: { color: C.ilcm, width: 2.6 } },
+      { x: [st.rZero], y: [0], mode: 'markers+text', name: 'oscillation wall',
+        marker: { color: C.injpll, size: 11, symbol: 'x' },
+        text: ['  zero margin: f_ref/' + (1 / st.rZero).toFixed(1)], textposition: 'top right',
+        textfont: { color: C.injpll, size: 11 } }
+    ], {
+      x: { title: 'loop bandwidth  f_c / f_ref' },
+      y: { title: 'phase margin (degrees)', range: [-30, 62] }, legendH: true,
+      shapes: [{ type: 'line', x0: 0, x1: 0.6, y0: 0, y1: 0, line: { color: PLLCharts.DIM, width: 1, dash: 'dot' } },
+               PLLCharts.vline(1 / 20, C.conv, 'dot'), PLLCharts.vline(1 / 4, C.firfn, 'dot')],
+      annotations: [PLLCharts.ann(1 / 20, 0.86, ' f_ref/20', C.conv),
+                    PLLCharts.ann(1 / 4, 0.86, ' f_ref/4', C.firfn)]
+    });
+  })();
+
+  // Fig 21.6 — same loop, CT model vs DT reality, at fc = f_ref/4 (the divergence)
+  (function () {
+    var b = PLL.loopBode({}, 1 / 4);
+    PLLCharts.plot('mbCTDT', [
+      { x: b.f, y: b.ctMag, name: 'continuous-time model (benign)', mode: 'lines',
+        line: { color: PLLCharts.DIM, width: 2, dash: 'dash' } },
+      { x: b.f, y: b.dtMag, name: 'discrete-time reality (peaks → oscillation)', mode: 'lines',
+        line: { color: C.ilcm, width: 2.8 } }
+    ], {
+      x: { type: 'log', title: 'frequency (Hz)' },
+      y: { title: '|T(f)|  (dB)', range: [-25, 22] }, legendH: true,
+      shapes: [PLLCharts.vline(lg(b.fc), PLLCharts.DIM, 'dot')],
+      annotations: [PLLCharts.ann(lg(b.fc), 0.5, ' f_c = f_ref/4 = ' + (b.fc / 1e6).toFixed(0) + ' MHz', PLLCharts.DIM)]
+    });
+    var ro = document.getElementById('mbCTDTreadout');
+    if (ro) {
+      var b20 = PLL.loopBode({}, 1 / 20), b4 = PLL.loopBode({}, 1 / 4);
+      var pk = function (bb) { return Math.max.apply(null, bb.dtMag) - Math.max.apply(null, bb.ctMag); };
+      var st = PLL.loopStability({});
+      ro.innerHTML =
+        "<div class='r'><b>" + PLL.samplingLag(P.fref / 4, {}).toFixed(0) + "°</b><span>sampling phase lag at f_ref/4 = 180°·(f_c/f_ref) — half-sample delay</span></div>" +
+        "<div class='r'><b>" + (st.pmCTval - PLL.samplingLag(P.fref / 4, {})).toFixed(0) + "°</b><span>discrete-time phase margin left at f_ref/4 (the ragged edge)</span></div>" +
+        "<div class='r'><b>" + pk(b4).toFixed(1) + " dB</b><span>CT→DT peaking divergence at f_ref/4 — the CT model is wrong</span></div>" +
+        "<div class='r'><b>" + pk(b20).toFixed(1) + " dB</b><span>…but only this at f_ref/20 — the models agree when f_c ≪ f_ref</span></div>" +
+        "<div class='r'><b>f_ref/" + (1 / st.rZero).toFixed(1) + "</b><span>the oscillation wall (DT margin = 0); no PFD loop exceeds it</span></div>";
+    }
   })();
 })();
 </script>

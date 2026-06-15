@@ -82,9 +82,11 @@ $T_{\mathrm{ref}}=1/f_{\mathrm{ref}}$ 才更新一次，這在迴路中表現得
 $$ f_{\mathrm{3dB,max}}\Big|_{\text{bare loop}} = \frac{f_{\mathrm{ref}}}{20}
    = \frac{3.6\ \mathrm{GHz}}{20} = \mathbf{180\ MHz}. $$
 <p>這就是傳統 PLL 的答案，也是其他每種架構據以往上疊的地板。（更激進的設計可達 $f_{\mathrm{ref}}/10$，代價是
-margin 與一點 peaking；我們保守地守住 max-flat 的 $f_{\mathrm{ref}}/20$，讓比較對等。）注意這與雜訊章節有多
-不同：那裡傳統迴路跑在 2-MHz 操作頻寬；這裡我們問的是<em>上限</em>，而它是 $180$ MHz——寬了九十倍。
-modulation 的問題是一個<em>最大頻寬</em>問題，而非操作點問題。</p>
+margin 與一點 peaking；我們保守地守住 max-flat 的 $f_{\mathrm{ref}}/20$，讓比較對等。<b>§7 將精確推導出
+這道上限為何存在，以及為何沒有任何東西——連 $f_{\mathrm{ref}}/4$ 的 fractional-N 迴路也不能——能越過
+$\approx f_{\mathrm{ref}}/3.5$：</b>那是 continuous-time 對上 discrete-time 的故事，本頁最根本的單一限制。）
+注意這與雜訊章節有多不同：那裡傳統迴路跑在 2-MHz 操作頻寬；這裡我們問的是<em>上限</em>，而它是 $180$
+MHz——寬了九十倍。modulation 的問題是一個<em>最大頻寬</em>問題，而非操作點問題。</p>
 
 <h2>3. 頻寬階梯——每種架構如何抬高上限</h2>
 <p>每種勝過 $180$ MHz 的架構，靠的都是它用來抬高自身 VCO-suppression corner 的<em>同一個機制</em>——
@@ -105,7 +107,9 @@ $f_{\mathrm{ref}}=3.6$ GHz：</p>
 逼你採用窄 loop（你必須濾掉 dither），把 modulation 頻寬封在遠低於 $f_{\mathrm{ref}}/4$ 之處；FIR filter
 （Kong &amp; Razavi）與 DTC 抵消（Tasca／Wu）移除了那個約束，於是 loop——以及因此單點的 divider-modulation
 頻寬——可以一路開到 $f_{\mathrm{ref}}/4$。這就是當初讓它們在固定頻寬雜訊表上奪冠的同一個 $900$-MHz corner，
-如今重新讀作一個 <em>modulation</em> 頻寬。</p>
+如今重新讀作一個 <em>modulation</em> 頻寬。（那個 $f_{\mathrm{ref}}/4$ 是傳統迴路面對的<em>同一道</em>
+sampled-loop 牆，只是被推到它崎嶇的邊緣——並非更高的上限；<b>§7</b> 說明為何移除 ΔΣ 能讓 fractional-N 達到
+它，而沒有任何東西能越過 $f_{\mathrm{ref}}/3.5$。）</p>
 
 <div class="note">
   <span class="callout-t">實例演算——徒手算階梯上的三階</span>
@@ -191,7 +195,91 @@ two-point-modulation 校正所移除的。</p>
 上限在 $f_{\mathrm{ref}}/20=180$ MHz。那條 $2$ MHz 處的窄灰垂直線，是本站其餘部分使用的雜訊最佳化<em>操作</em>
 頻寬——比 modulation 上限低了 $90$ 倍。兩者之間的差距，正是本頁所描繪的設計自由度。Log–log。</p>
 
-<h2>7. 跑跑看——三十行內看完階梯與兩條路徑</h2>
+<h2>7. 為何不是 $f_{\mathrm{ref}}/4$、或更高——continuous-time 對 discrete-time，以及那個核心原因</h2>
+<p>上面每一道上限都追溯到 §2 裡的一句話：這個迴路是 <b>sampled</b> 的。值得把這件事放到本頁的核心，因為它回答了
+讀者所能提出最尖銳的問題——<em>如果更寬的 loop 就是更寬的 modulation 頻寬，那為何要停在 $f_{\mathrm{ref}}/20$？
+為何 fractional-N 迴路能達到 $f_{\mathrm{ref}}/4$，卻沒有任何架構能達到 $f_{\mathrm{ref}}/2$ 或更高？</em>整個
+答案就在於每本教科書小訊號分析所用的 <b>continuous-time（CT）</b>模型，與硬體 <b>discrete-time（DT）</b>現實之間
+的差別。本節給出核心；完整的處理 —— zero-order-hold 推導、discrete-time step-response 模擬、以及 Gardner
+經典的穩定度準則 —— 是<a href="22-sampled-loop-limit.zh.html">第 22 頁</a>的專屬主題。</p>
+
+<div class="key">
+  <span class="callout-t">那個唯一的核心原因——你無法比測量相位更快地校正相位</span>
+  <p style="margin:.2em 0 0">phase/frequency detector <b>每個 reference 週期</b> $T_{\mathrm{ref}}=1/f_{\mathrm{ref}}$
+  才比較一次 reference 與 feedback，然後把那個校正值整個週期保持住。一個樣本的 zero-order hold，對 loop 而言就是
+  <b>半個樣本的 transport delay</b>，$e^{-s T_{\mathrm{ref}}/2}$。這個延遲對增益<em>毫無貢獻</em>，卻帶來一個
+  <b>隨頻率無上限地增長的多餘相位落後</b>：</p>
+  $$ \Delta\phi_{\mathrm{samp}}(f) = -\,\omega\,\frac{T_{\mathrm{ref}}}{2}
+     = -\,\pi\,\frac{f}{f_{\mathrm{ref}}}
+     = -\,180^\circ\cdot\frac{f}{f_{\mathrm{ref}}}. $$
+  <p style="margin:.4em 0 0">CT 模型完全省略了這一項——它把 detector 當作連續的，於是它預測一個只要 filter 給足 margin
+  就在<em>任何</em>頻寬下都穩定的 loop。DT 模型把它留住。在 loop crossover $f_c$ 處，光是 sampling 就燒掉
+  $180^\circ\!\cdot\!(f_c/f_{\mathrm{ref}})$ 的 phase margin：<b>在 $f_{\mathrm{ref}}/20$ 是 $9^\circ$、在
+  $f_{\mathrm{ref}}/4$ 是 $45^\circ$、在 Nyquist 率 $f_{\mathrm{ref}}/2$ 是 $90^\circ$。</b>在 $f_{\mathrm{ref}}/2$，
+  loop 正試圖校正一個它那個週期只測量過一次的誤差——晚了半個 cycle——而那 $90^\circ$ 的落後，疊在 filter 自身的
+  落後上，把 open loop 推過 $-180^\circ$：它震盪了。這就是那道牆，由 sampling theorem 而非任何元件設定：<b>一個
+  feedback loop 不可能擁有逼近它取樣自身誤差速率的頻寬。</b></p>
+</div>
+
+<p>給 margin 一個數字。一個乾淨的 type-II loop 設計時的 continuous-time phase margin 約為 $52^\circ$（loop-filter
+zero 的擺位）。sampling 從中減去 $180^\circ\!\cdot\!(f_c/f_{\mathrm{ref}})$，因此<em>真實</em>（DT）margin 為</p>
+$$ \mathrm{PM}_{\mathrm{DT}}(f_c) \approx 52^\circ - 180^\circ\cdot\frac{f_c}{f_{\mathrm{ref}}},
+   \qquad \mathrm{PM}_{\mathrm{DT}}=0 \ \text{at}\ f_c \approx \frac{52}{180}f_{\mathrm{ref}}
+   = \frac{f_{\mathrm{ref}}}{3.5}. $$
+<p>因此那道絕對的震盪牆坐落在 $f_{\mathrm{ref}}/3.5$ 附近，而其下的一切都是拿 margin 換頻寬的交易：
+$f_{\mathrm{ref}}/20$ 保有舒適的 $43^\circ$（最大平坦）；$f_{\mathrm{ref}}/10$ 保有 $34^\circ$（輕微 peaking）；
+$f_{\mathrm{ref}}/4$ 保有崎嶇的 $7^\circ$（嚴重 peaking，實用的邊緣）；越過 $f_{\mathrm{ref}}/3.5$ 之後根本沒有
+loop。</p>
+
+<div id="mbMargin" class="chart"></div>
+<p class="figcap"><b>圖 21.5 —— sampling 吃掉的 phase margin，對 loop 頻寬。</b>來自 <code>PLL.loopStability</code>：
+continuous-time phase margin（灰，固定的 $52^\circ$——CT 模型從未看見 sampling）對上 discrete-time margin
+（玫瑰色），後者依 $52^\circ-180^\circ(f_c/f_{\mathrm{ref}})$ 下降。標記點是 §3 的各階：$f_{\mathrm{ref}}/20$
+（舒適、max-flat）、$f_{\mathrm{ref}}/10$（激進）、$f_{\mathrm{ref}}/4$（崎嶇的邊緣），以及 loop 震盪的
+<b>零 margin 牆，位於 $f_{\mathrm{ref}}/3.5$</b>。兩條線之間的間隙<em>正是</em> sampling 落後，也正是更寬的 loop
+最終失敗的全部原因。</p>
+
+<p><b>這兩個模型差多少？</b>在 $f_{\mathrm{ref}}/20$ 以下它們基本一致——sampling 落後只有幾度，closed-loop 響應
+重疊。隨著頻寬開大，它們快速分歧，因為 DT margin 正在崩潰，而 CT 模型卻泰然地在每個頻寬都預測同樣良好阻尼的響應。
+在 $f_{\mathrm{ref}}/4$，這個分歧十分劇烈。</p>
+
+<div id="mbCTDT" class="chart"></div>
+<p class="figcap"><b>圖 21.6 —— 同一個 loop，CT 模型對 DT 現實，在 $f_c=f_{\mathrm{ref}}/4$。</b>來自
+<code>PLL.loopBode</code>、一個被推到 $f_c=f_{\mathrm{ref}}/4=900$ MHz 的 loop 的 closed-loop 大小 $|T(f)|$。
+<b>continuous-time</b> 模型（灰）預測一個良性的響應，只帶輕微的 type-II zero-peaking；<b>discrete-time</b> 模型
+（玫瑰色）——同一個 loop，如今帶著半個樣本的延遲——在 crossover 處 peak 了<b>超過 15 dB</b>，一個瀕臨震盪的 loop。
+CT 模型在這裡根本是<em>錯</em>的。在 $f_{\mathrm{ref}}/20$（readout 中的內嵌數字）兩條曲線相差不到一個 dB；誤差正是
+隨 $f_c/f_{\mathrm{ref}}$ 增長的那一個。Log–log。</p>
+<div class="readout" id="mbCTDTreadout">computing engine values…</div>
+
+<div class="note">
+  <span class="callout-t">那 fractional-N 的 $f_{\mathrm{ref}}/4$ 又怎麼說？——把 §3 與那道牆調和</span>
+  <p style="margin:.2em 0 0">這是值得直白說清楚的微妙之處。FIR 與 DTC fractional-N 迴路所達到的那個
+  $f_{\mathrm{ref}}/4$，<em>並非</em>一道比傳統迴路更高、不同的上限——它就是<b>同一道 sampled-loop 牆，被一路推到
+  它崎嶇的邊緣</b>（$\approx7^\circ$ margin，伴隨 peaking）。一個裸的傳統迴路<em>也能</em>被推到那裡；它通常不會，
+  因為沒有理由把那麼多 margin 全換掉。fractional-N 迴路有理由——寬頻 modulation——但它們面對一個傳統迴路所沒有的
+  <em>第二道、更緊的</em>約束：ΔΣ 量化雜訊，它在一個普通 fractional-N PLL 中逼迫 loop 遠比 $f_{\mathrm{ref}}/20$
+  還<em>窄</em>（常達 $f_{\mathrm{ref}}/100$），只為了濾掉 dither。<b>FIR（Kong &amp; Razavi）與 DTC（Tasca／Wu）
+  移除了那道 ΔΣ 牆，於是 loop 能一路開到 sampling 牆——但不能越過它。</b>本站、或任何單一個 PFD loop 上，沒有任何
+  東西能超過 $f_{\mathrm{ref}}/3.5$：sampling theorem 是本頁每個數字之下的地板。（唯一的脫逃是 §5 的 two-point
+  modulation，它根本不拓寬 <em>loop</em>——它加上一條第二、與 loop 無關、直入 VCO 的路徑。）</p>
+</div>
+
+<div class="note">
+  <span class="callout-t">實例演算——三個頻寬下的 margin 預算</span>
+  <ul style="margin:.2em 0 0">
+    <li><b>$f_{\mathrm{ref}}/20=180$ MHz：</b>sampling 落後 $180^\circ/20=9^\circ$；DT margin
+        $52-9=\mathbf{43^\circ}$。最大平坦，CT 與 DT 一致到 $\approx0.9$ dB。§2 採用的舒適選擇。</li>
+    <li><b>$f_{\mathrm{ref}}/4=900$ MHz：</b>sampling 落後 $180^\circ/4=45^\circ$；DT margin
+        $52-45=\mathbf{7^\circ}$。loop 比 CT 模型所預測的多 peak 了 $>15$ dB——這就是 fractional-N 迴路為了
+        寬頻 modulation 而居住的崎嶇邊緣。</li>
+    <li><b>$f_{\mathrm{ref}}/2=1.8$ GHz（Nyquist）：</b>sampling 落後 $\mathbf{90^\circ}$；DT margin
+        $52-90=\mathbf{-38^\circ}$。沒有 loop 存在——你正在校正一個晚了半個 cycle 的誤差。CT 模型依舊樂呵呵地
+        預測一個穩定的 $52^\circ$；它在這裡毫無意義。</li>
+  </ul>
+</div>
+
+<h2>8. 跑跑看——三十行內看完階梯與兩條路徑</h2>
 <p>一段程式建立各架構的上限表，確認裸迴路的 $180$ MHz 與 fractional-N 的 $900$ MHz，並驗證 two-point 的和是
 平坦的。每個印出的數字都與引擎相符。</p>
 <pre><code>import numpy as np
@@ -227,7 +315,7 @@ print(f"two-point sum is flat (T + (1-T) = 1): max ripple = {20*np.log10((lp+hp)
 <p>上限區塊重現了階梯（$180\to900$ MHz）；poles 區塊把傳統的 $-3$-dB 點落在 $180$ MHz；two-point 區塊確認
 增益匹配後的和是平坦的。單點 divider modulation 受 loop 限制；two-point 移除了那個限制。</p>
 
-<h2>8. 在十三種架構中的位置——modulation 頻寬表</h2>
+<h2>9. 在十三種架構中的位置——modulation 頻寬表</h2>
 <p>在固定 $f_{\mathrm{ref}}=3.6$ GHz 下的完整圖像，兩條軸並列：</p>
 <div class="tablewrap"><table>
 <thead><tr><th>架構</th><th>max-flat 3-dB BW</th><th>有 divider-mod 路徑？</th><th>由什麼決定</th></tr></thead>
@@ -249,7 +337,7 @@ print(f"two-point sum is flat (T + (1-T) = 1): max ripple = {20*np.log10((lp+hp)
 是這裡唯一同時是寬雜訊濾波器又是寬而乾淨調變器的架構。那個雙重角色，正是數位 fractional-N PLL 主宰現代 RF
 收發器的原因。</p>
 
-<h2>9. 最終答案</h2>
+<h2>10. 最終答案</h2>
 <div class="key">
   <span class="callout-t">最終答案卡——max-flat reference 與 divider-control 頻寬</span>
   <ul style="margin:.3em 0 0">
@@ -370,6 +458,57 @@ corner 抬升機制驅動 VCO high-pass，在 <a href="17-optimum-bandwidth.zh.h
       annotations: [PLLCharts.ann(lg(m.f3dB), 0.10, ' max-flat ceiling f_ref/20 = ' + (m.f3dB / 1e6).toFixed(0) + ' MHz', C.conv),
                     PLLCharts.ann(lg(P.fBW), 0.74, ' noise-optimized operating BW 2 MHz', PLLCharts.DIM)]
     });
+  })();
+
+  // Fig 21.5 — phase margin the sampling eats: CT (flat) vs DT (eroded) vs fc/fref
+  (function () {
+    var st = PLL.loopStability({});
+    var mk = function (r) { return st.ratio.reduce(function (best, v, i) { return Math.abs(v - r) < Math.abs(st.ratio[best] - r) ? i : best; }, 0); };
+    PLLCharts.plot('mbMargin', [
+      { x: st.ratio, y: st.pmCT, name: 'continuous-time model (' + st.pmCTval + '°, never sees sampling)',
+        mode: 'lines', line: { color: PLLCharts.DIM, width: 2, dash: 'dash' } },
+      { x: st.ratio, y: st.pmDT, name: 'discrete-time reality (52° − 180°·f_c/f_ref)',
+        mode: 'lines', line: { color: C.ilcm, width: 2.6 } },
+      { x: [st.rZero], y: [0], mode: 'markers+text', name: 'oscillation wall',
+        marker: { color: C.injpll, size: 11, symbol: 'x' },
+        text: ['  zero margin: f_ref/' + (1 / st.rZero).toFixed(1)], textposition: 'top right',
+        textfont: { color: C.injpll, size: 11 } }
+    ], {
+      x: { title: 'loop bandwidth  f_c / f_ref' },
+      y: { title: 'phase margin (degrees)', range: [-30, 62] }, legendH: true,
+      shapes: [{ type: 'line', x0: 0, x1: 0.6, y0: 0, y1: 0, line: { color: PLLCharts.DIM, width: 1, dash: 'dot' } },
+               PLLCharts.vline(1 / 20, C.conv, 'dot'), PLLCharts.vline(1 / 4, C.firfn, 'dot')],
+      annotations: [PLLCharts.ann(1 / 20, 0.86, ' f_ref/20', C.conv),
+                    PLLCharts.ann(1 / 4, 0.86, ' f_ref/4', C.firfn)]
+    });
+  })();
+
+  // Fig 21.6 — same loop, CT model vs DT reality, at fc = f_ref/4 (the divergence)
+  (function () {
+    var b = PLL.loopBode({}, 1 / 4);
+    PLLCharts.plot('mbCTDT', [
+      { x: b.f, y: b.ctMag, name: 'continuous-time model (benign)', mode: 'lines',
+        line: { color: PLLCharts.DIM, width: 2, dash: 'dash' } },
+      { x: b.f, y: b.dtMag, name: 'discrete-time reality (peaks → oscillation)', mode: 'lines',
+        line: { color: C.ilcm, width: 2.8 } }
+    ], {
+      x: { type: 'log', title: 'frequency (Hz)' },
+      y: { title: '|T(f)|  (dB)', range: [-25, 22] }, legendH: true,
+      shapes: [PLLCharts.vline(lg(b.fc), PLLCharts.DIM, 'dot')],
+      annotations: [PLLCharts.ann(lg(b.fc), 0.5, ' f_c = f_ref/4 = ' + (b.fc / 1e6).toFixed(0) + ' MHz', PLLCharts.DIM)]
+    });
+    var ro = document.getElementById('mbCTDTreadout');
+    if (ro) {
+      var b20 = PLL.loopBode({}, 1 / 20), b4 = PLL.loopBode({}, 1 / 4);
+      var pk = function (bb) { return Math.max.apply(null, bb.dtMag) - Math.max.apply(null, bb.ctMag); };
+      var st = PLL.loopStability({});
+      ro.innerHTML =
+        "<div class='r'><b>" + PLL.samplingLag(P.fref / 4, {}).toFixed(0) + "°</b><span>sampling phase lag at f_ref/4 = 180°·(f_c/f_ref) — half-sample delay</span></div>" +
+        "<div class='r'><b>" + (st.pmCTval - PLL.samplingLag(P.fref / 4, {})).toFixed(0) + "°</b><span>discrete-time phase margin left at f_ref/4 (the ragged edge)</span></div>" +
+        "<div class='r'><b>" + pk(b4).toFixed(1) + " dB</b><span>CT→DT peaking divergence at f_ref/4 — the CT model is wrong</span></div>" +
+        "<div class='r'><b>" + pk(b20).toFixed(1) + " dB</b><span>…but only this at f_ref/20 — the models agree when f_c ≪ f_ref</span></div>" +
+        "<div class='r'><b>f_ref/" + (1 / st.rZero).toFixed(1) + "</b><span>the oscillation wall (DT margin = 0); no PFD loop exceeds it</span></div>";
+    }
   })();
 })();
 </script>

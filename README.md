@@ -49,6 +49,8 @@ light/dark theme toggle in the sidebar; every English page has a byte-for-byte C
 - `20 appendix` — formula compendium, engine API, runnable Python/JS, references
 - `21 modulation-bandwidth` — the *signal* axis: max-flat reference & divider-control 3-dB bandwidth per
   architecture (fractional-N reaches `f_ref/4`; reset/injection have no divider-modulation path), + two-point modulation
+- `22 sampled-loop-limit` — the deepest limit: continuous-time vs discrete-time — why loop bandwidth stops at
+  `≈ f_ref/3.5` (the once-per-`T_ref` sampling delay), shown three ways + Gardner's 1980 criterion
 
 ## Layout
 

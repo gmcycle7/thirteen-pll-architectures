@@ -24,7 +24,8 @@
     { id: "18", base: "18-modern-digital-landscape", en: "Modern PLL Landscape — sampling &amp; more", zh: "現代 PLL 全景 — sampling 與其他" },
     { id: "19", base: "19-simulator",             en: "Interactive Simulator",       zh: "互動模擬器" },
     { id: "20", base: "20-appendix",              en: "Code & Formula Appendix",     zh: "公式與程式碼附錄" },
-    { id: "21", base: "21-modulation-bandwidth",  en: "Loop / Modulation Bandwidth", zh: "迴路 / 調變頻寬" }
+    { id: "21", base: "21-modulation-bandwidth",  en: "Loop / Modulation Bandwidth", zh: "迴路 / 調變頻寬" },
+    { id: "22", base: "22-sampled-loop-limit",    en: "The Sampled-Loop Limit",      zh: "取樣迴路的頻寬極限" }
   ];
   var STR = {
     en: { brand: "Thirteen PLL Architectures", tag: "VCO-noise suppression, compared end-to-end",

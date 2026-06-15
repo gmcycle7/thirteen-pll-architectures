@@ -459,10 +459,64 @@ var PLL = (function () {
     return ["conv", "sspll", "afpll", "fpec", "mdll", "injpll", "firfn", "dtcqnc", "ospll", "adpll", "bbpll", "casc", "ilcm"]
       .map(function (a) { return { arch: a, f3dB: maxFlatBW(a, p), divMod: hasDividerMod(a) }; });
   }
+  // Why the bandwidth cannot keep rising — the sampled phase detector updates once per T_ref,
+  // so it behaves like a half-sample transport delay e^{−jωT_ref/2}: an EXCESS phase lag
+  // ω·T_ref/2 = π·(fc/fref) that the continuous-time (CT) model ignores. It erodes the phase
+  // margin linearly with bandwidth; at f_c=f_ref/2 (Nyquist) the lag is 90° and the loop oscillates.
+  function samplingLag(fc, p) {                        // excess phase lag of the once-per-T_ref PD [deg]
+    p = merge(p); return 180 * fc / p.fref;           // ω·T_ref/2 = π·fc/fref
+  }
+  function loopStability(p, pmCT) {                    // phase margin vs fc/fref: CT (flat) vs DT (eroded)
+    p = merge(p); pmCT = (pmCT === undefined) ? 52 : pmCT;   // CT margin set by the loop-filter zero
+    var n = 200, ratio = [], ct = [], dt = [], i;
+    for (i = 0; i < n; i++) {
+      var r = 0.004 + (0.6 - 0.004) * i / (n - 1);
+      ratio.push(r); ct.push(pmCT); dt.push(pmCT - 180 * r);
+    }
+    return { ratio: ratio, pmCT: ct, pmDT: dt, pmCTval: pmCT, rZero: pmCT / 180 };  // rZero: DT margin=0
+  }
+  function loopBode(p, fcOverFref, pmCT) {             // CT vs DT closed-loop |T| at a target crossover
+    p = merge(p); pmCT = (pmCT === undefined) ? 52 : pmCT;
+    var fc = fcOverFref * p.fref, wc = 2 * Math.PI * fc;
+    var wz = wc / Math.tan(pmCT * Math.PI / 180);     // loop-filter zero placed for the CT phase margin
+    var Tref = 1 / p.fref, K = wc * wc / Math.sqrt(1 + (wc / wz) * (wc / wz));
+    var n = 260, f = [], ctMag = [], dtMag = [], i;
+    for (i = 0; i < n; i++) {
+      var ff = fc * Math.pow(40, (i / (n - 1) - 0.5) * 2), w = 2 * Math.PI * ff;
+      var lre = -K / (w * w), lim = -K / (w * wz);    // open loop L_ct = (K/w²)(−1 − j·w/wz)  [type-II]
+      var dr = 1 + lre, den = dr * dr + lim * lim;    // CT closed loop T = L/(1+L)
+      var tre = (lre + lre * lre + lim * lim) / den, tim = lim / den;
+      ctMag.push(10 * Math.log10(tre * tre + tim * tim));
+      var th = w * Tref / 2, c = Math.cos(th), s = Math.sin(th);   // DT: L_dt = L_ct·e^{−jωTref/2}
+      var dl_re = lre * c + lim * s, dl_im = lim * c - lre * s;
+      var ddr = 1 + dl_re, dden = ddr * ddr + dl_im * dl_im;
+      var dtre = (dl_re + dl_re * dl_re + dl_im * dl_im) / dden, dtim = dl_im / dden;
+      dtMag.push(10 * Math.log10(dtre * dtre + dtim * dtim));
+      f.push(ff);
+    }
+    return { f: f, ctMag: ctMag, dtMag: dtMag, fc: fc };
+  }
+  function loopStep(p, fcOverFref) {                  // discrete-time loop step response: settle / ring / diverge
+    p = merge(p);
+    var r = fcOverFref, w = 2 * Math.PI * r;          // normalized crossover (rad/sample)
+    var Kp = w, Ki = w * w * 0.15;                     // type-II gains tuned so divergence onsets at ~f_ref/3.5 (the wall)
+    var N = 70, theta = 0, vint = 0, nn = [], dt = [], ct = [];
+    var zeta = 0.6, wd = w * Math.sqrt(1 - zeta * zeta), i;  // CT-predicted 2nd-order underdamped step
+    for (i = 0; i < N; i++) {
+      nn.push(i);
+      ct.push(1 - Math.exp(-zeta * w * i) * (Math.cos(wd * i) + (zeta / Math.sqrt(1 - zeta * zeta)) * Math.sin(wd * i)));
+      dt.push(Math.max(-1.5, Math.min(3, theta)));    // clamp blow-up for plotting
+      var e = 1 - theta; vint += Ki * e; theta += Kp * e + vint;  // sampled-and-held recursion
+      if (!isFinite(theta)) theta = 1e9;
+    }
+    var tail = dt.slice(N - 10), settled = Math.abs(dt[N - 1] - 1) < 0.25 && Math.max.apply(null, tail) - Math.min.apply(null, tail) < 0.15;
+    return { n: nn, dt: dt, ct: ct, fcOverFref: r, settled: settled };
+  }
 
   return {
     defaults: defaults, merge: merge, C_HP: C_HP,
     maxFlatBW: maxFlatBW, hasDividerMod: hasDividerMod, modTF: modTF, twoPointTF: twoPointTF, maxFlatTable: maxFlatTable,
+    samplingLag: samplingLag, loopStability: loopStability, loopBode: loopBode, loopStep: loopStep,
     lockRange: lockRange, fL: fL, aInj: aInj, fcArch: fcArch,
     kArch: kArch, sigmaVco: sigmaVco, jitterRatioTable: jitterRatioTable,
     Sphi_vco: Sphi_vco, Sphi_srcOut: Sphi_srcOut, toDbc: toDbc, D_vco: D_vco,

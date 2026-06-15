@@ -311,6 +311,25 @@ for (const fBW of [1e6, 2e6, 5e6]) {
       PLL.maxFlatTable({}).length === 13 && PLL.maxFlatTable({}).every(r => Number.isFinite(r.f3dB) && r.f3dB > 0),
       PLL.maxFlatTable({}).filter(r => r.divMod).length + ' have a divider-mod path');
 }
+{ // Page 21: sampled-loop limit — why the bandwidth cannot keep rising (CT vs DT model)
+  const fref = PLL.defaults.fref;
+  eng('samplingLag = 180·(fc/fref)° (half-sample delay): f_ref/4 → 45°, f_ref/2 → 90° (Nyquist)',
+      Math.abs(PLL.samplingLag(fref / 4, {}) - 45) < 1e-6 && Math.abs(PLL.samplingLag(fref / 2, {}) - 90) < 1e-6,
+      PLL.samplingLag(fref / 4, {}).toFixed(0) + '° / ' + PLL.samplingLag(fref / 2, {}).toFixed(0) + '°');
+  const st = PLL.loopStability({});
+  eng('loopStability: DT phase margin = 0 at fc/fref = pmCT/180 (≈ f_ref/3.5, the hard wall)',
+      Math.abs(st.rZero - st.pmCTval / 180) < 1e-6 && st.rZero > 0.27 && st.rZero < 0.30,
+      'fc/fref = ' + st.rZero.toFixed(3));
+  const b20 = PLL.loopBode({}, 1 / 20), b4 = PLL.loopBode({}, 1 / 4);
+  const pk = b => Math.max.apply(null, b.dtMag) - Math.max.apply(null, b.ctMag);
+  eng('CT vs DT closed loop: divergence grows with BW — small at f_ref/20, large (>10 dB) at f_ref/4',
+      pk(b20) < 2 && pk(b4) > 10,
+      'div f_ref/20 = ' + pk(b20).toFixed(1) + ' dB, f_ref/4 = ' + pk(b4).toFixed(1) + ' dB');
+  const s20 = PLL.loopStep({}, 1 / 20), s35 = PLL.loopStep({}, 1 / 3.3);
+  eng('loopStep: discrete-time loop settles at f_ref/20, diverges past the f_ref/3.5 wall',
+      s20.settled && !s35.settled && Math.abs(s20.dt[s20.dt.length - 1] - 1) < 0.2,
+      'f_ref/20 settled=' + s20.settled + ', f_ref/3.3 settled=' + s35.settled);
+}
 { // jitterVsStrength implements σ_T·sqrt(N/(α(2-α))) — same as case-3 closed form
   const js = PLL.jitterVsStrength({ N: N_INJ, sigmaC2C });
   let ok = true, worst = 0;

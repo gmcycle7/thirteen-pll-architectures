@@ -602,6 +602,20 @@ but integer-N so **no divider-modulation path** (great multipliers, not modulato
 is unique in being wide on both. **Two-point modulation** (low-pass divider `T` + high-pass direct-VCO
 `1−T`, gain-matched ⇒ flat all-pass) removes the loop-bandwidth limit on modulation.
 
+**Why the ceiling exists — continuous-time vs discrete-time (Page 21 §7).** The core reason no PFD loop
+exceeds ~`f_ref/3.5`: the detector samples the phase error once per `T_ref`, i.e. a half-sample transport
+delay `e^(−sT_ref/2)`, an **excess phase lag** `Δφ = −180°·(f_c/f_ref)` the continuous-time (CT) model
+omits. The discrete-time (DT) phase margin is `PM_DT ≈ 52° − 180°·(f_c/f_ref)`, hitting 0 at
+`f_c ≈ (52/180)·f_ref = f_ref/3.5` (oscillation). Lag = 9° at `f_ref/20`, 45° at `f_ref/4` (ragged
+~7° margin), 90° at the Nyquist `f_ref/2`. CT vs DT closed-loop divergence: ~0.9 dB at `f_ref/20`, ~15 dB
+at `f_ref/4`. The fractional-N `f_ref/4` is this same wall run to its edge — reachable only because FIR/DTC
+remove the (tighter) ΔΣ-noise constraint; it is NOT a higher ceiling.
+
 API: `PLL.maxFlatBW(arch,p)→Hz`, `PLL.hasDividerMod(arch)→bool`, `PLL.modTF(arch,p)→{f,mag,f3dB}`
 (max-flat Butterworth magnitude, ref=div), `PLL.twoPointTF(p,arch)→{f,lp,hp,total,f3dB}`,
-`PLL.maxFlatTable(p)→[{arch,f3dB,divMod}]`.
+`PLL.maxFlatTable(p)→[{arch,f3dB,divMod}]`, `PLL.samplingLag(fc,p)→deg`,
+`PLL.loopStability(p,pmCT)→{ratio,pmCT,pmDT,rZero}`, `PLL.loopBode(p,fcOverFref,pmCT)→{f,ctMag,dtMag,fc}`,
+`PLL.loopStep(p,fcOverFref)→{n,dt,ct,settled}` (discrete-time step response — settle/ring/diverge).
+The sampled-loop limit is the dedicated subject of **Page 22** (`22-sampled-loop-limit`), with the
+zero-order-hold derivation, the CT-vs-DT divergence, the phase-margin wall, the time-domain simulation,
+and Gardner 1980. Page 21 §7 summarizes it.
