@@ -3,38 +3,38 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="雜訊章節略過的訊號軸：在固定 3.6-GHz reference 下，要求最大平坦（Butterworth）的 closed-loop 響應，十三種 PLL 架構各自能達到多大的 3-dB 頻寬——從 reference 到輸出，以及（對 modulation 真正重要的）從 divider 的 divide-ratio 控制到輸出？這兩條路徑共用相同的 closed-loop poles，因此單一個 max-flat 3-dB 頻寬同時描述兩者；它被 sampled loop 上限封住（裸迴路為 f_ref/20 = 180 MHz），並由每種架構的機制抬升到最高 f_ref/4 = 900 MHz（fractional-N）。再加上 reset／injection 架構的雜訊對 modulation 解耦，以及 two-point modulation。">
+<meta name="description" content="雜訊章節略過的訊號軸：在固定 3.6-GHz reference 下，每種 PLL 架構能把迴路推到多寬而仍維持穩定？每種架構的最大穩定迴路頻寬由其迴路延遲決定——每個 reference 取樣一次的延遲（半個 reference 週期）加上該架構自身的 pipeline／傳播延遲。串接式 PLL 最寬（1.5 GHz——它在 f_int = N1·f_ref 取樣，延遲最少），低延遲類比前饋（fpec/afpll）次之，純類比約 700-750 MHz，數位迴路最窄（約 214-225 MHz，須付 pipeline 延遲稅）。reference 與 divider-control 路徑共用相同的 closed-loop poles，因此單一個最大穩定頻寬同時描述兩者。再加上 reset／injection 架構的雜訊對 modulation 解耦，以及（附錄）two-point modulation。">
 <link rel="icon" href="favicon.svg">
-<title>迴路／Modulation 頻寬 —— max-flat、divider-control 到輸出 | 十三種 PLL 架構</title>
+<title>最大穩定迴路頻寬 —— 延遲極限，逐架構 | 十三種 PLL 架構</title>
 <link rel="stylesheet" href="vendor/katex/katex.min.css">
 <link rel="stylesheet" href="css/site.css">
 </head>
 <body data-page="21" data-lang="zh">
 
 <!-- CONTENT -->
-<div class="crumb">第 21 頁 · 訊號軸 · max-flat reference 與 divider-control 頻寬</div>
-<h1>迴路／Modulation 頻寬<br><span style="font-size:.6em;color:var(--ink-dim)">在固定 reference 下、要求最大平坦響應時，每種架構能達到多寬的 3-dB 頻寬——從 reference、以及從 divider 的 divide-ratio 控制，到輸出？</span></h1>
+<div class="crumb">第 21 頁 · 訊號軸 · 最大穩定迴路頻寬，受延遲限制</div>
+<h1>最大穩定迴路頻寬<br><span style="font-size:.6em;color:var(--ink-dim)">每種架構能把迴路推到多寬而仍維持穩定？極限是迴路延遲——每個 reference 取樣一次，加上各架構自身的延遲——而單一個頻寬同時服務 reference 與 divider-control 路徑。</span></h1>
 <p class="subtitle">本站其他每一頁都只量一件事：每種架構把 VCO 的<em>雜訊</em>壓得多狠——一個由 corner
-$f_c$ 形塑的 <b>high-pass</b>。本頁量的是雜訊章節從未碰觸、卻同樣重要的互補量：<b>訊號</b>轉移——
-從輸入側到輸出的 <b>low-pass</b>。在把 reference 頻率固定於
-$f_{\mathrm{ref}}=3.6$ GHz、並要求每種架構都拿出同樣的 <b>最大平坦（Butterworth）</b>響應的前提下，
-我們問：<b>每種架構能達到的最大 3-dB 頻寬是多少？</b>這個約束之所以寫在 reference-to-output 響應上，
-是因為「平坦」在那裡最容易明確定義——但設計者真正在意的，是從 <b>divider 的 divide-ratio 控制</b>
-（$N$，也就是 channel／modulation 字）到輸出的那條路徑。本頁的第一個結果是：這兩者其實是
-<em>同一個轉移函數</em>：reference 與 divider 字注入同一個 phase detector 的兩個輸入端，因此它們共用完全相同的
-closed-loop poles，單一個 max-flat 3-dB 頻寬同時描述兩者。第二個結果是：這個頻寬被 <em>sampled</em>
-loop 封住上限（裸迴路為 $f_{\mathrm{ref}}/20=180$ MHz），並由每種架構的機制抬升到最高
-$f_{\mathrm{ref}}/4=900$ MHz——這是一道與雜訊階梯不同的階梯，而在這道階梯上，登頂的是 fractional-N
-PLL，而非 injection 類。</p>
+$f_c$ 形塑的 <b>high-pass</b>。本頁問的是更前置、使其成為可能的問題：<b>每種架構一開始能把那個迴路推到多寬？</b>
+答案是一個<b>最大穩定迴路頻寬</b> $f_{c,\mathrm{max}}$，而它由一件事決定——<b>迴路延遲</b>。每個 sampled
+loop 都帶著半個 reference 週期的取樣延遲；在此之上，每種架構再加上它自己的校正延遲，從低延遲類比前饋的幾個百分之一
+reference 週期，到數位 pipeline 的一個半週期。那個總延遲 $T_d$ 把頻寬封在
+$f_{c,\mathrm{max}}=(52^\circ-7^\circ)/(360^\circ T_d)$（§2 的 phase-margin 預算）。結果是一道雜訊章節只暗示過的
+排名：<b>串接式 PLL 最寬</b>（$1.5$ GHz——它在 $f_{\mathrm{int}}=N_1 f_{\mathrm{ref}}$ 取樣，延遲為所有架構中最少），
+低延遲類比前饋次之，純類比迴路落在 $700$–$750$ MHz 附近，而<b>數位迴路最窄</b>（$\approx214$–$225$ MHz），須付
+pipeline 延遲稅。還有一件事把這連回 modulation：reference-to-output 與 divider-control-to-output 轉移共用
+<em>相同的 closed-loop poles</em>，因此這單一個最大穩定頻寬同時描述兩者——它也是你能多快地透過 divider 字推動輸出的上限。
+reset／injection 迴路（MDLL、injpll、ILCM）坐落於這道排名之外：它們用窄追蹤迴路達到寬的雜訊 corner，而<em>根本沒有
+divider-modulation 路徑</em>。</p>
 
 <div class="note">
   <span class="callout-t">固定的是什麼、問的是什麼</span>
   <p style="margin:.2em 0 0">reference 頻率固定於 $f_{\mathrm{ref}}=3.6$ GHz（因此在 $N=4$、本站標準點上，
-  輸出 $f_0=N f_{\mathrm{ref}}=14.4$ GHz）。要求從輸入到輸出的 closed-loop 響應是<b>最大平坦</b>
-  （無 peaking，Butterworth）——對每種架構都採同一準則。所計算的量是該響應的<b>可達到的最大 3-dB 頻寬</b>
-  $f_{\mathrm{3dB,max}}$。這是一個<em>上限（ceiling）</em>，不是雜訊章節據以評估的 2-MHz 操作頻寬——
-  傳統迴路的 max-flat 上限是 $f_{\mathrm{ref}}/20=180$ MHz，是 2-MHz 操作點的九十倍。所有數字皆來自此點上的
-  <code>PLL.maxFlatBW</code> / <code>PLL.modTF</code>。</p>
+  輸出 $f_0=N f_{\mathrm{ref}}=14.4$ GHz）。對每種架構我們問<b>最大穩定迴路頻寬</b> $f_{c,\mathrm{max}}$：
+  在迴路自身的延遲把 phase margin 侵蝕殆盡之前，一個最大平坦、良好阻尼的 closed loop 仍能維持住的最寬 crossover。
+  這是一個<em>上限（ceiling）</em>，不是雜訊章節據以評估的數 MHz 操作頻寬——傳統迴路的穩定上限是 $750$ MHz，
+  是其雜訊最佳化操作點的數百倍。所有數字皆來自此點上的 <code>PLL.maxStableBW</code> = <code>PLL.maxFlatBW</code>
+  （兩者回傳同一個受延遲限制的頻寬）/ <code>PLL.modTF</code>。</p>
 </div>
 
 <h2>1. 兩個輸入、一組 poles——為何 reference 與 divider 共用一個頻寬</h2>
@@ -68,69 +68,81 @@ reference-to-output 響應，自動就是一個具相同 3-dB 頻寬的最大平
   把 loop 開寬，你同時開寬了雜訊 corner 與 modulation 頻寬——它們是同一個旋鈕。</p>
 </div>
 
-<h2>2. 最大平坦約束與 sampled-loop 上限</h2>
+<h2>2. 延遲極限——真正封住頻寬的東西</h2>
 <p>「最大平坦」就是 Butterworth：closed-loop 大小 $|T(j2\pi f)|$ 是單調的，無 peaking，一路到 $-3$-dB
 點。一個裸的 type-II charge-pump 迴路並不會免費得到這個性質——買到 phase margin 的那個 loop-filter zero
-也同時抬高了高頻尾巴（reference 轉移那個熟悉的 <em>jitter peaking</em>）。max-flat 設計會把 loop poles
-擺好（三階迴路，或一個補償過的 zero）使響應平坦；引擎直接以所得的 Butterworth low-pass 建模，
-$|T|^2=1/\big(1+(f/f_{\mathrm{3dB}})^4\big)$。</p>
-<p>是什麼封住了 $f_{\mathrm{3dB}}$？這個迴路是 <b>sampled</b> 的：PFD 與 divider 每個 reference 週期
-$T_{\mathrm{ref}}=1/f_{\mathrm{ref}}$ 才更新一次，這在迴路中表現得像一個半週期的傳輸延遲。要把這個延遲的相位
-落後壓到夠小、以得到平坦且良好阻尼的響應，就強迫 loop crossover 落在更新率的約 $20$ 倍以下——也就是統管
-全站的同一條 $f_{\mathrm{BW}}\le f_{\mathrm{ref}}/20$ 規則，這裡讀作一個<em>頻寬</em>上限，而非穩定性
-上限：</p>
-$$ f_{\mathrm{3dB,max}}\Big|_{\text{bare loop}} = \frac{f_{\mathrm{ref}}}{20}
-   = \frac{3.6\ \mathrm{GHz}}{20} = \mathbf{180\ MHz}. $$
-<p>這就是傳統 PLL 的答案，也是其他每種架構據以往上疊的地板。（更激進的設計可達 $f_{\mathrm{ref}}/10$，代價是
-margin 與一點 peaking；我們保守地守住 max-flat 的 $f_{\mathrm{ref}}/20$，讓比較對等。<b>§7 將精確推導出
-這道上限為何存在，以及為何沒有任何東西——連 $f_{\mathrm{ref}}/4$ 的 fractional-N 迴路也不能——能越過
-$\approx f_{\mathrm{ref}}/3.5$：</b>那是 continuous-time 對上 discrete-time 的故事，本頁最根本的單一限制。）
-注意這與雜訊章節有多不同：那裡傳統迴路跑在 2-MHz 操作頻寬；這裡我們問的是<em>上限</em>，而它是 $180$
-MHz——寬了九十倍。modulation 的問題是一個<em>最大頻寬</em>問題，而非操作點問題。</p>
+也同時抬高了高頻尾巴（reference 轉移那個熟悉的 <em>jitter peaking</em>）。引擎直接以所得的 Butterworth
+low-pass 建模，$|T|^2=1/\big(1+(f/f_{\mathrm{3dB}})^4\big)$，其 $-3$-dB corner 擺在迴路<em>實際能維持住</em>
+的頻寬——也就是最大穩定頻寬。</p>
+<p>是什麼封住那個頻寬？<b>迴路延遲。</b>兩種延遲疊加。第一，每個 PLL 迴路都是 <b>sampled</b> 的：PFD 與 divider
+每個 reference 週期 $T_{\mathrm{ref}}=1/f_{\mathrm{ref}}$ 才更新一次，這表現得像一個半週期的傳輸延遲
+$T_{\mathrm{ref}}/2$（這是<em>普遍</em>的一項，是<a href="22-sampled-loop-limit.zh.html">第 22 章</a>的主題）。第二，
+每種架構再加上它<b>自己的校正延遲</b> $L\cdot T_{\mathrm{ref}}$——從測得相位誤差到對它採取行動的時間。對一條快速類比
+前饋路徑，$L$ 是週期的幾個百分之一；對一個數位迴路，帶著它的 TDC、數位濾波器與 DCO retiming pipeline，$L$ 高達一個
+半週期（這是新的<a href="23-latency-peaking.zh.html">第 23 章</a>的主題）。總迴路延遲為</p>
+$$ T_d = T_{\mathrm{ref}}\big(0.5 + L\big),\qquad
+   \text{（串接在 } f_{\mathrm{int}}=N_1 f_{\mathrm{ref}}\text{ 取樣，故其 }T_{\mathrm{ref}}
+   \text{ 短了 }1/N_1\text{）。} $$
+<p>那個延遲帶來一個多餘相位落後 $360^\circ f_c T_d$，它隨頻寬<em>線性</em>侵蝕迴路的 continuous-time
+phase margin。從一個乾淨 type-II 的 $52^\circ$ margin 出發，把 crossover 一路推到只剩設計地板 $7^\circ$，就得到
+最大穩定頻寬：</p>
+$$ \boxed{\;f_{c,\mathrm{max}} = \frac{52^\circ - 7^\circ}{360^\circ\,T_d}
+   = \frac{45^\circ}{360^\circ\,T_{\mathrm{ref}}(0.5+L)}.\;} $$
+<p>對一個裸的半取樣迴路（$L=0$），這落在 $f_{\mathrm{ref}}/4=900$ MHz——<a href="22-sampled-loop-limit.zh.html">第 22
+章</a>那個崎嶇的 $7^\circ$ 邊緣。一個傳統迴路帶著一點類比 feedback 延遲（$L=0.10$），使它落到 $750$ MHz；一個數位迴路的
+$L\approx1.5$ 把它一路拉到 $225$ MHz。<b>本頁讀作頻寬上限的同一個延遲，在雜訊章節裡正是固定每種架構 VCO-suppression
+corner $f_c$ 的東西</b>——它們是同一個數字。絕對的牆坐落於 margin 歸零之處，
+$f_c\approx52/180\cdot f_{\mathrm{ref}}=f_{\mathrm{ref}}/3.5$；沒有任何 PFD 迴路，在任何延遲下，能越過它
+（§5，以及<a href="22-sampled-loop-limit.zh.html">第 22 章</a>）。</p>
 
-<h2>3. 頻寬階梯——每種架構如何抬高上限</h2>
-<p>每種勝過 $180$ MHz 的架構，靠的都是它用來抬高自身 VCO-suppression corner 的<em>同一個機制</em>——
-因為，正如 §1 所示，壓制 VCO 雜訊的那個 loop，就是讓訊號通過的那個 loop。整道階梯，全在固定的
-$f_{\mathrm{ref}}=3.6$ GHz：</p>
+<h2>3. 延遲階梯——延遲最少者最寬</h2>
+<p>把 divider-feedback 迴路按延遲 $L$ 排序，最大穩定頻寬 $f_{c,\mathrm{max}}$ 就直接從 §2 那個方框公式掉出來。
+在雜訊章節裡固定每種迴路 VCO-suppression corner 的同一個延遲，在這裡固定它的頻寬上限——它們是同一個數字。整道階梯，
+全在固定的 $f_{\mathrm{ref}}=3.6$ GHz，最寬在前：</p>
 <div class="tablewrap"><table>
-<thead><tr><th>架構</th><th>抬高上限的機制</th><th>$f_{\mathrm{3dB,max}}$</th><th>相對裸迴路</th></tr></thead>
+<thead><tr><th>架構</th><th>延遲 $L$（·$T_{\mathrm{ref}}$）</th><th>什麼設定了延遲</th><th>$f_{c,\mathrm{max}}$</th></tr></thead>
 <tbody>
-<tr><td><span class="chip c-conv"></span>傳統 / <span class="chip c-sspll"></span>SSPLL / <span class="chip c-adpll"></span>全數位 PLL / <span class="chip c-bbpll"></span>Bang-Bang</td><td>無——裸 sampled loop</td><td>$f_{\mathrm{ref}}/20=$ <b>180 MHz</b></td><td>1×</td></tr>
-<tr><td><span class="chip c-casc"></span>串接式 PLL</td><td>輸出級以 $f_{\mathrm{int}}=N_1 f_{\mathrm{ref}}$ 為 reference</td><td>$f_{\mathrm{int}}/20=$ <b>360 MHz</b></td><td>$N_1=2\times$</td></tr>
-<tr><td><span class="chip c-ospll"></span>參考過取樣 PLL</td><td>oversampled PD 抬高了等效更新率</td><td>$f_{\mathrm{ref}}/8=$ <b>450 MHz</b></td><td>2.5×</td></tr>
-<tr><td><span class="chip c-afpll"></span>AFPLL</td><td>feed-forward 把 corner 拓寬 $\times(1{+}A_{\mathrm{ff}})$</td><td>$(1{+}3)f_{\mathrm{ref}}/20=$ <b>720 MHz</b></td><td>4×</td></tr>
-<tr><td><span class="chip c-fpec"></span>快速相位誤差校正</td><td>fast／switched correction $\times(1{+}\beta)$</td><td>$(1{+}4)f_{\mathrm{ref}}/20=$ <b>900 MHz</b></td><td>5×</td></tr>
-<tr><td><span class="chip c-firfn"></span>FIR 分數-N PLL / <span class="chip c-dtcqnc"></span>DTC 分數-N PLL</td><td><b>移除 ΔΣ-quantization-noise 上限</b></td><td>$f_{\mathrm{ref}}/4=$ <b>900 MHz</b></td><td>5×</td></tr>
+<tr><td><span class="chip c-casc"></span>串接式 PLL</td><td>$0.10$ @ $f_{\mathrm{int}}$</td><td>輸出級在 $f_{\mathrm{int}}=N_1 f_{\mathrm{ref}}$ 取樣——延遲為所有架構中最少</td><td><b>1500 MHz</b></td></tr>
+<tr><td><span class="chip c-fpec"></span>快速相位誤差校正</td><td>$0.00$</td><td>fast／switched correction，裸半取樣迴路</td><td><b>900 MHz</b></td></tr>
+<tr><td><span class="chip c-afpll"></span>AFPLL</td><td>$0.05$</td><td>低延遲類比前饋</td><td><b>818 MHz</b></td></tr>
+<tr><td><span class="chip c-conv"></span>傳統 / <span class="chip c-sspll"></span>SSPLL</td><td>$0.10$</td><td>純類比 charge-pump feedback 延遲</td><td><b>750 MHz</b></td></tr>
+<tr><td><span class="chip c-ospll"></span>參考過取樣 PLL</td><td>$0.15$</td><td>oversampled-PD 平均延遲</td><td><b>692 MHz</b></td></tr>
+<tr><td><span class="chip c-firfn"></span>FIR 分數-N</td><td>$0.90$</td><td>FIR filter + 取樣 pipeline</td><td><b>321 MHz</b></td></tr>
+<tr><td><span class="chip c-dtcqnc"></span>DTC 分數-N / <span class="chip c-adpll"></span>全數位 PLL</td><td>$1.50$</td><td>數位 TDC → filter → DCO pipeline</td><td><b>225 MHz</b></td></tr>
+<tr><td><span class="chip c-bbpll"></span>Bang-Bang PLL</td><td>$1.60$</td><td>1-bit-PD 數位 pipeline</td><td><b>214 MHz</b></td></tr>
 </tbody></table></div>
-<p>重點標題：<b>fractional-N 雙人組達到 $f_{\mathrm{ref}}/4=900$ MHz</b>，而它們正是對 modulation 重要的那一對，
-因為在 fractional-N PLL 中，divider <em>就是</em> modulation 輸入。在傳統 fractional-N 迴路裡，ΔΣ 量化雜訊
-逼你採用窄 loop（你必須濾掉 dither），把 modulation 頻寬封在遠低於 $f_{\mathrm{ref}}/4$ 之處；FIR filter
-（Kong &amp; Razavi）與 DTC 抵消（Tasca／Wu）移除了那個約束，於是 loop——以及因此單點的 divider-modulation
-頻寬——可以一路開到 $f_{\mathrm{ref}}/4$。這就是當初讓它們在固定頻寬雜訊表上奪冠的同一個 $900$-MHz corner，
-如今重新讀作一個 <em>modulation</em> 頻寬。（那個 $f_{\mathrm{ref}}/4$ 是傳統迴路面對的<em>同一道</em>
-sampled-loop 牆，只是被推到它崎嶇的邊緣——並非更高的上限；<b>§7</b> 說明為何移除 ΔΣ 能讓 fractional-N 達到
-它，而沒有任何東西能越過 $f_{\mathrm{ref}}/3.5$。）</p>
+<p>重點標題翻轉了舊故事：<b>串接式 PLL 是最寬的 divider-modulation 迴路，達 $1500$ MHz</b>，因為它的輸出級在
+$f_{\mathrm{int}}=N_1 f_{\mathrm{ref}}=7.2$ GHz 取樣——是 reference 率的兩倍，所以取樣延遲只有一半。低延遲類比前饋
+（FPEC、AFPLL）次之，在 $900/818$ MHz 附近，純類比（conv/SSPLL/ospll）坐落於 $\approx700$–$750$ MHz，而<b>數位迴路
+最窄</b>——FIR 分數-N 在 $321$ MHz、DTC 分數-N 與全數位 PLL 在 $225$ MHz、bang-bang 在 $214$ MHz——因為它們的
+TDC → 數位濾波器 → DCO <em>pipeline</em> 在半週期取樣項之上又疊了一個半 reference 週期的延遲。對那兩個 fractional-N
+迴路而言，這是對舊敘事的重要修正：它們的 ΔΣ 量化抵消在迴路／VCO 軸上<em>買不到任何東西</em>（迴路無論如何都受延遲限制）；
+它真正的價值是相位調變能力與輸入雜訊／spur 抵消，這正是為何它們在雜訊軸上仍贏得
+<a href="17-optimum-bandwidth.zh.html">最佳頻寬</a>表。為何數位 pipeline 要付出這麼多頻寬，正是新的
+<a href="23-latency-peaking.zh.html">第 23 章</a>的整個主題。</p>
 
 <div class="note">
   <span class="callout-t">實例演算——徒手算階梯上的三階</span>
+  <p style="margin:.2em 0 0">在 $f_{\mathrm{ref}}=3.6$ GHz、$T_{\mathrm{ref}}=278$ ps、且
+  $f_{c,\mathrm{max}}=45^\circ/(360^\circ T_d)$、$T_d=T_{\mathrm{ref}}(0.5+L)$ 之下：</p>
   <ul style="margin:.2em 0 0">
-    <li><b>傳統（裸迴路）：</b>$f_{\mathrm{3dB,max}}=f_{\mathrm{ref}}/20=3.6\,\mathrm{GHz}/20
-        =\mathbf{180}$ MHz。由 sampled-loop 延遲決定；沒有任何機制抬高它。</li>
-    <li><b>串接式（$N_1{=}2$）：</b>輸出迴路以 $f_{\mathrm{int}}=2\times3.6=7.2$ GHz 為 reference，因此其
-        sampled-loop 上限為 $f_{\mathrm{int}}/20=7.2\,\mathrm{GHz}/20=\mathbf{360}$ MHz——是裸迴路的兩倍，
-        因為它取樣快了兩倍。</li>
-    <li><b>FIR／DTC fractional-N：</b>當 ΔΣ 上限消失後，loop 達到 $f_{\mathrm{ref}}/4
-        =3.6\,\mathrm{GHz}/4=\mathbf{900}$ MHz——reference 的四分之一，是單一迴路可達的最寬 modulation 頻寬，
-        也是這些迴路成為寬頻 FM 主力的原因。</li>
+    <li><b>串接式（$L=0.10$，在 $f_{\mathrm{int}}=7.2$ GHz 取樣）：</b>$T_{\mathrm{ref}}'=139$ ps，
+        $T_d=139(0.5{+}0.10)=83$ ps，$f_{c,\mathrm{max}}=45/(360\cdot83\,\mathrm{ps})=\mathbf{1500}$ MHz。
+        本頁最寬的迴路，靠取樣最快。</li>
+    <li><b>傳統（$L=0.10$）：</b>$T_d=278(0.5{+}0.10)=167$ ps，
+        $f_{c,\mathrm{max}}=45/(360\cdot167\,\mathrm{ps})=\mathbf{750}$ MHz。純類比的基準。</li>
+    <li><b>DTC 分數-N（$L=1.50$，數位 pipeline）：</b>$T_d=278(0.5{+}1.50)=556$ ps，
+        $f_{c,\mathrm{max}}=45/(360\cdot556\,\mathrm{ps})=\mathbf{225}$ MHz——傳統迴路的三分之一，
+        每個數位迴路都付的 pipeline 延遲稅。</li>
   </ul>
 </div>
 
 <div id="mbShapes" class="chart"></div>
-<p class="figcap"><b>圖 21.1 —— 頻寬階梯，以 max-flat low-pass 響應呈現。</b>來自 <code>PLL.modTF</code> 的
+<p class="figcap"><b>圖 21.1 —— 延遲階梯，以 max-flat low-pass 響應呈現。</b>來自 <code>PLL.modTF</code> 的
 代表性架構 closed-loop 大小 $|T(f)|$（reference <em>與</em> divider-control——它們是同一條曲線），歸一化到 DC
-處 0 dB。每條都最大平坦地一路到自己的 $-3$-dB corner（虛線垂直線）：裸迴路（灰）在 $f_{\mathrm{ref}}/20=180$
-MHz、串接在 $360$、reference-oversampling 在 $450$，以及 fractional-N／FPEC 迴路在 $f_{\mathrm{ref}}/4=900$
-MHz。在這裡越寬越好——它代表你能多快地透過 divider 推動輸出而不出現 peaking。Log–log。</p>
+處 0 dB。每條都最大平坦地一路到自己的 $-3$-dB 最大穩定 corner（虛線垂直線）：串接最寬於 $1500$ MHz（在
+$f_{\mathrm{int}}$ 取樣）、傳統迴路在 $750$，下降到數位 fractional-N 迴路的 $225$ MHz 附近——隨著延遲上升，corner
+往<em>左</em>移。在這裡越寬越好——它代表你能多快地透過 divider 推動輸出而不出現 peaking。Log–log。</p>
 
 <h2>4. 解耦——reset 與 injection 是倍頻器，不是調變器</h2>
 <p>到目前為止，雜訊頻寬與 modulation 頻寬一直同進退，因為兩者都是 loop。那三種<em>不靠</em>寬 loop 卻能壓制
@@ -156,58 +168,29 @@ $f_0=N f_{\mathrm{ref}}$——而幾乎從不被當成<em>調變器</em>：那�
 <b>對 loop 為本的架構而言，雜訊頻寬與訊號頻寬是同一個 loop；而對 reset／injection 類而言，兩者完全解耦。</b></p>
 
 <div id="mbBars" class="chart"></div>
-<p class="figcap"><b>圖 21.2 —— max-flat 3-dB 頻寬，全部十三種架構。</b>來自 $f_{\mathrm{ref}}=3.6$ GHz 上的
-<code>PLL.maxFlatTable</code>。有顏色的長條是 <b>divider-control modulation 頻寬</b>——一個真實、可用的訊號
-頻寬——對 fractional-N 雙人組與 FPEC 而言封頂於 $f_{\mathrm{ref}}/4=900$ MHz。那三條斜線／灰色長條
+<p class="figcap"><b>圖 21.2 —— 最大穩定頻寬，全部十三種架構。</b>來自 $f_{\mathrm{ref}}=3.6$ GHz 上的
+<code>PLL.maxFlatTable</code>（= <code>PLL.maxStableBW</code>），按頻寬排序。有顏色的長條是 <b>divider-control
+modulation 頻寬</b>——一個真實、可用的訊號頻寬——由<b>串接式 PLL 領先於 $1500$ MHz</b>（它在 $f_{\mathrm{int}}$
+取樣，延遲最少），而<b>數位迴路在底部</b>（$\approx214$–$225$ MHz）付它們的 pipeline 延遲稅。那三條灰色 † 長條
 （MDLL、injpll、ILCM）只是 <em>reference 追蹤</em>範圍：它們<b>沒有 divider-modulation 路徑</b>（integer-$N$），
-因此長條再高，也不是 modulation 頻寬——標籤已標出它們。modulation 冠軍是 fractional-N 迴路，而非那些寬 corner
-的 injection 類。</p>
+因此長條再高，也不是 modulation 頻寬——標籤已標出它們。這道排名完全由迴路延遲決定，而非任何 quantization 技巧。</p>
 <div class="readout" id="mbReadout">computing engine values…</div>
 
-<h2>5. Two-point modulation——擊穿 loop 上限</h2>
-<p>單點 divider 路徑被封在 loop 頻寬：$900$-MHz 的 modulation 已經很巨大，但某些應用想要平坦調變到 GHz 甚至
-更遠，超過<em>任何</em>穩定 loop 的範圍。標準的脫困之道是 <b>two-point（雙埠）modulation</b>：把同一個 modulation
-字同時送進<em>兩個</em>埠——low-pass 的 divider 路徑（在 loop 頻寬以下佔主導）<em>以及</em>一條直入 VCO tuning
-輸入的直接路徑（high-pass，因為 loop 會對抗低頻 VCO 擾動）。divider 路徑看到 $T(s)$；direct-VCO 路徑看到
-$1-T(s)$；增益匹配後，它們相加為</p>
-$$ T(s) + \big(1 - T(s)\big) = 1, $$
-<p>一個在<em>所有</em>頻率都平坦、與頻率無關的 modulation 響應——loop 頻寬不再對 modulation 頻寬構成任何限制。
-loop 仍負責收拾低頻／DC 的準確度（它鎖住平均值），而直接路徑承載 loop 原本會壓制掉的快速 modulation。代價是
-增益匹配：兩個埠之間的失配會在 crossover 處留下一個 $T(s)$- 或 $(1-T(s))$- 形狀的殘餘漣波，因此 two-point
-調變器把心力花在校正 VCO 埠增益對 divider 埠增益——這正是隔壁那條軸上 ILCM 校正 loop 的直接類比。</p>
-
-<div id="mbTwoPoint" class="chart"></div>
-<p class="figcap"><b>圖 21.3 —— two-point modulation 把 loop 之外攤平。</b>來自 <code>PLL.twoPointTF</code>：
-divider（low-pass，$T$）與 direct-VCO（high-pass，$1{-}T$）路徑各自滾降／上升通過 loop 的 $-3$-dB corner，
-在那裡相交於 $-3$ dB；增益匹配後，它們的和（那條粗的平坦線）在<b>每個頻率都是 0 dB</b>——modulation 頻寬不再
-由 loop 決定。真實實作的增益失配會把和線在 corner 附近抬高或壓低（虛線帶）；那個 crossover 漣波正是
-two-point-modulation 校正所移除的。</p>
-
-<h2>6. reference 對 divider——同一條曲線，以及操作點對上限</h2>
-<p>有兩點值得放在同一張圖上看清楚。第一，§1 的主張被視覺化：reference-to-output 與 divider-control-to-output
-的大小是<em>同一個</em> low-pass——一條曲線，不是兩條。第二，本頁所依憑的區別：雜訊章節讓傳統迴路跑在 $2$-MHz
-的<em>操作</em>頻寬，而 max-flat 的<em>上限</em>是 $f_{\mathrm{ref}}/20=180$ MHz。操作迴路是刻意選窄的
-（為了最佳化總 jitter，<a href="17-optimum-bandwidth.zh.html">第 17 頁</a>）；上限則是若 jitter 不成顧慮時、你
-<em>能</em>把它開到多寬以供 modulation。</p>
-<div id="mbRefDiv" class="chart"></div>
-<p class="figcap"><b>圖 21.4 —— 一個轉移函數、兩個名字；操作點對上限。</b>傳統迴路的 max-flat closed-loop 大小
-（<code>PLL.modTF('conv')</code>），同時標記為 reference 與 divider-control 響應（它們重合），並標出其 $-3$-dB
-上限在 $f_{\mathrm{ref}}/20=180$ MHz。那條 $2$ MHz 處的窄灰垂直線，是本站其餘部分使用的雜訊最佳化<em>操作</em>
-頻寬——比 modulation 上限低了 $90$ 倍。兩者之間的差距，正是本頁所描繪的設計自由度。Log–log。</p>
-
-<h2>7. 為何不是 $f_{\mathrm{ref}}/4$、或更高——continuous-time 對 discrete-time，以及那個核心原因</h2>
-<p>上面每一道上限都追溯到 §2 裡的一句話：這個迴路是 <b>sampled</b> 的。值得把這件事放到本頁的核心，因為它回答了
-讀者所能提出最尖銳的問題——<em>如果更寬的 loop 就是更寬的 modulation 頻寬，那為何要停在 $f_{\mathrm{ref}}/20$？
-為何 fractional-N 迴路能達到 $f_{\mathrm{ref}}/4$，卻沒有任何架構能達到 $f_{\mathrm{ref}}/2$ 或更高？</em>整個
-答案就在於每本教科書小訊號分析所用的 <b>continuous-time（CT）</b>模型，與硬體 <b>discrete-time（DT）</b>現實之間
-的差別。本節給出核心；完整的處理 —— zero-order-hold 推導、discrete-time step-response 模擬、以及 Gardner
-經典的穩定度準則 —— 是<a href="22-sampled-loop-limit.zh.html">第 22 頁</a>的專屬主題。</p>
+<h2>5. 為何有牆——continuous-time 對 discrete-time，以及那個核心原因</h2>
+<p>上面每一道上限都追溯到 §2 裡的一句話：這個迴路是 <b>sampled 且帶延遲</b>的。值得把這件事放到本頁的核心，因為它
+回答了讀者所能提出最尖銳的問題——<em>如果更寬的 loop 就是更寬的頻寬，那為何任何 loop 都會停？為何裸迴路在
+$f_{\mathrm{ref}}/4$ 撞牆，而一個數位 pipeline 在 $f_{\mathrm{ref}}/16$ 附近就停，又為何沒有任何架構能達到
+$f_{\mathrm{ref}}/2$ 或更高？</em>整個答案就在於每本教科書小訊號分析所用的 <b>continuous-time（CT）</b>模型，與硬體
+<b>discrete-time（DT）</b>現實之間的差別。本節給出核心——那個半取樣的取樣項；架構延遲的另一半故事、為何數位迴路最窄，
+是新的<a href="23-latency-peaking.zh.html">第 23 頁</a>，而完整的取樣處理——zero-order-hold 推導、discrete-time
+step-response 模擬、Gardner 經典準則——是<a href="22-sampled-loop-limit.zh.html">第 22 頁</a>。</p>
 
 <div class="key">
   <span class="callout-t">那個唯一的核心原因——你無法比測量相位更快地校正相位</span>
   <p style="margin:.2em 0 0">phase/frequency detector <b>每個 reference 週期</b> $T_{\mathrm{ref}}=1/f_{\mathrm{ref}}$
   才比較一次 reference 與 feedback，然後把那個校正值整個週期保持住。一個樣本的 zero-order hold，對 loop 而言就是
-  <b>半個樣本的 transport delay</b>，$e^{-s T_{\mathrm{ref}}/2}$。這個延遲對增益<em>毫無貢獻</em>，卻帶來一個
+  <b>半個樣本的 transport delay</b>，$e^{-s T_{\mathrm{ref}}/2}$——每種架構都付的<em>普遍</em>項，在它自身的延遲
+  $L$ 被加上之前（§2）。這個延遲對增益<em>毫無貢獻</em>，卻帶來一個
   <b>隨頻率無上限地增長的多餘相位落後</b>：</p>
   $$ \Delta\phi_{\mathrm{samp}}(f) = -\,\omega\,\frac{T_{\mathrm{ref}}}{2}
      = -\,\pi\,\frac{f}{f_{\mathrm{ref}}}
@@ -226,18 +209,20 @@ zero 的擺位）。sampling 從中減去 $180^\circ\!\cdot\!(f_c/f_{\mathrm{ref
 $$ \mathrm{PM}_{\mathrm{DT}}(f_c) \approx 52^\circ - 180^\circ\cdot\frac{f_c}{f_{\mathrm{ref}}},
    \qquad \mathrm{PM}_{\mathrm{DT}}=0 \ \text{at}\ f_c \approx \frac{52}{180}f_{\mathrm{ref}}
    = \frac{f_{\mathrm{ref}}}{3.5}. $$
-<p>因此那道絕對的震盪牆坐落在 $f_{\mathrm{ref}}/3.5$ 附近，而其下的一切都是拿 margin 換頻寬的交易：
-$f_{\mathrm{ref}}/20$ 保有舒適的 $43^\circ$（最大平坦）；$f_{\mathrm{ref}}/10$ 保有 $34^\circ$（輕微 peaking）；
-$f_{\mathrm{ref}}/4$ 保有崎嶇的 $7^\circ$（嚴重 peaking，實用的邊緣）；越過 $f_{\mathrm{ref}}/3.5$ 之後根本沒有
-loop。</p>
+<p>因此對裸的半取樣迴路，那道絕對的震盪牆坐落在 $f_{\mathrm{ref}}/3.5$ 附近，而設計地板邊緣（$7^\circ$）就是 FPEC
+（$L=0$）那一階的 $f_{\mathrm{ref}}/4=900$ MHz。其下的一切都是拿 margin 換頻寬的交易：$f_{\mathrm{ref}}/20$
+保有舒適的 $43^\circ$（最大平坦）；$f_{\mathrm{ref}}/4$ 保有崎嶇的 $7^\circ$（實用的邊緣）；越過 $f_{\mathrm{ref}}/3.5$
+之後根本沒有 loop。<b>加上架構延遲 $L$ 會把 $180^\circ$ 的斜率換成 $180^\circ(1+2L)$</b>——所以一個數位迴路的
+$L\approx1.5$ 把斜率乘了四倍，把它自己的牆拉進到 $\approx f_{\mathrm{ref}}/14$，這正是為何數位長條坐在 §3 的底部。
+那延遲的另一半故事是第 23 頁；這裡下面的曲線顯示每個迴路共享的純取樣（$L=0$）極限。</p>
 
 <div id="mbMargin" class="chart"></div>
-<p class="figcap"><b>圖 21.5 —— sampling 吃掉的 phase margin，對 loop 頻寬。</b>來自 <code>PLL.loopStability</code>：
+<p class="figcap"><b>圖 21.5 —— sampling 吃掉的 phase margin，對 loop 頻寬（$L=0$）。</b>來自 <code>PLL.loopStability</code>：
 continuous-time phase margin（灰，固定的 $52^\circ$——CT 模型從未看見 sampling）對上 discrete-time margin
-（玫瑰色），後者依 $52^\circ-180^\circ(f_c/f_{\mathrm{ref}})$ 下降。標記點是 §3 的各階：$f_{\mathrm{ref}}/20$
-（舒適、max-flat）、$f_{\mathrm{ref}}/10$（激進）、$f_{\mathrm{ref}}/4$（崎嶇的邊緣），以及 loop 震盪的
-<b>零 margin 牆，位於 $f_{\mathrm{ref}}/3.5$</b>。兩條線之間的間隙<em>正是</em> sampling 落後，也正是更寬的 loop
-最終失敗的全部原因。</p>
+（玫瑰色），後者對裸的半取樣迴路依 $52^\circ-180^\circ(f_c/f_{\mathrm{ref}})$ 下降。標記點：$f_{\mathrm{ref}}/20$
+（舒適、max-flat）、$f_{\mathrm{ref}}/4$（崎嶇的 $7^\circ$ 邊緣——FPEC 的 $L{=}0$ 上限），以及 loop 震盪的
+<b>零 margin 牆，位於 $f_{\mathrm{ref}}/3.5$</b>。兩條線之間的間隙<em>正是</em> sampling 落後；架構延遲會把玫瑰色線
+變陡並把每道牆拉進來（第 23 頁）。</p>
 
 <p><b>這兩個模型差多少？</b>在 $f_{\mathrm{ref}}/20$ 以下它們基本一致——sampling 落後只有幾度，closed-loop 響應
 重疊。隨著頻寬開大，它們快速分歧，因為 DT margin 正在崩潰，而 CT 模型卻泰然地在每個頻寬都預測同樣良好阻尼的響應。
@@ -253,120 +238,156 @@ CT 模型在這裡根本是<em>錯</em>的。在 $f_{\mathrm{ref}}/20$（readout
 <div class="readout" id="mbCTDTreadout">computing engine values…</div>
 
 <div class="note">
-  <span class="callout-t">那 fractional-N 的 $f_{\mathrm{ref}}/4$ 又怎麼說？——把 §3 與那道牆調和</span>
-  <p style="margin:.2em 0 0">這是值得直白說清楚的微妙之處。FIR 與 DTC fractional-N 迴路所達到的那個
-  $f_{\mathrm{ref}}/4$，<em>並非</em>一道比傳統迴路更高、不同的上限——它就是<b>同一道 sampled-loop 牆，被一路推到
-  它崎嶇的邊緣</b>（$\approx7^\circ$ margin，伴隨 peaking）。一個裸的傳統迴路<em>也能</em>被推到那裡；它通常不會，
-  因為沒有理由把那麼多 margin 全換掉。fractional-N 迴路有理由——寬頻 modulation——但它們面對一個傳統迴路所沒有的
-  <em>第二道、更緊的</em>約束：ΔΣ 量化雜訊，它在一個普通 fractional-N PLL 中逼迫 loop 遠比 $f_{\mathrm{ref}}/20$
-  還<em>窄</em>（常達 $f_{\mathrm{ref}}/100$），只為了濾掉 dither。<b>FIR（Kong &amp; Razavi）與 DTC（Tasca／Wu）
-  移除了那道 ΔΣ 牆，於是 loop 能一路開到 sampling 牆——但不能越過它。</b>本站、或任何單一個 PFD loop 上，沒有任何
-  東西能超過 $f_{\mathrm{ref}}/3.5$：sampling theorem 是本頁每個數字之下的地板。（唯一的脫逃是 §5 的 two-point
-  modulation，它根本不拓寬 <em>loop</em>——它加上一條第二、與 loop 無關、直入 VCO 的路徑。）</p>
+  <span class="callout-t">fractional-N 的重新框定——量化抵消在這條軸上買不到任何東西</span>
+  <p style="margin:.2em 0 0">值得直白說清楚，因為它推翻了顯而易見的猜測。人們也許會預期 FIR 與 DTC fractional-N
+  迴路在這裡是<em>最寬</em>的——它們確實掌握雜訊軸。但它們不是：在 $321$ 與 $225$ MHz，它們坐在<b>中段到底部</b>，
+  比一個純傳統迴路還窄。原因是<b>它們的迴路像其他每個一樣受延遲限制</b>，而數位 TDC → filter → DCO pipeline
+  （FIR 為 $L=0.90$，DTC 為 $1.50$）是比類比迴路所帶的<em>更長</em>的延遲。移除 ΔΣ 量化雜訊上限——FIR filter
+  （Kong &amp; Razavi）抑制它，DTC（Tasca／Wu）抵消它——<b>在迴路／VCO 頻寬軸上買不到任何東西</b>：迴路在那裡從來
+  就不是受量化限制，而是受延遲限制。那個抵消<em>真正</em>買到的是相位調變能力與輸入雜訊／spur 抑制，這正是為何這些
+  迴路仍贏得<a href="17-optimum-bandwidth.zh.html">最佳頻寬</a>雜訊表（67 fs）。而且沒有任何東西——在任何延遲下——
+  能超過 $f_{\mathrm{ref}}/3.5$：sampling theorem 是本頁每個數字之下的地板。（脫離迴路上限的唯一脫逃是附錄裡的
+  two-point modulation，它根本不拓寬 <em>loop</em>——它加上一條第二、與 loop 無關、直入 VCO 的路徑。）</p>
 </div>
 
 <div class="note">
-  <span class="callout-t">實例演算——三個頻寬下的 margin 預算</span>
+  <span class="callout-t">實例演算——三個頻寬下的 margin 預算（$L=0$）</span>
   <ul style="margin:.2em 0 0">
     <li><b>$f_{\mathrm{ref}}/20=180$ MHz：</b>sampling 落後 $180^\circ/20=9^\circ$；DT margin
-        $52-9=\mathbf{43^\circ}$。最大平坦，CT 與 DT 一致到 $\approx0.9$ dB。§2 採用的舒適選擇。</li>
+        $52-9=\mathbf{43^\circ}$。最大平坦，CT 與 DT 一致到 $\approx0.9$ dB——一個舒適、窄的迴路。</li>
     <li><b>$f_{\mathrm{ref}}/4=900$ MHz：</b>sampling 落後 $180^\circ/4=45^\circ$；DT margin
-        $52-45=\mathbf{7^\circ}$。loop 比 CT 模型所預測的多 peak 了 $>15$ dB——這就是 fractional-N 迴路為了
-        寬頻 modulation 而居住的崎嶇邊緣。</li>
+        $52-45=\mathbf{7^\circ}$。loop 比 CT 模型所預測的多 peak 了 $>15$ dB——這就是一個裸的 $L{=}0$ 迴路
+        （FPEC）所居住的崎嶇邊緣。</li>
     <li><b>$f_{\mathrm{ref}}/2=1.8$ GHz（Nyquist）：</b>sampling 落後 $\mathbf{90^\circ}$；DT margin
         $52-90=\mathbf{-38^\circ}$。沒有 loop 存在——你正在校正一個晚了半個 cycle 的誤差。CT 模型依舊樂呵呵地
         預測一個穩定的 $52^\circ$；它在這裡毫無意義。</li>
   </ul>
 </div>
 
-<h2>8. 跑跑看——三十行內看完階梯與兩條路徑</h2>
-<p>一段程式建立各架構的上限表，確認裸迴路的 $180$ MHz 與 fractional-N 的 $900$ MHz，並驗證 two-point 的和是
-平坦的。每個印出的數字都與引擎相符。</p>
+<h2>6. 跑跑看——三十行內看完延遲階梯</h2>
+<p>一段程式直接從迴路延遲公式建立各架構的最大穩定頻寬表，確認串接的 $1500$ MHz 頂端與數位迴路的 $\approx225$ MHz
+地板，並把傳統的 $-3$-dB 點落在 $750$ MHz。每個印出的數字都與引擎相符。</p>
 <pre><code>import numpy as np
 
-fref = 3.6e9
-cap  = fref/20                                   # sampled-loop ceiling, 180 MHz
-# how each architecture lifts the max-flat 3-dB ceiling (fixed f_ref)
-bw = {
-  'conv': cap, 'sspll': cap, 'adpll': cap, 'bbpll': cap,   # bare loop
-  'casc': 2*cap,                                            # output stage refs f_int = N1*f_ref (N1=2)
-  'ospll': fref/8,                                          # oversampled PD lifts the cap
-  'afpll': (1+3)*cap, 'fpec': (1+4)*cap,                    # feed-forward / fast correction
-  'firfn': fref/4, 'dtcqnc': fref/4,                        # ΔΣ-noise cap removed -> f_ref/4
-}
-divider_mod = {'mdll': False, 'injpll': False, 'ilcm': False}   # integer-N: no divider-mod path
-for a, f in sorted(bw.items(), key=lambda kv: -kv[1]):
-    print(f"{a:7s} max-flat 3-dB BW = {f/1e6:6.0f} MHz   (divider-mod: yes)")
+fref = 3.6e9; Tref = 1/fref
+pmCT, pmDesign = 52, 7                            # CT phase margin, design floor [deg]
+cascN1 = 2                                        # cascade output stage samples at f_int = N1*f_ref
+
+# per-architecture loop latency L (in T_ref): analog feedforward ≪ digital pipeline
+L = {'fpec':0.00,'afpll':0.05,'conv':0.10,'sspll':0.10,'ospll':0.15,
+     'casc':0.10,'firfn':0.90,'adpll':1.50,'dtcqnc':1.50,'bbpll':1.60}
+
+def Td(a):                                        # total loop delay T_d = T_ref(0.5+L)
+    Tr = Tref/cascN1 if a == 'casc' else Tref     # cascade's T_ref is 1/N1 shorter
+    return Tr*(0.5 + L[a])
+def fc_max(a):                                    # f_c,max = (pmCT − pmDesign)/(360·T_d)
+    return (pmCT - pmDesign)/(360*Td(a))
+
+for a in sorted(L, key=lambda a: -fc_max(a)):
+    print(f"{a:7s} L={L[a]:<4}  T_d={Td(a)*1e12:6.1f} ps  f_c,max = {fc_max(a)/1e6:6.0f} MHz")
 print("mdll/injpll/ilcm : wide reference-tracking, but NO divider-mod path (integer-N)")
 
 # reference and divider-control share the same closed-loop poles T(s): same 3-dB BW
-f3 = cap
+f3 = fc_max('conv')                               # 750 MHz
 f  = np.logspace(5, 10, 400)
 T  = 1/np.sqrt(1 + (f/f3)**4)                     # max-flat (Butterworth) low-pass, ref = div
-print(f"\nconv 3-dB point: {f[np.argmin(np.abs(20*np.log10(T)+3))]/1e6:.0f} MHz  (expect 180)")
-
-# two-point modulation: low-pass divider + high-pass direct-VCO = flat all-pass
-x2 = (f/f3)**2
-lp, hp = 1/(1+x2), x2/(1+x2)                      # |T|^2 and |1-T|^2 (1st-order, gain-matched)
-total = np.abs(np.sqrt(lp) + 0)                   # complex T + (1-T) = 1 exactly -> 0 dB flat
-print(f"two-point sum is flat (T + (1-T) = 1): max ripple = {20*np.log10((lp+hp).max()):.2f} dB at gain match")
-# prints: fpec/firfn/dtcqnc 900 ; afpll 720 ; ospll 450 ; casc 360 ; conv... 180 ; 3-dB 180 MHz ; ripple ~0
+print(f"\nconv 3-dB point: {f[np.argmin(np.abs(20*np.log10(T)+3))]/1e6:.0f} MHz  (expect 750)")
+# prints: casc 1500 ; fpec 900 ; afpll 818 ; conv/sspll 750 ; ospll 692 ;
+#         firfn 321 ; adpll/dtcqnc 225 ; bbpll 214 ; conv 3-dB ≈ 750 MHz
 </code></pre>
-<p>上限區塊重現了階梯（$180\to900$ MHz）；poles 區塊把傳統的 $-3$-dB 點落在 $180$ MHz；two-point 區塊確認
-增益匹配後的和是平坦的。單點 divider modulation 受 loop 限制；two-point 移除了那個限制。</p>
+<p>階梯區塊重現了排名（$1500\to214$ MHz，延遲最少者最寬）；poles 區塊把傳統的 $-3$-dB 點落在 $750$ MHz。
+單點 divider modulation 正好受限於這個頻寬；附錄的 two-point 技巧是唯一越過它的方式。</p>
 
-<h2>9. 在十三種架構中的位置——modulation 頻寬表</h2>
-<p>在固定 $f_{\mathrm{ref}}=3.6$ GHz 下的完整圖像，兩條軸並列：</p>
+<h2>7. 在十三種架構中的位置——最大穩定頻寬表</h2>
+<p>在固定 $f_{\mathrm{ref}}=3.6$ GHz 下的完整圖像，按最大穩定頻寬排序——延遲最少在前：</p>
 <div class="tablewrap"><table>
-<thead><tr><th>架構</th><th>max-flat 3-dB BW</th><th>有 divider-mod 路徑？</th><th>由什麼決定</th></tr></thead>
+<thead><tr><th>架構</th><th>$f_{c,\mathrm{max}}$</th><th>有 divider-mod 路徑？</th><th>由什麼決定（延遲）</th></tr></thead>
 <tbody>
-<tr><td><span class="chip c-firfn"></span>FIR 分數-N PLL</td><td><b>900 MHz</b></td><td><span class="tag good">有——就是訊號路徑</span></td><td>移除 ΔΣ 上限 → $f_{\mathrm{ref}}/4$</td></tr>
-<tr><td><span class="chip c-dtcqnc"></span>DTC 分數-N PLL</td><td><b>900 MHz</b></td><td><span class="tag good">有——就是訊號路徑</span></td><td>在時域抵消 ΔΣ → $f_{\mathrm{ref}}/4$</td></tr>
-<tr><td><span class="chip c-fpec"></span>快速相位誤差校正</td><td>900 MHz</td><td><span class="tag good">有</span></td><td>fast correction $\times(1{+}\beta)$</td></tr>
-<tr><td><span class="chip c-afpll"></span>AFPLL</td><td>720 MHz</td><td><span class="tag good">有</span></td><td>feed-forward $\times(1{+}A_{\mathrm{ff}})$</td></tr>
-<tr><td><span class="chip c-ospll"></span>參考過取樣 PLL</td><td>450 MHz</td><td><span class="tag good">有</span></td><td>oversampled PD → $f_{\mathrm{ref}}/8$</td></tr>
-<tr><td><span class="chip c-casc"></span>串接式 PLL</td><td>360 MHz</td><td><span class="tag good">有</span></td><td>輸出級以 $f_{\mathrm{int}}$ 為 reference → $f_{\mathrm{int}}/20$</td></tr>
-<tr><td><span class="chip c-conv"></span>傳統 / <span class="chip c-sspll"></span>SSPLL / <span class="chip c-adpll"></span>全數位 PLL / <span class="chip c-bbpll"></span>Bang-Bang</td><td>180 MHz</td><td><span class="tag good">有</span></td><td>裸 sampled loop → $f_{\mathrm{ref}}/20$</td></tr>
+<tr><td><span class="chip c-casc"></span>串接式 PLL</td><td><b>1500 MHz</b></td><td><span class="tag good">有——就是訊號路徑</span></td><td>在 $f_{\mathrm{int}}$ 取樣，延遲最少（$L{=}0.10$）</td></tr>
+<tr><td><span class="chip c-fpec"></span>快速相位誤差校正</td><td>900 MHz</td><td><span class="tag good">有</span></td><td>裸半取樣迴路（$L{=}0$）→ $f_{\mathrm{ref}}/4$</td></tr>
+<tr><td><span class="chip c-afpll"></span>AFPLL</td><td>818 MHz</td><td><span class="tag good">有</span></td><td>低延遲類比前饋（$L{=}0.05$）</td></tr>
+<tr><td><span class="chip c-conv"></span>傳統 / <span class="chip c-sspll"></span>SSPLL</td><td>750 MHz</td><td><span class="tag good">有</span></td><td>純類比 feedback 延遲（$L{=}0.10$）</td></tr>
+<tr><td><span class="chip c-ospll"></span>參考過取樣 PLL</td><td>692 MHz</td><td><span class="tag good">有</span></td><td>oversampled-PD 平均延遲（$L{=}0.15$）</td></tr>
+<tr><td><span class="chip c-firfn"></span>FIR 分數-N PLL</td><td>321 MHz</td><td><span class="tag good">有——就是訊號路徑</span></td><td>FIR + 取樣 pipeline（$L{=}0.90$）；ΔΣ 抵消在這裡買不到東西</td></tr>
+<tr><td><span class="chip c-dtcqnc"></span>DTC 分數-N / <span class="chip c-adpll"></span>全數位 PLL</td><td>225 MHz</td><td><span class="tag good">有</span></td><td>數位 TDC→filter→DCO pipeline（$L{=}1.50$）</td></tr>
+<tr><td><span class="chip c-bbpll"></span>Bang-Bang PLL</td><td>214 MHz</td><td><span class="tag good">有</span></td><td>1-bit-PD 數位 pipeline（$L{=}1.60$）</td></tr>
 <tr><td><span class="chip c-mdll"></span>MDLL</td><td>（1.8 GHz 追蹤）</td><td><span class="tag bad">無——integer-$N$</span></td><td>reset 重對齊，而非 divider</td></tr>
 <tr><td><span class="chip c-injpll"></span>注入鎖定 PLL</td><td>（90.7 MHz 追蹤）</td><td><span class="tag bad">無——integer-$N$</span></td><td>次諧波鎖定，而非 divider</td></tr>
 <tr><td><span class="chip c-ilcm"></span>校正型 ILCM</td><td>（181 MHz 追蹤）</td><td><span class="tag bad">無——integer-$N$</span></td><td>倍頻器拓寬的鎖定，而非 divider</td></tr>
 </tbody></table></div>
 <p>把它對照 <a href="16-fixed-bandwidth.zh.html">第 16 頁</a> 與 <a href="17-optimum-bandwidth.zh.html">第 17
-頁</a> 的雜訊表，這兩條軸就乾淨地分開了。在<em>雜訊</em>上，injection 家族與 fractional-N 雙人組都接近頂端。
-在<em>modulation</em> 上，injection 家族整個退出（沒有 divider 路徑），而 <b>fractional-N 雙人組獨佔頂端</b>——
-是這裡唯一同時是寬雜訊濾波器又是寬而乾淨調變器的架構。那個雙重角色，正是數位 fractional-N PLL 主宰現代 RF
-收發器的原因。</p>
+頁</a> 的雜訊表，這兩條軸就鮮明地分開——有時還互換。<b>串接式 PLL 是這裡最寬的 divider 迴路</b>（它取樣最快），
+然而在固定頻寬雜訊軸上，它每樣本的小校正使它成為<em>最不</em>具壓制力者（$K=0.437$ 其實是最好的 VCO 數字，因為它
+取樣最快——但其最佳點的總 jitter 落在中下）。fractional-N 雙人組，最佳頻寬雜訊表的冠軍，在這裡卻是<em>中段到底部</em>：
+是延遲、而非量化，決定了它們的迴路寬度。injection 家族整個退出（沒有 divider 路徑）。最乾淨的一句話：<b>最大穩定頻寬
+是一場延遲競賽——最快、延遲最少的校正者勝出——而它與一個迴路在其操作點壓制雜訊的能力解耦。</b></p>
 
-<h2>10. 最終答案</h2>
+<h2>8. 最終答案</h2>
 <div class="key">
-  <span class="callout-t">最終答案卡——max-flat reference 與 divider-control 頻寬</span>
+  <span class="callout-t">最終答案卡——最大穩定迴路頻寬</span>
   <ul style="margin:.3em 0 0">
-  <li><b>一個頻寬、兩條路徑：</b>reference-to-output 與 divider-control-to-output 轉移共用 closed-loop poles
-      （$\pm N\,T(s)$），因此單一個 max-flat 3-dB 頻寬 $f_{\mathrm{3dB,max}}$ 同時描述兩者。divider 路徑就是
-      那條重要的 modulation／channel 輸入。</li>
-  <li><b>上限：</b>由 sampled loop 決定，裸迴路為 $f_{\mathrm{ref}}/20=\mathbf{180}$ MHz，並由每種架構的機制
-      抬升——串接 $f_{\mathrm{int}}/20=360$、oversampling $f_{\mathrm{ref}}/8=450$、feed-forward／fast-correction
-      $720/900$，以及 <b>fractional-N $f_{\mathrm{ref}}/4=\mathbf{900}$ MHz</b>，也就是 modulation 冠軍
-      （divider 是它們的訊號路徑）。</li>
-  <li><b>解耦：</b>MDLL、injpll 與 ILCM 以窄 loop 達到寬的 VCO 雜訊 corner，但都是 integer-$N$ 的
-      reset／injection 機制——<b>根本沒有 divider-modulation 路徑</b>。它們是優秀的倍頻器，不是調變器；其雜訊與
-      modulation 頻寬解耦。</li>
-  <li><b>超越 loop：</b>two-point（雙埠）modulation 同時驅動 divider（low-pass $T$）與 VCO tuning 輸入
-      （high-pass $1{-}T$）；增益匹配後它們相加為一個平坦的 all-pass，移除了 loop 頻寬對 modulation 的限制——
-      代價是埠增益校正。</li>
-  <li><b>主旨：</b>對 loop 為本的架構而言，雜訊頻寬與訊號／modulation 頻寬是<em>同一個 loop</em>；對
-      reset／injection 類而言則<em>完全解耦</em>。fractional-N PLL 獨特之處在於兩者都寬——這正是它們掌握現代調變
-      合成的原因。</li>
+  <li><b>極限是延遲：</b>每種架構的最大穩定頻寬是
+      $f_{c,\mathrm{max}}=(52^\circ-7^\circ)/(360^\circ T_d)$，其中 $T_d=T_{\mathrm{ref}}(0.5+L)$——半週期取樣延遲
+      加上架構自身的校正延遲 $L$。延遲最少者最寬。</li>
+  <li><b>排名：</b><b>串接 $\mathbf{1500}$ MHz</b>（在 $f_{\mathrm{int}}=N_1 f_{\mathrm{ref}}$ 取樣，延遲最少）>
+      FPEC $900$ > AFPLL $818$ > conv/SSPLL $750$ > ospll $692$ > FIR $321$ > DTC/全數位 $225$ > bang-bang $214$。
+      低延遲類比前饋領先；<b>數位迴路最窄</b>，須付 pipeline 延遲稅（第 23 頁）。</li>
+  <li><b>一個頻寬、兩條路徑：</b>reference-to-output 與 divider-control-to-output 轉移共用相同的 closed-loop
+      poles（$\pm N\,T(s)$），因此這單一個頻寬也是你能多快透過 divider 字推動輸出的上限——也就是 modulation 頻寬。</li>
+  <li><b>fractional-N 的重新框定：</b>移除 ΔΣ 量化上限（FIR 抑制、DTC 抵消）在迴路／VCO 頻寬軸上<em>買不到任何
+      東西</em>——迴路無論如何都受延遲限制。它的價值是 modulation 能力與輸入雜訊／spur 抑制，這正是為何這些迴路仍贏得
+      雜訊最佳值（第 17 頁），而非這道延遲階梯。</li>
+  <li><b>解耦：</b>MDLL、injpll 與 ILCM 以窄 loop 達到寬的 VCO 雜訊 corner，但都是 integer-$N$ 的 reset／injection
+      機制——<b>根本沒有 divider-modulation 路徑</b>。優秀的倍頻器，而非調變器。</li>
+  <li><b>那道牆：</b>沒有任何 PFD 迴路，在任何延遲下，能越過 $f_{\mathrm{ref}}/3.5$——sampling theorem（第 22 頁）。
+      脫離迴路上限的唯一脫逃是附錄的 two-point modulation。</li>
   </ul>
 </div>
 
-<p style="margin-top:1.6em">本頁是雜訊比較的訊號側互補：在 <a href="16-fixed-bandwidth.zh.html">固定頻寬</a> 看見同樣的
-corner 抬升機制驅動 VCO high-pass，在 <a href="17-optimum-bandwidth.zh.html">最佳頻寬</a> 看見總 jitter 最佳值，
-看見贏得本 modulation 軸的 <a href="09-fir-fractional-n.zh.html">FIR</a> 與 <a href="10-dtc-fractional-n.zh.html">DTC
-分數-N</a> 迴路，以及其寬雜訊 corner 換不到任何 modulation 路徑的 <a href="07-mdll.zh.html">MDLL</a> /
-<a href="08-injection-locked.zh.html">注入鎖定</a> / <a href="15-ilcm.zh.html">ILCM</a> 機制。在
-<a href="19-simulator.zh.html">模擬器</a> 裡親手調動 loop 頻寬，並在 <a href="20-appendix.zh.html">附錄</a> 中
-找到每一個轉移函數。</p>
+<p style="margin-top:1.6em">本頁是雜訊比較的訊號側互補：在 <a href="16-fixed-bandwidth.zh.html">固定頻寬</a> 固定每種架構
+VCO-suppression corner、在 <a href="17-optimum-bandwidth.zh.html">最佳頻寬</a> 固定總 jitter 最佳值的同一個迴路延遲，
+在這裡固定它的最大穩定頻寬。這道極限的兩半各有專章：每個 reference 取樣一次的
+<a href="22-sampled-loop-limit.zh.html">取樣延遲</a>（第 22 頁）與架構的
+<a href="23-latency-peaking.zh.html">pipeline 延遲</a>（第 23 頁，為何數位迴路最窄）。看見其量化技巧買到雜訊卻買不到迴路
+寬度的 <a href="09-fir-fractional-n.zh.html">FIR</a> 與 <a href="10-dtc-fractional-n.zh.html">DTC 分數-N</a> 迴路，以及
+沒有 divider 路徑的 <a href="07-mdll.zh.html">MDLL</a> / <a href="08-injection-locked.zh.html">注入鎖定</a> /
+<a href="15-ilcm.zh.html">ILCM</a> 機制。在 <a href="19-simulator.zh.html">模擬器</a> 裡親手調動 loop 頻寬，並在
+<a href="20-appendix.zh.html">附錄</a> 中找到每一個轉移函數。</p>
+
+<h2>附錄——two-point modulation：擊穿迴路上限</h2>
+<p>本章主體量的是一個頻寬：最大穩定<em>迴路</em>頻寬，它也是單點 divider-modulation 上限。本附錄收集恰好坐在那個故事
+之外的兩個結果——<em>擊穿</em>迴路上限以供 modulation 的技巧，以及確認 reference 與 divider 路徑是同一條曲線的圖。
+兩者都保留其圖表與物理；它們在這裡被去強調，因為本章的重心如今是延遲比較，而非 modulation 本身。</p>
+
+<h3>A.1 Two-point（雙埠）modulation</h3>
+<p>單點 divider 路徑被封在迴路頻寬：即使是串接的 $1500$ MHz 也是一道硬上限，而某些應用想要平坦調變超過<em>任何</em>穩定
+迴路。標準的脫困之道是 <b>two-point（雙埠）modulation</b>：把同一個 modulation 字同時送進<em>兩個</em>埠——low-pass 的
+divider 路徑（在迴路頻寬以下佔主導）<em>以及</em>一條直入 VCO tuning 輸入的直接路徑（high-pass，因為迴路會對抗低頻 VCO
+擾動）。divider 路徑看到 $T(s)$；direct-VCO 路徑看到 $1-T(s)$；增益匹配後，它們相加為</p>
+$$ T(s) + \big(1 - T(s)\big) = 1, $$
+<p>一個在<em>所有</em>頻率都平坦、與頻率無關的 modulation 響應——迴路頻寬不再對 modulation 頻寬構成任何限制。
+迴路仍負責收拾低頻／DC 的準確度（它鎖住平均值），而直接路徑承載迴路原本會壓制掉的快速 modulation。代價是增益匹配：
+兩個埠之間的失配會在 crossover 處留下一個 $T(s)$- 或 $(1-T(s))$- 形狀的殘餘漣波，因此 two-point 調變器把心力花在
+校正 VCO 埠增益對 divider 埠增益——這正是隔壁那條軸上 ILCM 校正 loop 的直接類比。</p>
+
+<div id="mbTwoPoint" class="chart"></div>
+<p class="figcap"><b>圖 21.A1 —— two-point modulation 把迴路之外攤平。</b>來自 <code>PLL.twoPointTF</code>：
+divider（low-pass，$T$）與 direct-VCO（high-pass，$1{-}T$）路徑各自滾降／上升通過迴路的 $-3$-dB corner，
+在那裡相交於 $-3$ dB；增益匹配後，它們的和（那條粗的平坦線）在<b>每個頻率都是 0 dB</b>——modulation 頻寬不再
+由迴路決定。真實實作的增益失配會把和線在 corner 附近抬高或壓低（虛線帶）；那個 crossover 漣波正是
+two-point-modulation 校正所移除的。</p>
+
+<h3>A.2 reference 對 divider——同一條曲線，操作點對上限</h3>
+<p>有兩點值得放在同一張圖上看清楚。第一，§1 的主張被視覺化：reference-to-output 與 divider-control-to-output
+的大小是<em>同一個</em> low-pass——一條曲線，不是兩條。第二，本頁所依憑的區別：雜訊章節讓傳統迴路跑在數 MHz 的
+<em>操作</em>頻寬，而其最大穩定<em>上限</em>是 $750$ MHz。操作迴路是刻意選窄的（為了最佳化總 jitter，
+<a href="17-optimum-bandwidth.zh.html">第 17 頁</a>）；上限則是若 jitter 不成顧慮時、你<em>能</em>把它開到多寬以供
+modulation。</p>
+<div id="mbRefDiv" class="chart"></div>
+<p class="figcap"><b>圖 21.A2 —— 一個轉移函數、兩個名字；操作點對上限。</b>傳統迴路的 max-flat closed-loop 大小
+（<code>PLL.modTF('conv')</code>），同時標記為 reference 與 divider-control 響應（它們重合），並標出其 $-3$-dB
+最大穩定上限在 $750$ MHz。那條窄灰垂直線，是本站其餘部分使用的雜訊最佳化<em>操作</em>頻寬——比 modulation 上限低了
+數個數量級。兩者之間的差距，正是本頁所描繪的設計自由度。Log–log。</p>
 
 <!-- ===== shared script stack (identical on every page) ===== -->
 <script src="vendor/plotly/plotly.min.js" charset="utf-8"></script>
@@ -385,9 +406,9 @@ corner 抬升機制驅動 VCO high-pass，在 <a href="17-optimum-bandwidth.zh.h
   var C = PLL.COLORS, P = PLL.defaults, LBL = PLL.LABELS;
   function lg(v) { return Math.log10(v); }
 
-  // Fig 21.1 — the bandwidth ladder, as max-flat low-pass responses
+  // Fig 21.1 — the latency ladder, as max-flat low-pass responses (least latency widest)
   (function () {
-    var picks = ['conv', 'casc', 'ospll', 'afpll', 'fpec'];
+    var picks = ['casc', 'fpec', 'conv', 'ospll', 'firfn'];
     var traces = picks.map(function (a) {
       var m = PLL.modTF(a, {});
       return { x: m.f, y: m.mag, name: LBL[a] + ' (' + (m.f3dB / 1e6).toFixed(0) + ' MHz)',
@@ -397,12 +418,12 @@ corner 抬升機制驅動 VCO high-pass，在 <a href="17-optimum-bandwidth.zh.h
     PLLCharts.plot('mbShapes', traces, {
       x: { type: 'log', title: 'modulation / signal frequency (Hz)' },
       y: { title: '|T(f)|  (dB, normalized)', range: [-30, 3] }, legendH: true, shapes: shapes,
-      annotations: [PLLCharts.ann(lg(180e6), 0.10, ' bare loop f_ref/20 = 180 MHz', C.conv),
-                    PLLCharts.ann(lg(900e6), 0.10, ' f_ref/4 = 900 MHz', C.firfn)]
+      annotations: [PLLCharts.ann(lg(PLL.maxFlatBW('casc', {})), 0.10, ' cascade (least delay) ' + (PLL.maxFlatBW('casc', {}) / 1e6).toFixed(0) + ' MHz', C.casc),
+                    PLLCharts.ann(lg(PLL.maxFlatBW('firfn', {})), 0.10, ' FIR (pipeline latency) ' + (PLL.maxFlatBW('firfn', {}) / 1e6).toFixed(0) + ' MHz', C.firfn)]
     });
   })();
 
-  // Fig 21.2 — max-flat 3-dB BW bar chart, all thirteen (divider-mod flagged)
+  // Fig 21.2 — max stable bandwidth bar chart, all thirteen (divider-mod flagged)
   (function () {
     var rows = PLL.maxFlatTable({}).slice().sort(function (a, b) { return a.f3dB - b.f3dB; });
     var ys = rows.map(function (r) { return LBL[r.arch] + (r.divMod ? '' : '  (no div-mod)'); });
@@ -413,21 +434,21 @@ corner 抬升機制驅動 VCO high-pass，在 <a href="17-optimum-bandwidth.zh.h
       type: 'bar', orientation: 'h', x: xs, y: ys, marker: { color: cols },
       text: txt, textposition: 'outside', cliponaxis: false,
       hovertemplate: '%{y}: %{x:.0f} MHz<extra></extra>'
-    }], { x: { title: 'max-flat 3-dB bandwidth (MHz) — coloured = divider-modulation; grey † = integer-N, no div-mod' },
+    }], { x: { title: 'maximum stable bandwidth (MHz) — coloured = divider-modulation; grey † = integer-N, no div-mod' },
           y: {}, showlegend: false, margin: { l: 230, r: 56, t: 12, b: 46 } });
     var ro = document.getElementById('mbReadout');
     if (ro) {
-      var conv = PLL.maxFlatBW('conv', {}), fir = PLL.maxFlatBW('firfn', {}), casc = PLL.maxFlatBW('casc', {});
+      var conv = PLL.maxFlatBW('conv', {}), fir = PLL.maxFlatBW('firfn', {}), casc = PLL.maxFlatBW('casc', {}), dtc = PLL.maxFlatBW('dtcqnc', {});
       ro.innerHTML =
-        "<div class='r'><b>" + (conv / 1e6).toFixed(0) + " MHz</b><span>bare-loop ceiling = f_ref/20 (conv/sspll/adpll/bbpll)</span></div>" +
-        "<div class='r'><b>" + (fir / 1e6).toFixed(0) + " MHz</b><span>fractional-N ceiling = f_ref/4 — the modulation champions (firfn/dtcqnc)</span></div>" +
-        "<div class='r'><b>" + (fir / conv).toFixed(0) + "×</b><span>fractional-N modulation BW vs the bare loop</span></div>" +
-        "<div class='r'><b>3</b><span>architectures with NO divider-modulation path (mdll/injpll/ilcm — integer-N)</span></div>" +
-        "<div class='r'><b>" + (casc / 1e6).toFixed(0) + " MHz</b><span>cascaded = f_int/20 = N1·f_ref/20 (N1 = " + P.cascN1 + ")</span></div>";
+        "<div class='r'><b>" + (casc / 1e6).toFixed(0) + " MHz</b><span>widest divider loop = cascade (samples at f_int = N1·f_ref, N1 = " + P.cascN1 + " — least delay)</span></div>" +
+        "<div class='r'><b>" + (conv / 1e6).toFixed(0) + " MHz</b><span>plain analog loop = conv/sspll (L = 0.10·T_ref)</span></div>" +
+        "<div class='r'><b>" + (dtc / 1e6).toFixed(0) + " MHz</b><span>digital pipeline = dtcqnc/adpll (L = 1.50·T_ref — the latency tax)</span></div>" +
+        "<div class='r'><b>" + (casc / dtc).toFixed(1) + "×</b><span>cascade vs digital pipeline — the latency spread</span></div>" +
+        "<div class='r'><b>3</b><span>architectures with NO divider-modulation path (mdll/injpll/ilcm — integer-N)</span></div>";
     }
   })();
 
-  // Fig 21.3 — two-point modulation: LP divider + HP direct-VCO = flat
+  // Fig 21.A1 — two-point modulation: LP divider + HP direct-VCO = flat (appendix)
   (function () {
     var t = PLL.twoPointTF({}, 'conv');
     PLLCharts.plot('mbTwoPoint', [
@@ -445,7 +466,7 @@ corner 抬升機制驅動 VCO high-pass，在 <a href="17-optimum-bandwidth.zh.h
     });
   })();
 
-  // Fig 21.4 — reference = divider, operating point vs ceiling
+  // Fig 21.A2 — reference = divider, operating point vs ceiling (appendix)
   (function () {
     var m = PLL.modTF('conv', {});
     PLLCharts.plot('mbRefDiv', [
@@ -455,8 +476,8 @@ corner 抬升機制驅動 VCO high-pass，在 <a href="17-optimum-bandwidth.zh.h
       x: { type: 'log', title: 'frequency (Hz)' },
       y: { title: '|T(f)|  (dB)', range: [-30, 3] }, legendH: true,
       shapes: [PLLCharts.vline(lg(m.f3dB), C.conv, 'dot'), PLLCharts.vline(lg(P.fBW), PLLCharts.DIM, 'dash')],
-      annotations: [PLLCharts.ann(lg(m.f3dB), 0.10, ' max-flat ceiling f_ref/20 = ' + (m.f3dB / 1e6).toFixed(0) + ' MHz', C.conv),
-                    PLLCharts.ann(lg(P.fBW), 0.74, ' noise-optimized operating BW 2 MHz', PLLCharts.DIM)]
+      annotations: [PLLCharts.ann(lg(m.f3dB), 0.10, ' max-stable ceiling = ' + (m.f3dB / 1e6).toFixed(0) + ' MHz', C.conv),
+                    PLLCharts.ann(lg(P.fBW), 0.74, ' noise-optimized operating BW ' + (P.fBW / 1e6).toFixed(0) + ' MHz', PLLCharts.DIM)]
     });
   })();
 

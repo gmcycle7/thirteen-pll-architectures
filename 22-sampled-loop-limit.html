@@ -246,7 +246,10 @@ VCO-suppression corner on <a href="16-fixed-bandwidth.html">Page 16</a>, and the
 <a href="07-mdll.html">MDLL</a> and <a href="08-injection-locked.html">injection-locked</a> architectures
 reach wide noise corners by <em>leaving the sampled loop behind</em> (a reset or an injection pull, not a
 loop). Drive the loop bandwidth yourself in the <a href="19-simulator.html">simulator</a> and find every
-transfer function in the <a href="20-appendix.html">appendix</a>.</p>
+transfer function in the <a href="20-appendix.html">appendix</a>. The sampling delay derived here is only the
+floor: <a href="23-latency-peaking.html">Page 23</a> adds <b>architecture latency</b> on top
+($T_d=T_{\mathrm{ref}}(0.5+L)$) and shows how digital pipeline delay pushes the same wall in from
+$f_{\mathrm{ref}}/3.5$ to $f_{\mathrm{ref}}/14$ — peaking the loop and ranking the architectures.</p>
 
 <!-- ===== shared script stack (identical on every page) ===== -->
 <script src="vendor/plotly/plotly.min.js" charset="utf-8"></script>

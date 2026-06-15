@@ -29,7 +29,8 @@ everything that follows.</p>
   per-cycle random-walk step $\sigma_T$. Feed it once,
   and the whole site's phase-noise spectra, $K_{\mathrm{arch}}$ values and optimum bandwidths follow.
   At the canonical operating point ($f_{\mathrm{ref}}=3.6~\mathrm{GHz}$ multiplied by $N=4$ to
-  $f_0=14.4~\mathrm{GHz}$, loop bandwidth $f_{\mathrm{BW}}=2~\mathrm{MHz}$) we use
+  $f_0=14.4~\mathrm{GHz}$, operating loop bandwidth $f_{\mathrm{BW}}=2~\mathrm{MHz}$ — the
+  input-noise optimum, distinct from each loop's max stable bandwidth) we use
   $\sigma_{\mathrm{VCO,c2c}}=30~\mathrm{fs}$ — about
   $4.3\times10^{-4}$ of the $T_{\mathrm{vco}}=69.44~\mathrm{ps}$ output period — i.e.
   $\sigma_T=\sigma_{\mathrm{VCO,c2c}}/\sqrt2\approx 21.2~\mathrm{fs}$.</p>
@@ -187,16 +188,19 @@ for _ in range(60):                  # bisect 0.5*erfc(Q/sqrt(2)) = BER
 Q = 0.5*(lo + hi)
 print("Q(1e-12)      = %.3f" % Q)            # 7.034
 print("pp / rms      = %.2f" % (2*Q))        # 14.07
-print("pp at 359 fs  = %.2f ps" % (2*Q*0.359))
+print("pp at 208 fs  = %.2f ps" % (2*Q*0.208))
 </code></pre>
 
 <div class="note">
   <span class="callout-t">Worked example — pk–pk budget of the canonical conventional loop</span>
-  <p style="margin:.2em 0 0">Page 3 will show the conventional PLL leaves
-  $\sigma_{\mathrm{PLL,VCO,conv}}=359~\mathrm{fs}$ of RMS VCO jitter at the canonical point. At a
-  $10^{-12}$ BER that is $x_{\mathrm{pp}}=14.07\times359~\mathrm{fs}\approx5.05~\mathrm{ps}$
-  peak-to-peak — about $7.3\,\%$ of the $69.44$-ps output period consumed by VCO noise alone, before
-  reference noise, spurs, or deterministic jitter are added. Femtosecond RMS numbers become
+  <p style="margin:.2em 0 0">Page 17 will show the conventional PLL leaves
+  $\sigma_{\mathrm{PLL,conv}}=208~\mathrm{fs}$ of total RMS jitter at its optimum (input-noise)
+  operating point. At a
+  $10^{-12}$ BER that is $x_{\mathrm{pp}}=14.07\times208~\mathrm{fs}\approx2.92~\mathrm{ps}$
+  peak-to-peak — about $4.2\,\%$ of the $69.44$-ps output period consumed at the realistic operating
+  point, before deterministic jitter is added. (At its <em>max stable</em> bandwidth the same loop's
+  VCO-suppression residual is far smaller, $K_{\mathrm{conv}}\,\sigma_{\mathrm{VCO,c2c}}=0.618\times30
+  =18.5~\mathrm{fs}$ — see Page 16.) Femtosecond RMS numbers become
   eye-diagram percentages quickly; that is why the $K_{\mathrm{arch}}$ comparison matters.</p>
 </div>
 
@@ -249,15 +253,15 @@ long-term jitter / TIE. That unbounded growth is fatal: phase wanders without li
 phase-noise skirt has no floor, and the eye closes. Every architecture on this site is a different
 mechanism for <em>truncating</em> the walk:</p>
 <ul>
-  <li>a feedback loop high-passes the VCO phase at a corner $f_{c}$ — at $f_{\mathrm{BW}}=2$ MHz for
-      the Conventional PLL and SSPLL, extended to $(1{+}A_{\mathrm{ff}})f_{\mathrm{BW}}=8$ MHz by the
-      AFPLL feedforward and $(1{+}\beta_{\mathrm{fpec}})f_{\mathrm{BW}}=10$ MHz by FPEC's fast
+  <li>a feedback loop high-passes the VCO phase at a corner $f_{c}$, set by its
+      <em>latency-limited maximum stable bandwidth</em> — $750$ MHz for the Conventional PLL and
+      SSPLL, pushed to $818$ MHz by the AFPLL feedforward and $900$ MHz by FPEC's low-latency
       correction; the <a href="09-fir-fractional-n.html">FIR fractional-N PLL</a> removes the
-      ΔΣ cap so the loop itself can run at $f_{\mathrm{REF}}/4=900$ MHz, and the
-      <a href="10-dtc-fractional-n.html">DTC fractional-N PLL</a> reaches the same corner by
-      <em>cancelling</em> that ΔΣ noise in time instead of filtering it, while
+      ΔΣ cap but its FIR pipeline latency drops the corner to $321$ MHz, and the
+      <a href="10-dtc-fractional-n.html">DTC fractional-N PLL</a> <em>cancels</em> that ΔΣ noise in
+      time rather than filtering it yet pays a similar pipeline tax ($225$ MHz), while
       <a href="11-reference-oversampling.html">reference oversampling</a> averages the PD noise to
-      push the same kind of BW ceiling higher;</li>
+      reach $692$ MHz;</li>
   <li>an injection pull adds a restoring force that bounds the walk up to the lock range
       $f_L\approx90.7~\mathrm{MHz}$ — roughly $45\times$ the loop bandwidth at the canonical point
       (Injection-Locked PLL);</li>
@@ -274,52 +278,60 @@ $$ \sigma_{\mathrm{PLL,VCO,arch}}=K_{\mathrm{arch}}\,\sigma_{\mathrm{VCO,c2c}},
 MDLL and the injection-locked PLL given in SPEC §3.2–3.3.</p>
 
 <div class="note">
-  <span class="callout-t">Worked example — $K_{\mathrm{conv}}$ at the canonical point</span>
-  <p style="margin:.2em 0 0">For the conventional loop $f_{c}=f_{\mathrm{BW}}$, so
-  $K_{\mathrm{conv}}=0.141\sqrt{14.4\times10^{9}/2\times10^{6}}
-  =0.141\sqrt{7200}=0.141\times84.85=11.97$. The output VCO jitter is
-  $\sigma_{\mathrm{PLL,VCO,conv}}=11.97\times30~\mathrm{fs}\approx359~\mathrm{fs}$ — the loop
-  amplifies nothing, but it can only <em>shorten the leash</em>, and at a 2-MHz bandwidth the leash
-  is $\sqrt{f_0/f_{\mathrm{BW}}}$ long.</p>
+  <span class="callout-t">Worked example — $K_{\mathrm{conv}}$ at the max stable bandwidth</span>
+  <p style="margin:.2em 0 0">For the conventional loop the VCO-suppression corner is its
+  latency-limited maximum stable bandwidth, $f_{c}=750~\mathrm{MHz}$, so
+  $K_{\mathrm{conv}}=0.141\sqrt{14.4\times10^{9}/750\times10^{6}}
+  =0.141\sqrt{19.2}=0.141\times4.382=0.618$. The best-case output VCO jitter is then
+  $\sigma_{\mathrm{PLL,VCO,conv}}=0.618\times30~\mathrm{fs}\approx18.5~\mathrm{fs}$ — the loop
+  amplifies nothing, but it can only <em>shorten the leash</em> as far as the once-per-reference
+  sampling delay lets it run stably, and at $750~\mathrm{MHz}$ the leash is
+  $\sqrt{f_0/f_{c}}$ long. (The realistic few-MHz <em>operating</em> point you actually use is set by
+  input noise, not by this VCO-suppression corner — see <a href="17-optimum-bandwidth.html">Page
+  17</a>.)</p>
 </div>
 
-<p>Plugging each architecture's corner into the master formula (engine:
-<code>PLL.jitterRatioTable()</code>) previews the entire comparison. At $N=4$ the two
-discrete-correction architectures are in a league of their own — MDLL's reset comes so often that
-its output VCO jitter equals one cycle-to-cycle step — and the FIR fractional-N loop undercuts
-even that, its FIR-unlocked corner at $f_{\mathrm{REF}}/4$ leaving just $0.564$ of a step:</p>
+<p>Plugging each architecture's <em>max stable bandwidth</em> into the master formula (engine:
+<code>PLL.jitterRatioTable()</code>) previews the entire VCO-suppression comparison. Now that every
+loop's corner is its latency-limited maximum stable bandwidth, the cascaded loop leads — it samples
+at the high intermediate frequency $f_{\mathrm{int}}$ with the least delay, leaving just $0.437$ of a
+cycle-to-cycle step — while the digital loops pay a pipeline-latency tax and the
+reset/injection mechanisms (MDLL, ILCM, InjPLL) sit on their own correction corners:</p>
 
 <div class="tablewrap">
 <table>
 <thead>
-<tr><th>Architecture</th><th>Effective corner $f_{c,\mathrm{arch}}$</th><th>$K_{\mathrm{arch}}$</th><th>rel. to conv</th><th>$\sigma_{\mathrm{PLL,VCO}}$ ($\sigma_{\mathrm{VCO,c2c}}{=}30$ fs)</th></tr>
+<tr><th>Architecture</th><th>Max stable corner $f_{c,\mathrm{arch}}$</th><th>$K_{\mathrm{arch}}$</th><th>rel. to conv</th><th>$\sigma_{\mathrm{PLL,VCO}}$ ($\sigma_{\mathrm{VCO,c2c}}{=}30$ fs)</th></tr>
 </thead>
 <tbody>
-<tr><td>Conventional PLL</td><td>$f_{\mathrm{BW}}=2$ MHz</td><td>11.97</td><td>1.00</td><td>359 fs</td></tr>
-<tr><td>SSPLL</td><td>$f_{\mathrm{BW}}=2$ MHz (same)</td><td>11.97</td><td>1.00</td><td>359 fs</td></tr>
-<tr><td>AFPLL</td><td>$(1{+}A_{\mathrm{ff}})f_{\mathrm{BW}}=8$ MHz</td><td>5.98</td><td>0.50</td><td>179.5 fs</td></tr>
-<tr><td>Fast Phase-Error Corr.</td><td>$(1{+}\beta_{\mathrm{fpec}})f_{\mathrm{BW}}=10$ MHz</td><td>5.35</td><td>0.45</td><td>160.6 fs</td></tr>
-<tr><td>MDLL</td><td>reset at $f_{\mathrm{ref}}=3.6$ GHz</td><td>$\tfrac12\sqrt N=1.00$</td><td>0.084</td><td>30.0 fs</td></tr>
-<tr><td>Injection-Locked PLL</td><td>$f_L\approx90.7$ MHz</td><td>1.78</td><td>0.148</td><td>53.3 fs</td></tr>
-<tr><td>FIR Fractional-N PLL</td><td>$f_{\mathrm{REF}}/4=900$ MHz</td><td>0.564</td><td>0.047</td><td>16.9 fs</td></tr>
-<tr><td>DTC Fractional-N PLL</td><td>$f_{\mathrm{REF}}/4=900$ MHz (same)</td><td>0.564</td><td>0.047</td><td>16.9 fs</td></tr>
-<tr><td>Reference-Oversampling PLL</td><td>$f_{\mathrm{BW}}=2$ MHz (same as conv)</td><td>11.97</td><td>1.00</td><td>359 fs</td></tr>
-<tr><td><span class="chip c-adpll"></span><a href="12-adpll.html">All-Digital PLL</a></td><td>$f_{\mathrm{BW}}=2$ MHz (same as conv)</td><td>11.97</td><td>1.00</td><td>359 fs</td></tr>
-<tr><td><span class="chip c-bbpll"></span><a href="13-bbpll.html">Bang-Bang PLL</a></td><td>$f_{\mathrm{BW}}=2$ MHz (same as conv)</td><td>11.97</td><td>1.00</td><td>359 fs</td></tr>
-<tr><td><span class="chip c-casc"></span><a href="14-cascaded.html">Cascaded PLL</a></td><td>$f_{\mathrm{int}}/20=360$ MHz</td><td>0.892</td><td>0.075</td><td>26.8 fs</td></tr>
+<tr><td><span class="chip c-casc"></span><a href="14-cascaded.html">Cascaded PLL</a></td><td>$1500$ MHz (samples at $f_{\mathrm{int}}$)</td><td>0.437</td><td>0.71</td><td>13.1 fs</td></tr>
+<tr><td>Fast Phase-Error Corr.</td><td>$900$ MHz</td><td>0.564</td><td>0.91</td><td>16.9 fs</td></tr>
+<tr><td>AFPLL</td><td>$818$ MHz</td><td>0.592</td><td>0.96</td><td>17.8 fs</td></tr>
+<tr><td>Conventional PLL</td><td>$750$ MHz</td><td>0.618</td><td>1.00</td><td>18.5 fs</td></tr>
+<tr><td>SSPLL</td><td>$750$ MHz (same)</td><td>0.618</td><td>1.00</td><td>18.5 fs</td></tr>
+<tr><td>Reference-Oversampling PLL</td><td>$692$ MHz</td><td>0.643</td><td>1.04</td><td>19.3 fs</td></tr>
+<tr><td>FIR Fractional-N PLL</td><td>$321$ MHz (FIR pipeline latency)</td><td>0.944</td><td>1.53</td><td>28.3 fs</td></tr>
+<tr><td>MDLL</td><td>reset at $f_{\mathrm{ref}}=3.6$ GHz</td><td>$\tfrac12\sqrt N=1.00$</td><td>1.62</td><td>30.0 fs</td></tr>
+<tr><td>DTC Fractional-N PLL</td><td>$225$ MHz (pipeline latency)</td><td>1.128</td><td>1.83</td><td>33.9 fs</td></tr>
+<tr><td><span class="chip c-adpll"></span><a href="12-adpll.html">All-Digital PLL</a></td><td>$225$ MHz (pipeline latency)</td><td>1.128</td><td>1.83</td><td>33.9 fs</td></tr>
+<tr><td><span class="chip c-bbpll"></span><a href="13-bbpll.html">Bang-Bang PLL</a></td><td>$214$ MHz (pipeline latency)</td><td>1.156</td><td>1.87</td><td>34.7 fs</td></tr>
+<tr><td><span class="chip c-ilcm"></span><a href="15-ilcm.html">ILCM</a></td><td>$2f_L\approx181$ MHz</td><td>1.257</td><td>2.03</td><td>37.7 fs</td></tr>
+<tr><td>Injection-Locked PLL</td><td>$f_L\approx90.7$ MHz</td><td>1.777</td><td>2.88</td><td>53.3 fs</td></tr>
 </tbody>
 </table>
 </div>
 
-<p>The ranking at the canonical point reads
-<strong>FIR-FracN ≈ DTC-FracN &lt; Cascaded &lt; MDLL &lt; ILCM &lt; InjPLL ≪ FPEC ≲ AFPLL ≪ SSPLL ≈ OSPLL ≈ ADPLL ≈ BangBang ≈ Conventional</strong> — for VCO noise at a fixed
-2-MHz bandwidth. Pages 3–15 derive each $f_{c,\mathrm{arch}}$ in turn (and the penalties this table
-hides: SSPLL earns its keep on <em>input</em> noise, not here; the FIR loop's $K$ rides on the
-canonical 3.6-GHz $f_{\mathrm{REF}}$);
-<a href="16-fixed-bandwidth.html">Page 16</a> compares all thirteen $K_{\mathrm{arch}}$ values at fixed
-bandwidth, <a href="17-optimum-bandwidth.html">Page 17</a> re-optimizes each loop's bandwidth with
-input noise included, and <a href="19-simulator.html">Page 19</a> lets you drive the same engine
-interactively.</p>
+<p>The VCO-suppression ranking at each loop's max stable bandwidth reads
+<strong>Cascaded &lt; FPEC &lt; AFPLL &lt; Conventional ≈ SSPLL &lt; OSPLL &lt; FIR-FracN &lt; MDLL &lt; DTC-FracN ≈ ADPLL &lt; BangBang &lt; ILCM &lt; InjPLL</strong> — the loop that
+samples and corrects fastest with the least delay wins, so cascading leads, low-latency analog
+feedforward (FPEC/AFPLL) follows, and the digital loops (FIR/DTC/ADPLL/BangBang) pay a
+pipeline-latency tax. Pages 3–15 derive each $f_{c,\mathrm{arch}}$ in turn (and the penalties this
+table hides: SSPLL earns its keep on <em>input</em> noise, not here; the fractional-N loops' real
+value is phase modulation plus input-noise/spur cancellation, not the VCO axis);
+<a href="16-fixed-bandwidth.html">Page 16</a> compares all thirteen $K_{\mathrm{arch}}$ values at
+each max stable bandwidth, <a href="17-optimum-bandwidth.html">Page 17</a> re-optimizes each loop's
+bandwidth with input noise included — where <strong>ILCM wins at 45.9 fs</strong> — and
+<a href="19-simulator.html">Page 19</a> lets you drive the same engine interactively.</p>
 
 <p>The engine can already show the three truncation mechanisms acting on the <em>same</em> noise
 sequence — one per-VCO-cycle recursion (SPEC Eq. A4), identical Gaussian draws, different
@@ -331,7 +343,8 @@ conventional loop, a per-$N$-cycle injection pull ($\alpha$ from $f_L$), and an 
 every $N=4$ cycles (<code>PLL.rwInjectionSim()</code>; same noise draw for all four). Legend RMS
 values are finite-record estimates: the conventional loop's correction time constant
 $f_0/(2\pi f_{\mathrm{BW}})\approx1150$ cycles is comparable to the record, so its RMS here sits
-below the steady-state 359 fs. Pages 16–17 make the steady-state comparison.</p>
+below the 2-MHz operating-point steady-state of 359 fs. Pages 16–17 make the steady-state
+comparison at both the operating point and the max stable bandwidth.</p>
 
 <h2>Watching the walk accumulate</h2>
 <p>The simulator integrates a per-VCO-cycle timing recursion (SPEC Eq. A4) with the same noise draw
@@ -364,15 +377,19 @@ $k=N=4$. Averaging the truncated walk's variance over its $N$ phases gives
 $\frac1N\sum_{k=1}^{N}k\,\sigma_T^2=\frac{N+1}{2}\sigma_T^2$, i.e. exactly
 $\tfrac12\sqrt{N+1}\,\sigma_{\mathrm{VCO,c2c}}=33.5~\mathrm{fs}$ at $N=4$; the site and engine use
 the $N\gg1$ form $\tfrac{\sqrt N}{2}\,\sigma_{\mathrm{VCO,c2c}}=30~\mathrm{fs}$, a $12\,\%$-low
-approximation worth remembering at this low $N$ (SPEC §3.2). A conventional loop corrects
-continuously but only at rates below $f_{\mathrm{BW}}$, so the walk effectively runs free for
-$k\approx f_0/f_{\mathrm{BW}}=7200$ cycles. The free-run RMS at that horizon reads
+approximation worth remembering at this low $N$ (SPEC §3.2). A conventional loop run at its
+realistic operating point corrects continuously but only at rates below $f_{\mathrm{BW}}=2$ MHz, so
+the walk effectively runs free for $k\approx f_0/f_{\mathrm{BW}}=7200$ cycles. The free-run RMS at
+that operating-point horizon reads
 $\sqrt{k/2}\,\sigma_{\mathrm{VCO,c2c}}=60\times30~\mathrm{fs}=1.80~\mathrm{ps}$ off the curve;
 because the loop corrects continuously rather than waiting out the full horizon, the actual bounded
-residual is $K_{\mathrm{conv}}\,\sigma_{\mathrm{VCO,c2c}}=359~\mathrm{fs}$ — a factor
-$\sqrt{8\pi}\approx5.0$ below the raw horizon value. The lesson generalizes: the further left an
+residual is $0.141\sqrt{f_0/f_{\mathrm{BW}}}\,\sigma_{\mathrm{VCO,c2c}}=359~\mathrm{fs}$ — a factor
+$\sqrt{8\pi}\approx5.0$ below the raw horizon value. Push the corner all the way out to the loop's
+max stable bandwidth ($750$ MHz) instead and the same closed form gives the best-case
+$K_{\mathrm{conv}}=0.618$, i.e. only $18.5$ fs. The lesson generalizes: the further left an
 architecture's truncation horizon sits on this chart, the smaller its $K_{\mathrm{arch}}$ — and at
-$N=4$ the MDLL's horizon sits about three decades left of the conventional loop's.</p>
+$N=4$ the MDLL's reset horizon sits about three decades left of the conventional loop's 2-MHz
+operating point.</p>
 
 <p>Both horizons, and the $\sqrt k$ law itself, are five lines of NumPy. The ensemble below measures
 $\sigma_x(k)$ at the two marked horizons and then evaluates both truncations in closed form:</p>
@@ -390,16 +407,22 @@ for k in (N, int(f0/fBW)):                 # MDLL horizon, conv horizon
 v = np.mean([k*sigT**2 for k in range(1, N+1)])     # = (N+1)/2 * sigT^2
 print("MDLL truncated walk     : %.1f fs (site approx 0.5*sqrt(N)*sig_c2c = 30.0)"
       % (np.sqrt(v)*1e15))
-# conventional loop: continuous high-pass closed form (SPEC section 3)
-Kconv = np.sqrt(1/(16*np.pi)) * np.sqrt(f0/fBW)
-print("K_conv = %.2f  -&gt;  sigma = %.0f fs" % (Kconv, Kconv*sig_c2c*1e15))
+# conventional loop, continuous high-pass closed form (SPEC section 3):
+# at the 2-MHz operating point ...
+Kop = np.sqrt(1/(16*np.pi)) * np.sqrt(f0/fBW)
+print("K_conv(op,2MHz) = %.2f  -&gt;  sigma = %.0f fs" % (Kop, Kop*sig_c2c*1e15))
+# ... vs at the 750-MHz max stable bandwidth (best-case VCO suppression):
+fc_max = 750e6
+Kmax = np.sqrt(1/(16*np.pi)) * np.sqrt(f0/fc_max)
+print("K_conv(max BW)  = %.3f -&gt;  sigma = %.1f fs" % (Kmax, Kmax*sig_c2c*1e15))
 </code></pre>
 <p>Output: <code>k=4: 42.4 fs</code> and <code>k=7200: 1825.5 fs</code> against theory
 <code>42.4</code> / <code>1800.0</code> (a thousand-walk ensemble estimates an RMS to a few percent),
-then <code>33.5 fs</code> for the exact MDLL truncation and
-<code>K_conv = 11.97 → 359 fs</code> for the loop — almost the full span of the comparison this
-site spends thirteen pages mapping (the FIR fractional-N loop of Page 9 stretches the bottom end
-further, to 16.9 fs).</p>
+then <code>33.5 fs</code> for the exact MDLL truncation, and for the conventional loop
+<code>K_conv(op,2MHz) = 11.97 → 359 fs</code> at the realistic operating point versus
+<code>K_conv(max BW) = 0.618 → 18.5 fs</code> at its max stable bandwidth — almost the full span of
+the comparison this site spends thirteen pages mapping (the cascaded loop of Page 14 stretches the
+VCO-suppression bottom end further, to 13.1 fs).</p>
 
 <div class="note">
   <span class="callout-t">Forward to Page 2</span>

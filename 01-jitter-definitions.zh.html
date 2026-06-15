@@ -28,7 +28,8 @@ $\sqrt2$ 與 $\sqrt k$ 定律，並建立時序抖動 $x$ 與額外相位 $\phi$
   可直接量測的指紋。只要餵進它一次，
   整個網站的 phase noise 頻譜、$K_{\mathrm{arch}}$ 值與最佳頻寬便全部隨之而來。
   在標準工作點（$f_{\mathrm{ref}}=3.6~\mathrm{GHz}$ 乘以 $N=4$ 得
-  $f_0=14.4~\mathrm{GHz}$，迴路頻寬 $f_{\mathrm{BW}}=2~\mathrm{MHz}$）上我們使用
+  $f_0=14.4~\mathrm{GHz}$，工作迴路頻寬 $f_{\mathrm{BW}}=2~\mathrm{MHz}$——此為輸入雜訊最佳點，
+  與各迴路的最大穩定頻寬不同）上我們使用
   $\sigma_{\mathrm{VCO,c2c}}=30~\mathrm{fs}$——約為輸出週期
   $T_{\mathrm{vco}}=69.44~\mathrm{ps}$ 的 $4.3\times10^{-4}$——亦即
   $\sigma_T=\sigma_{\mathrm{VCO,c2c}}/\sqrt2\approx 21.2~\mathrm{fs}$。</p>
@@ -186,16 +187,18 @@ for _ in range(60):                  # bisect 0.5*erfc(Q/sqrt(2)) = BER
 Q = 0.5*(lo + hi)
 print("Q(1e-12)      = %.3f" % Q)            # 7.034
 print("pp / rms      = %.2f" % (2*Q))        # 14.07
-print("pp at 359 fs  = %.2f ps" % (2*Q*0.359))
+print("pp at 208 fs  = %.2f ps" % (2*Q*0.208))
 </code></pre>
 
 <div class="note">
   <span class="callout-t">實例演算——標準 conventional 迴路的 pk–pk 預算</span>
-  <p style="margin:.2em 0 0">第 3 頁將證明 conventional PLL 在標準工作點留下
-  $\sigma_{\mathrm{PLL,VCO,conv}}=359~\mathrm{fs}$ 的 RMS VCO jitter。在
-  $10^{-12}$ 的 BER 下，這相當於 $x_{\mathrm{pp}}=14.07\times359~\mathrm{fs}\approx5.05~\mathrm{ps}$
-  的峰對峰值——光是 VCO 雜訊就吃掉 $69.44$-ps 輸出週期的約 $7.3\,\%$，這還沒
-  加上參考雜訊、spur 或確定性 jitter。飛秒級的 RMS 數字很快就變成眼圖的
+  <p style="margin:.2em 0 0">第 17 頁將證明 conventional PLL 在其最佳（輸入雜訊）工作點留下
+  $\sigma_{\mathrm{PLL,conv}}=208~\mathrm{fs}$ 的總 RMS jitter。在
+  $10^{-12}$ 的 BER 下，這相當於 $x_{\mathrm{pp}}=14.07\times208~\mathrm{fs}\approx2.92~\mathrm{ps}$
+  的峰對峰值——在這個實際工作點上吃掉 $69.44$-ps 輸出週期的約 $4.2\,\%$，這還沒
+  加上確定性 jitter。（在其<em>最大穩定</em>頻寬下，同一迴路的 VCO 抑制殘餘值小得多，
+  $K_{\mathrm{conv}}\,\sigma_{\mathrm{VCO,c2c}}=0.618\times30=18.5~\mathrm{fs}$——見第 16 頁。）
+  飛秒級的 RMS 數字很快就變成眼圖的
   百分比；這正是 $K_{\mathrm{arch}}$ 比較之所以重要的原因。</p>
 </div>
 
@@ -248,16 +251,15 @@ print("pp at 359 fs  = %.2f ps" % (2*Q*0.359))
 phase noise 裙邊沒有底，眼圖閉合。本網站上的每一種架構都是
 <em>截斷</em>這段漫步的不同機制：</p>
 <ul>
-  <li>回授迴路在轉角 $f_{c}$ 處對 VCO 相位做高通——Conventional PLL 與 SSPLL 在
-      $f_{\mathrm{BW}}=2$ MHz，AFPLL 的 feedforward 把它延伸到
-      $(1{+}A_{\mathrm{ff}})f_{\mathrm{BW}}=8$ MHz，FPEC 的快速校正則延伸到
-      $(1{+}\beta_{\mathrm{fpec}})f_{\mathrm{BW}}=10$ MHz；
+  <li>回授迴路在轉角 $f_{c}$ 處對 VCO 相位做高通，該轉角由其<em>受延遲限制的最大穩定頻寬</em>
+      決定——Conventional PLL 與 SSPLL 在 $750$ MHz，AFPLL 的 feedforward 把它推到
+      $818$ MHz，FPEC 的低延遲校正則推到 $900$ MHz；
       <a href="09-fir-fractional-n.zh.html">FIR fractional-N PLL</a> 移除了 ΔΣ 上限，
-      讓迴路本身得以跑到 $f_{\mathrm{REF}}/4=900$ MHz，而
+      但其 FIR 管線延遲把轉角壓到 $321$ MHz，而
       <a href="10-dtc-fractional-n.zh.html">DTC fractional-N PLL</a> 則改以在時域<em>抵消</em>
-      該 ΔΣ 雜訊（而非濾掉它）達到相同的轉角，至於
+      該 ΔΣ 雜訊（而非濾掉它），卻同樣付出類似的管線稅（$225$ MHz），至於
       <a href="11-reference-oversampling.zh.html">reference oversampling</a> 則是對 PD 雜訊取平均，
-      把同一類 BW 上限往上推；</li>
+      達到 $692$ MHz；</li>
   <li>注入拉動（injection pulling）加入一個回復力，在 lock range
       $f_L\approx90.7~\mathrm{MHz}$ 之內約束漫步——在標準工作點上約為迴路頻寬的
       $45\times$（Injection-Locked PLL）；</li>
@@ -274,52 +276,57 @@ $$ \sigma_{\mathrm{PLL,VCO,arch}}=K_{\mathrm{arch}}\,\sigma_{\mathrm{VCO,c2c}},
 校正常數則見 SPEC §3.2–3.3。</p>
 
 <div class="note">
-  <span class="callout-t">實例演算——標準工作點下的 $K_{\mathrm{conv}}$</span>
-  <p style="margin:.2em 0 0">對 conventional 迴路而言 $f_{c}=f_{\mathrm{BW}}$，所以
-  $K_{\mathrm{conv}}=0.141\sqrt{14.4\times10^{9}/2\times10^{6}}
-  =0.141\sqrt{7200}=0.141\times84.85=11.97$。輸出 VCO 抖動為
-  $\sigma_{\mathrm{PLL,VCO,conv}}=11.97\times30~\mathrm{fs}\approx359~\mathrm{fs}$——迴路
-  不會放大任何東西，但它能做的只是<em>縮短狗鏈</em>，而在 2-MHz 頻寬下這條鏈
-  長 $\sqrt{f_0/f_{\mathrm{BW}}}$。</p>
+  <span class="callout-t">實例演算——最大穩定頻寬下的 $K_{\mathrm{conv}}$</span>
+  <p style="margin:.2em 0 0">對 conventional 迴路而言，VCO 抑制轉角即其受延遲限制的最大穩定頻寬，
+  $f_{c}=750~\mathrm{MHz}$，所以
+  $K_{\mathrm{conv}}=0.141\sqrt{14.4\times10^{9}/750\times10^{6}}
+  =0.141\sqrt{19.2}=0.141\times4.382=0.618$。於是最佳情況下的輸出 VCO 抖動為
+  $\sigma_{\mathrm{PLL,VCO,conv}}=0.618\times30~\mathrm{fs}\approx18.5~\mathrm{fs}$——迴路
+  不會放大任何東西，但它能做的只是<em>縮短狗鏈</em>，縮到一次/參考週期的取樣延遲所容許的
+  穩定運行極限為止，而在 $750~\mathrm{MHz}$ 下這條鏈長 $\sqrt{f_0/f_{c}}$。（你實際使用的數
+  MHz <em>工作</em>點由輸入雜訊決定，而非由此 VCO 抑制轉角決定——見<a href="17-optimum-bandwidth.zh.html">第
+  17 頁</a>。）</p>
 </div>
 
-<p>把每一種架構的轉角代入主公式（引擎：
-<code>PLL.jitterRatioTable()</code>），就能預覽整個比較。在 $N=4$ 時，兩種
-離散校正架構自成一個等級——MDLL 的重置來得如此頻繁，使其輸出 VCO 抖動
-恰等於一個週期間步幅——而 FIR fractional-N 迴路更勝一籌：它由 FIR 解鎖的轉角位於
-$f_{\mathrm{REF}}/4$，只留下 $0.564$ 個步幅：</p>
+<p>把每一種架構的<em>最大穩定頻寬</em>代入主公式（引擎：
+<code>PLL.jitterRatioTable()</code>），就能預覽整個 VCO 抑制比較。如今每個迴路的轉角
+都是其受延遲限制的最大穩定頻寬，cascade 迴路領先——它在高中頻 $f_{\mathrm{int}}$ 上以
+最少的延遲取樣，只留下 $0.437$ 個週期間步幅——而數位迴路付出管線延遲稅，
+重置／注入機制（MDLL、ILCM、InjPLL）則各自落在自己的校正轉角上：</p>
 
 <div class="tablewrap">
 <table>
 <thead>
-<tr><th>架構</th><th>有效轉角 $f_{c,\mathrm{arch}}$</th><th>$K_{\mathrm{arch}}$</th><th>相對於 conv</th><th>$\sigma_{\mathrm{PLL,VCO}}$（$\sigma_{\mathrm{VCO,c2c}}{=}30$ fs）</th></tr>
+<tr><th>架構</th><th>最大穩定轉角 $f_{c,\mathrm{arch}}$</th><th>$K_{\mathrm{arch}}$</th><th>相對於 conv</th><th>$\sigma_{\mathrm{PLL,VCO}}$（$\sigma_{\mathrm{VCO,c2c}}{=}30$ fs）</th></tr>
 </thead>
 <tbody>
-<tr><td>Conventional PLL</td><td>$f_{\mathrm{BW}}=2$ MHz</td><td>11.97</td><td>1.00</td><td>359 fs</td></tr>
-<tr><td>SSPLL</td><td>$f_{\mathrm{BW}}=2$ MHz（相同）</td><td>11.97</td><td>1.00</td><td>359 fs</td></tr>
-<tr><td>AFPLL</td><td>$(1{+}A_{\mathrm{ff}})f_{\mathrm{BW}}=8$ MHz</td><td>5.98</td><td>0.50</td><td>179.5 fs</td></tr>
-<tr><td>Fast Phase-Error Corr.</td><td>$(1{+}\beta_{\mathrm{fpec}})f_{\mathrm{BW}}=10$ MHz</td><td>5.35</td><td>0.45</td><td>160.6 fs</td></tr>
-<tr><td>MDLL</td><td>重置於 $f_{\mathrm{ref}}=3.6$ GHz</td><td>$\tfrac12\sqrt N=1.00$</td><td>0.084</td><td>30.0 fs</td></tr>
-<tr><td>Injection-Locked PLL</td><td>$f_L\approx90.7$ MHz</td><td>1.78</td><td>0.148</td><td>53.3 fs</td></tr>
-<tr><td>FIR Fractional-N PLL</td><td>$f_{\mathrm{REF}}/4=900$ MHz</td><td>0.564</td><td>0.047</td><td>16.9 fs</td></tr>
-<tr><td>DTC Fractional-N PLL</td><td>$f_{\mathrm{REF}}/4=900$ MHz（相同）</td><td>0.564</td><td>0.047</td><td>16.9 fs</td></tr>
-<tr><td>Reference-Oversampling PLL</td><td>$f_{\mathrm{BW}}=2$ MHz（與 conv 相同）</td><td>11.97</td><td>1.00</td><td>359 fs</td></tr>
-<tr><td><span class="chip c-adpll"></span><a href="12-adpll.zh.html">All-Digital PLL</a></td><td>$f_{\mathrm{BW}}=2$ MHz（與 conv 相同）</td><td>11.97</td><td>1.00</td><td>359 fs</td></tr>
-<tr><td><span class="chip c-bbpll"></span><a href="13-bbpll.zh.html">Bang-Bang PLL</a></td><td>$f_{\mathrm{BW}}=2$ MHz（與 conv 相同）</td><td>11.97</td><td>1.00</td><td>359 fs</td></tr>
-<tr><td><span class="chip c-casc"></span><a href="14-cascaded.zh.html">Cascaded PLL</a></td><td>$f_{\mathrm{int}}/20=360$ MHz</td><td>0.892</td><td>0.075</td><td>26.8 fs</td></tr>
+<tr><td><span class="chip c-casc"></span><a href="14-cascaded.zh.html">Cascaded PLL</a></td><td>$1500$ MHz（在 $f_{\mathrm{int}}$ 取樣）</td><td>0.437</td><td>0.71</td><td>13.1 fs</td></tr>
+<tr><td>Fast Phase-Error Corr.</td><td>$900$ MHz</td><td>0.564</td><td>0.91</td><td>16.9 fs</td></tr>
+<tr><td>AFPLL</td><td>$818$ MHz</td><td>0.592</td><td>0.96</td><td>17.8 fs</td></tr>
+<tr><td>Conventional PLL</td><td>$750$ MHz</td><td>0.618</td><td>1.00</td><td>18.5 fs</td></tr>
+<tr><td>SSPLL</td><td>$750$ MHz（相同）</td><td>0.618</td><td>1.00</td><td>18.5 fs</td></tr>
+<tr><td>Reference-Oversampling PLL</td><td>$692$ MHz</td><td>0.643</td><td>1.04</td><td>19.3 fs</td></tr>
+<tr><td>FIR Fractional-N PLL</td><td>$321$ MHz（FIR 管線延遲）</td><td>0.944</td><td>1.53</td><td>28.3 fs</td></tr>
+<tr><td>MDLL</td><td>重置於 $f_{\mathrm{ref}}=3.6$ GHz</td><td>$\tfrac12\sqrt N=1.00$</td><td>1.62</td><td>30.0 fs</td></tr>
+<tr><td>DTC Fractional-N PLL</td><td>$225$ MHz（管線延遲）</td><td>1.128</td><td>1.83</td><td>33.9 fs</td></tr>
+<tr><td><span class="chip c-adpll"></span><a href="12-adpll.zh.html">All-Digital PLL</a></td><td>$225$ MHz（管線延遲）</td><td>1.128</td><td>1.83</td><td>33.9 fs</td></tr>
+<tr><td><span class="chip c-bbpll"></span><a href="13-bbpll.zh.html">Bang-Bang PLL</a></td><td>$214$ MHz（管線延遲）</td><td>1.156</td><td>1.87</td><td>34.7 fs</td></tr>
+<tr><td><span class="chip c-ilcm"></span><a href="15-ilcm.zh.html">ILCM</a></td><td>$2f_L\approx181$ MHz</td><td>1.257</td><td>2.03</td><td>37.7 fs</td></tr>
+<tr><td>Injection-Locked PLL</td><td>$f_L\approx90.7$ MHz</td><td>1.777</td><td>2.88</td><td>53.3 fs</td></tr>
 </tbody>
 </table>
 </div>
 
-<p>標準工作點下的排名是
-<strong>FIR-FracN ≈ DTC-FracN &lt; Cascaded &lt; MDLL &lt; ILCM &lt; InjPLL ≪ FPEC ≲ AFPLL ≪ SSPLL ≈ OSPLL ≈ ADPLL ≈ BangBang ≈ Conventional</strong>——這是在固定
-2-MHz 頻寬下、只看 VCO 雜訊的結果。第 3 至第 14 頁依序推導每一個
+<p>在各迴路最大穩定頻寬下的 VCO 抑制排名是
+<strong>Cascaded &lt; FPEC &lt; AFPLL &lt; Conventional ≈ SSPLL &lt; OSPLL &lt; FIR-FracN &lt; MDLL &lt; DTC-FracN ≈ ADPLL &lt; BangBang &lt; ILCM &lt; InjPLL</strong>——取樣與校正
+最快、延遲最少的迴路勝出，因此 cascade 領先，低延遲類比 feedforward（FPEC/AFPLL）
+其次，而數位迴路（FIR/DTC/ADPLL/BangBang）付出管線延遲稅。第 3 至第 14 頁依序推導每一個
 $f_{c,\mathrm{arch}}$（以及這張表所隱藏的代價：SSPLL 的價值在<em>輸入</em>雜訊上，
-不在這裡；FIR 迴路的 $K$ 則仰賴標準工作點的 3.6-GHz $f_{\mathrm{REF}}$）；
-<a href="16-fixed-bandwidth.zh.html">第 16 頁</a>在固定頻寬下比較全部十三個
+不在這裡；fractional-N 迴路的真正價值在於相位調變加上輸入雜訊／spur 抵消，而非 VCO 軸）；
+<a href="16-fixed-bandwidth.zh.html">第 16 頁</a>在各自的最大穩定頻寬下比較全部十三個
 $K_{\mathrm{arch}}$ 值，<a href="17-optimum-bandwidth.zh.html">第 17 頁</a>在納入輸入雜訊後
-為每種迴路重新尋找最佳頻寬，而<a href="19-simulator.zh.html">第 19 頁</a>則讓你親手
-互動操作同一個引擎。</p>
+為每種迴路重新尋找最佳頻寬——在那裡 <strong>ILCM 以 45.9 fs 勝出</strong>——而
+<a href="19-simulator.zh.html">第 19 頁</a>則讓你親手互動操作同一個引擎。</p>
 
 <p>引擎現在就能展示三種截斷機制作用在<em>同一段</em>雜訊序列上的結果——
 同一個每 VCO 週期的遞迴（SPEC Eq. A4）、完全相同的高斯取樣、不同的
@@ -331,7 +338,7 @@ conventional 迴路、每 $N$ 週期一次的注入拉動（$\alpha$ 由 $f_L$ �
 週期一次的理想 MDLL 重置之下（<code>PLL.rwInjectionSim()</code>；四條曲線使用同一份
 雜訊取樣）。圖例中的 RMS 值是有限記錄長度的估計：conventional 迴路的校正時間常數
 $f_0/(2\pi f_{\mathrm{BW}})\approx1150$ 個週期與記錄長度相當，因此它在此處的 RMS
-低於穩態的 359 fs。第 16–17 頁會做穩態比較。</p>
+低於 2-MHz 工作點穩態的 359 fs。第 16–17 頁會在工作點與最大穩定頻寬兩處做穩態比較。</p>
 
 <h2>觀看漫步累積</h2>
 <p>模擬器對每 VCO 週期的時序遞迴（SPEC Eq. A4）做積分，且每種架構使用同一份
@@ -363,15 +370,16 @@ $k=N=4$。把被截斷漫步的變異數對其 $N$ 個相位取平均，得
 $\frac1N\sum_{k=1}^{N}k\,\sigma_T^2=\frac{N+1}{2}\sigma_T^2$，亦即在 $N=4$ 時恰為
 $\tfrac12\sqrt{N+1}\,\sigma_{\mathrm{VCO,c2c}}=33.5~\mathrm{fs}$；本網站與引擎採用
 $N\gg1$ 的形式 $\tfrac{\sqrt N}{2}\,\sigma_{\mathrm{VCO,c2c}}=30~\mathrm{fs}$，在這麼低的
-$N$ 下這是一個偏低 $12\,\%$、值得記住的近似（SPEC §3.2）。Conventional 迴路雖然
-連續校正，卻只作用於低於 $f_{\mathrm{BW}}$ 的速率，因此漫步實際上自由奔跑了約
-$k\approx f_0/f_{\mathrm{BW}}=7200$ 個週期。從曲線上讀出該 horizon 處的自由運行 RMS 為
+$N$ 下這是一個偏低 $12\,\%$、值得記住的近似（SPEC §3.2）。Conventional 迴路在其實際工作點上
+雖然連續校正，卻只作用於低於 $f_{\mathrm{BW}}=2$ MHz 的速率，因此漫步實際上自由奔跑了約
+$k\approx f_0/f_{\mathrm{BW}}=7200$ 個週期。從曲線上讀出該工作點 horizon 處的自由運行 RMS 為
 $\sqrt{k/2}\,\sigma_{\mathrm{VCO,c2c}}=60\times30~\mathrm{fs}=1.80~\mathrm{ps}$；
 由於迴路是連續校正、而不是等到整個 horizon 結束才校正，實際的有界
-殘餘值為 $K_{\mathrm{conv}}\,\sigma_{\mathrm{VCO,c2c}}=359~\mathrm{fs}$——比 horizon
-處的原始讀值低 $\sqrt{8\pi}\approx5.0$ 倍。這個教訓可以推廣：架構的截斷 horizon
-在這張圖上越靠左，其 $K_{\mathrm{arch}}$ 就越小——而在 $N=4$ 時，MDLL 的 horizon
-比 conventional 迴路的約靠左三個十倍頻程。</p>
+殘餘值為 $0.141\sqrt{f_0/f_{\mathrm{BW}}}\,\sigma_{\mathrm{VCO,c2c}}=359~\mathrm{fs}$——比 horizon
+處的原始讀值低 $\sqrt{8\pi}\approx5.0$ 倍。若改把轉角一路推到迴路的最大穩定頻寬（$750$ MHz），
+同一閉式給出最佳情況的 $K_{\mathrm{conv}}=0.618$，亦即僅 $18.5$ fs。這個教訓可以推廣：架構的截斷
+horizon 在這張圖上越靠左，其 $K_{\mathrm{arch}}$ 就越小——而在 $N=4$ 時，MDLL 的重置 horizon
+比 conventional 迴路的 2-MHz 工作點約靠左三個十倍頻程。</p>
 
 <p>這兩個 horizon 連同 $\sqrt k$ 定律本身，只需五行 NumPy。下面的系集
 （ensemble）在兩個標示的 horizon 處量測 $\sigma_x(k)$，再以閉式評估兩種截斷：</p>
@@ -389,15 +397,21 @@ for k in (N, int(f0/fBW)):                 # MDLL horizon, conv horizon
 v = np.mean([k*sigT**2 for k in range(1, N+1)])     # = (N+1)/2 * sigT^2
 print("MDLL truncated walk     : %.1f fs (site approx 0.5*sqrt(N)*sig_c2c = 30.0)"
       % (np.sqrt(v)*1e15))
-# conventional loop: continuous high-pass closed form (SPEC section 3)
-Kconv = np.sqrt(1/(16*np.pi)) * np.sqrt(f0/fBW)
-print("K_conv = %.2f  -&gt;  sigma = %.0f fs" % (Kconv, Kconv*sig_c2c*1e15))
+# conventional loop, continuous high-pass closed form (SPEC section 3):
+# at the 2-MHz operating point ...
+Kop = np.sqrt(1/(16*np.pi)) * np.sqrt(f0/fBW)
+print("K_conv(op,2MHz) = %.2f  -&gt;  sigma = %.0f fs" % (Kop, Kop*sig_c2c*1e15))
+# ... vs at the 750-MHz max stable bandwidth (best-case VCO suppression):
+fc_max = 750e6
+Kmax = np.sqrt(1/(16*np.pi)) * np.sqrt(f0/fc_max)
+print("K_conv(max BW)  = %.3f -&gt;  sigma = %.1f fs" % (Kmax, Kmax*sig_c2c*1e15))
 </code></pre>
 <p>輸出：<code>k=4: 42.4 fs</code> 與 <code>k=7200: 1825.5 fs</code>，對照理論值
 <code>42.4</code> / <code>1800.0</code>（一千條漫步的系集估計 RMS 的誤差在百分之幾以內），
-接著是精確 MDLL 截斷的 <code>33.5 fs</code>，以及迴路的
-<code>K_conv = 11.97 → 359 fs</code>——幾乎涵蓋本網站用十三頁篇幅描繪的比較的
-全幅（第 9 頁的 FIR fractional-N 迴路把下端再延伸到 16.9 fs）。</p>
+接著是精確 MDLL 截斷的 <code>33.5 fs</code>，而 conventional 迴路則是在實際工作點上的
+<code>K_conv(op,2MHz) = 11.97 → 359 fs</code> 對照其最大穩定頻寬下的
+<code>K_conv(max BW) = 0.618 → 18.5 fs</code>——幾乎涵蓋本網站用十三頁篇幅描繪的比較的
+全幅（第 14 頁的 cascade 迴路把 VCO 抑制下端再延伸到 13.1 fs）。</p>
 
 <div class="note">
   <span class="callout-t">前往第 2 頁</span>

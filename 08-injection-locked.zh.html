@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="注入鎖定 PLL 深入剖析（Lee & Wang 2009 JSSC），在標準工作點 14.4 GHz、N=4 下：次諧波注入、雜訊整形、lock range f_L = 90.7 MHz、Adler 模型、pseudo-locking、PVT 容忍度，以及經 Monte-Carlo 驗證的 K_inj = 1.78 模型。">
+<meta name="description" content="注入鎖定 PLL 深入剖析（Lee & Wang 2009 JSSC），在標準工作點 14.4 GHz、N=4 下：次諧波注入、雜訊整形、lock range f_L = 90.7 MHz、Adler 模型、pseudo-locking、PVT 容忍度，以及經 Monte-Carlo 驗證的 K_inj = 1.777 模型。">
 <link rel="icon" href="favicon.svg">
 <title>注入鎖定 PLL 深入剖析 — Lee 2009 JSSC | 十三種 PLL 架構</title>
 <link rel="stylesheet" href="vendor/katex/katex.min.css">
@@ -147,19 +147,20 @@ lock range $f_L\approx90.7$ MHz，超出迴路頻寬 $f_{\mathrm{BW}}=2$ MHz 達
 <p><a href="03-conventional-pll.zh.html">第 3 頁</a>展示了高頻陷阱：VCO 貢獻
 $\sigma_{\mathrm{PLL,VCO}}=0.141\sqrt{f_0/f_{\mathrm{BW}}}\;\sigma_{\mathrm{VCO,c2c}}$ 只以
 $f_{\mathrm{BW}}^{-1/2}$ 下降，而拉寬迴路會放進更多輸入參考雜訊
-（$\sigma_{\mathrm{in}}\propto\sqrt{f_{\mathrm{BW}}}$，還要乘上 $N$），並燒掉對
-$f_{\mathrm{BW}}\lesssim f_{\mathrm{ref}}/20$ 上限的穩定度餘裕。在我們的標準工作點，這個天花板是
-$180$ MHz——寬裕地高於 $f_L$，所以在 $N=4$ 下擋住你的<em>不是</em>穩定度，是輸入雜訊。注入把
+（$\sigma_{\mathrm{in}}\propto\sqrt{f_{\mathrm{BW}}}$，還要乘上 $N$），並燒掉迴路<b>受延遲限制的
+最大穩定頻寬</b>的相位餘裕（每參考一次取樣加上架構延遲——Ch22／Ch23）。對傳統迴路而言，
+這道牆位於 $f_{c,\mathrm{conv}}=750$ MHz——寬裕地高於 $f_L$，所以在 $N=4$ 下擋住你的<em>不是</em>
+穩定度，是輸入雜訊。注入把
 VCO 抑制轉角延伸到 $f_L\gg f_{\mathrm{BW}}$，<b>完全不碰迴路</b>：不放進額外的 PFD/CP 雜訊
-（在 $f_L$ 之內那些雜訊同樣被抑制）、不花費穩定度餘裕，迴路頻寬則停在頻率追蹤想要的位置。
+（在 $f_L$ 之內那些雜訊同樣被抑制）、不花費相位餘裕，迴路頻寬則停在頻率追蹤想要的位置。
 （第 9 頁的 <a href="09-fir-fractional-n.zh.html">FIR fractional-N PLL</a> 走相反的路線：它移除
-ΔΣ 上限，讓迴路本身能跑到 $f_{\mathrm{REF}}/4$。）</p>
+ΔΣ 上限，讓迴路本身能跑寬——但它終究也受延遲限制，$f_c=321$ MHz。）</p>
 
 <div class="note">
   <span class="callout-t">算例 — 試著用頻寬買到同一個轉角</span>
   <p style="margin:.2em 0 0">假設一個傳統迴路想把轉角放到注入的
-  $f_L=90.7$ MHz（這裡合法，因為 $90.7&lt;180$ MHz）。VCO 殘餘確實會跟注入鎖定 PLL 打平：
-  $K=0.141\sqrt{14.4\times10^9/90.7\times10^6}=1.78$，即 $53.3$ fs。但輸入參考雜訊按
+  $f_L=90.7$ MHz（這裡合法，因為 $90.7&lt;750$ MHz，傳統迴路受延遲限制的最大穩定頻寬）。VCO 殘餘確實會跟注入鎖定 PLL 打平：
+  $K=0.141\sqrt{14.4\times10^9/90.7\times10^6}=1.777$，即 $53.3$ fs。但輸入參考雜訊按
   $\sigma_{\mathrm{in}}=60\,\mathrm{fs}\times\sqrt{f_{\mathrm{BW}}/2\,\mathrm{MHz}}
   =60\times\sqrt{45.4}=404$ fs 放大，總量 $\sqrt{53.3^2+404^2}\approx408$ fs——比什麼都不做
   還糟。引擎算出的傳統迴路真正最佳點是 $f_{\mathrm{BW,opt}}=11.6$ MHz
@@ -437,22 +438,25 @@ SPEC §3.3。）</p>
   <span class="callout-t">算例 — 標準工作點的 $K_{\mathrm{inj}}$，三種算法</span>
   <ul style="margin:.2em 0 0">
     <li><b>主公式：</b>$K_{\mathrm{inj}}=0.141\sqrt{14.4\times10^9/90.7\times10^6}
-        =0.141\sqrt{159}=0.141\times12.6=\mathbf{1.78}$，所以
-        $\sigma_{\mathrm{PLL,VCO,inj}}=1.78\times30=\mathbf{53.3}$ <b>fs</b>。</li>
+        =0.141\sqrt{159}=0.141\times12.6=\mathbf{1.777}$，所以
+        $\sigma_{\mathrm{PLL,VCO,inj}}=1.777\times30=\mathbf{53.3}$ <b>fs</b>。</li>
     <li><b>直接積分：</b>$\sigma^2=D/(8\pi f_L)=6.48\times10^{-18}/(8\pi\times90.7\times10^6)
         =6.48\times10^{-18}/2.28\times10^9=2.84\times10^{-27}\ \mathrm{s^2}$ →
         $\sigma=53.3$ fs。同一個數字——下方程式碼以數值重現。</li>
-    <li><b>對照傳統：</b>$K_{\mathrm{conv}}=0.141\sqrt{14.4\times10^9/2\times10^6}
-        =0.141\times84.85=11.97$（σ = 359 fs）；注入轉角因此買到
-        $K_{\mathrm{inj}}/K_{\mathrm{conv}}=\mathbf{0.148}$——同迴路頻寬下 VCO 貢獻降低
-        <b>6.7 倍</b>，十三種架構中第五低（只有兩個 fractional-N PLL 的 $K=0.564$——FIR 與 DTC——
-        串接 PLL 的 $K=0.892$，以及 MDLL 在 $N{=}4$ 的 $K=1.00$ 更低）。</li>
+    <li><b>對照傳統（在其自身的最大穩定頻寬）：</b>傳統迴路受延遲限制於
+        $f_{c,\mathrm{conv}}=750$ MHz，在那裡
+        $K_{\mathrm{conv}}=0.141\sqrt{14.4\times10^9/750\times10^6}=0.141\times4.38=\mathbf{0.618}$
+        （σ = 18.5 fs）。注入轉角 $f_L=90.7$ MHz 比這道延遲牆<em>更窄</em>，所以在純 VCO 抑制軸上
+        注入反而<b>更差</b>：$K_{\mathrm{inj}}/K_{\mathrm{conv}}=1.777/0.618=\mathbf{2.88}$。注入位於
+        固定 BW VCO 排序的<em>底部</em>——十三種中第十二，僅高於 ILCM（$K=1.257$）——因為它的機制
+        轉角 $f_L$ 不隨迴路能多快取樣而擴張。它真正的勝出在最佳 BW 軸（§10、第 17 頁），那裡是輸入
+        雜訊、而非延遲牆，決定工作點。</li>
   </ul>
   <p style="margin:.3em 0 0">同一 lock range 下的離散 AR(1) 給
   $K=\sqrt{N/(2a_{\mathrm{inj}}(2-a_{\mathrm{inj}}))}=2.62$（78.6 fs）——比連續形式高一個固定因子
   $2/\sqrt{2-a_{\mathrm{inj}}}=1.47$。同樣的 $\sqrt{f_0/f_L}$ 標度、相差一個 O(1) 常數：
-  正是文件記載的連續高通 vs 離散 AR 差距（SPEC §3.3），下方有驗證。本站的固定頻寬表對十三種架構
-  一致採用連續的 $K_{\mathrm{inj}}=1.78$。</p>
+  正是文件記載的連續高通 vs 離散 AR 差距（SPEC §3.3），下方有驗證。本站的固定頻寬表對注入鎖定 PLL
+  採用連續的 $K_{\mathrm{inj}}=1.777$——並把每個架構的 $K$ 都評估在它自身受延遲限制的最大穩定頻寬上。</p>
 </div>
 
 <pre><code>import numpy as np
@@ -467,8 +471,8 @@ var = np.trapezoid(H2*Sx, f)               # (np.trapz on NumPy &lt; 2)
 print(f"numerical : sigma = {np.sqrt(var)*1e15:.2f} fs, K = {np.sqrt(var)/sig_c2c:.3f}")
 print(f"closed    : sigma = {np.sqrt(D/(8*np.pi*fL))*1e15:.2f} fs,"
       f" K = 0.141*sqrt(f0/fL) = {np.sqrt(f0/(16*np.pi*fL)):.3f}")
-print(f"vs conventional K = {np.sqrt(f0/(16*np.pi*2e6)):.2f} at f_BW = 2 MHz")
-# prints: 53.30 fs / K = 1.777 (both), conventional K = 11.97
+print(f"vs conventional K = {np.sqrt(f0/(16*np.pi*750e6)):.3f} at its max stable BW = 750 MHz")
+# prints: 53.30 fs / K = 1.777 (both), conventional K = 0.618
 </code></pre>
 
 <div class="key">
@@ -551,12 +555,12 @@ $\Delta\omega$ 留在 lock range 內才有效）、
 （$\sigma^2=N\sigma_T^2/(a_{\mathrm{inj}}(2-a_{\mathrm{inj}}))$ → 在我們的
 $a_{\mathrm{inj}}=0.158$ 下 78.6 fs）。(4) <b>絕不能把 injection locking 建模為理想重置</b>：
 柔性拉動留下的殘餘只在 $a_{\mathrm{inj}}\to1$ 時趨近 $\sigma_T\sqrt N=42.4$ fs——仍比重置底層
-高 27%，如圖 8.3 與 Monte-Carlo 說明框所示。在本站的固定頻寬 $K$ 表中，這兩個架構是
-最低的整數-$N$ 一對——$N{=}4$ 時 $K_{\mathrm{mdll}}=1.00$ 對 $K_{\mathrm{inj}}=1.78$；只有
-兩個 fractional-N PLL 的 $K=0.564$——<a href="09-fir-fractional-n.zh.html">FIR fractional-N PLL</a> 與
-<a href="10-dtc-fractional-n.zh.html">DTC fractional-N PLL</a>——低於它們，因為 FIR（或 DTC 的
-時域消除）移除了 ΔΣ 上限，讓迴路本身能跑到 $f_{\mathrm{REF}}/4$——而這個 ≈1.78× 的
-差距幾乎與 $N$ 無關，因為 $K_{\mathrm{mdll}}=\tfrac12\sqrt N$ 直接隨 $N$ 增大，而
+高 27%，如圖 8.3 與 Monte-Carlo 說明框所示。在本站的固定頻寬 $K$ 表中——每個架構都評估在它自身
+受延遲限制的最大穩定頻寬上——MDLL 坐在它位於 $f_{\mathrm{ref}}$ 的重置轉角上
+（$K_{\mathrm{mdll}}=1.00$），而注入坐在它的 lock range 機制轉角 $f_L=90.7$ MHz 上
+（$K_{\mathrm{inj}}=1.777$）；兩者都是<em>機制</em>轉角、沒有除頻調變路徑，所以都不受惠於迴路能多快
+取樣，雙雙落在排序底部（MDLL 第九、注入十三種中第十二）。兩者間 ≈1.78× 的差距幾乎與 $N$ 無關，
+因為 $K_{\mathrm{mdll}}=\tfrac12\sqrt N$ 直接隨 $N$ 增大，而
 $K_{\mathrm{inj}}$ 也透過式 7 的收縮 $f_L\propto1/N$ 同樣以 $\sqrt N$ 增大：拉高 $N$
 永遠不會讓柔性拉動反超重置。完整的 MDLL 故事在<a href="07-mdll.zh.html">第 7 頁</a>。</p>
 
@@ -573,13 +577,15 @@ $K_{\mathrm{inj}}$ 也透過式 7 的收縮 $f_L\propto1/N$ 同樣以 $\sqrt N$ 
 <div class="note"><span class="callout-t">四個問題，逐一解答</span>
 <ul style="margin:.3em 0 0">
 <li><b>(a) SSPLL 的主要優勢是輸入側雜訊降低嗎？</b>是。SSPLL 消除除頻器雜訊，並阻止 PD/CP 雜訊被
-乘上 $N^2$；固定頻寬下它的 VCO 轉移函數——因此
-$K_{\mathrm{sspll}}=K_{\mathrm{conv}}=11.97$——不變（<a href="04-sspll.zh.html">第 4 頁</a>）。</li>
+乘上 $N^2$；它的 VCO 轉移函數與傳統迴路相同，所以在其最大穩定頻寬下
+$K_{\mathrm{sspll}}=K_{\mathrm{conv}}=0.618$（兩者都受延遲限制於 750 MHz）不變（<a href="04-sspll.zh.html">第 4 頁</a>）。</li>
 <li><b>(b) 注入鎖定 PLL 是否直接作用於 VCO 相位雜訊？</b>是——injection pulling 就是作用在 VCO
 相位本身的回復力，$H_{\mathrm{VCO,inj}}=s/(s+\omega_{\mathrm{inj}})$。</li>
-<li><b>(c) 固定頻寬下，誰更直接地降低 VCO 貢獻？</b>注入鎖定 PLL：
-$K_{\mathrm{inj}}=0.141\sqrt{f_0/f_L}=1.78$ 對 $K_{\mathrm{sspll}}=11.97$——差 6.7 倍，因為
-注入轉角 $f_L\gg f_{\mathrm{BW}}$，而 SSPLL 把 VCO 轉角留在 $f_{\mathrm{BW}}$。</li>
+<li><b>(c) 在固定 BW 軸上，誰更降低 VCO 貢獻？</b>SSPLL，些微勝出：
+$K_{\mathrm{sspll}}=0.618$（在其 750-MHz 延遲牆）對 $K_{\mathrm{inj}}=0.141\sqrt{f_0/f_L}=1.777$
+（在 $f_L=90.7$-MHz 的 lock range）。注入的機制轉角比迴路受延遲限制的牆<em>更窄</em>，所以在純
+VCO 軸上它落敗——它真正的優勢是 $f_L$ 內的輸入側抑制與由此而來的最佳 BW 總量，而非固定 BW 的
+VCO 數字。</li>
 <li><b>(d) 為什麼兩者在最佳頻寬下的最佳點不同？</b>SSPLL 在<em>輸入雜訊軸</em>上重新最佳化：
 較低的輸入雜訊把 VCO／輸入交越點往上推，最佳迴路頻寬因此上升——引擎給出
 $f_{\mathrm{BW,opt}}=29.5$ MHz、$\sigma_{\mathrm{total,min}}=132.6$ fs
@@ -599,12 +605,14 @@ $f_{\mathrm{BW,opt}}=29.5$ MHz、$\sigma_{\mathrm{total,min}}=132.6$ fs
 <tr><td>代價</td><td>注入突波、pseudo-locking、lock range、源雜訊</td><td>修正暫態、切換式迴路濾波器的偽影／毛刺</td></tr>
 <tr><td>數學模型</td><td>Adler pulling（式 A1）+ PLL 迴路，AR(1) 殘餘</td><td>修正殘量／切換式迴路濾波器模型</td></tr>
 </tbody></table></div>
-<p>決定性的差異：FPEC 的修正是<b>迴路驅動</b>的——內部機制對偵測到的相位誤差作出反應、瞬間拓寬
-有效迴路頻寬，所以它的抑制轉角 $(1+\beta_{\mathrm{fpec}})f_{\mathrm{BW}}=10$ MHz 仍是綁在
-$f_{\mathrm{BW}}$ 上的<em>迴路</em>量（<a href="06-fpec.zh.html">第 6 頁</a>）。注入鎖定 PLL 的
-抑制頻寬<b>根本不是迴路頻寬</b>：它是 $f_L=90.7$ MHz——此處寬九倍——由 lock range 與注入強度
-設定。是振盪器本身被外部注入、源自參考的脈衝所拉動，轉角受式 7 限制，而非受迴路穩定度限制。
-以 $K$ 來說：標準工作點 $K_{\mathrm{fpec}}=5.35$ 對 $K_{\mathrm{inj}}=1.78$。</p>
+<p>決定性的差異：FPEC 的修正是<b>迴路驅動</b>的——內部前饋路徑對偵測到的相位誤差作出反應、讓迴路
+跑得更快，所以它的抑制轉角仍是<em>迴路</em>量，但是極低延遲的一個（$L=0$）：它一路推到自身的延遲牆
+$f_{c,\mathrm{fpec}}=900$ MHz（<a href="06-fpec.zh.html">第 6 頁</a>）。注入鎖定 PLL 的
+抑制頻寬<b>根本不是迴路量</b>：它是 lock range $f_L=90.7$ MHz——由注入強度與式 7 設定，沒有
+除頻調變路徑可以更快取樣。所以這裡迴路驅動的機制反而更寬：FPEC 的 900-MHz 牆是注入 90.7-MHz
+lock range 的 ≈10 倍。以 $K$ 來說：標準工作點 $K_{\mathrm{fpec}}=0.564$ 對 $K_{\mathrm{inj}}=1.777$
+——FPEC 的低延遲迴路在固定 BW 軸上把 VCO 壓得更狠。注入的優勢在最佳 BW 總量（§10），那裡是輸入
+雜訊主導。</p>
 
 <h2>12. Pseudo-locking、突波與確定性 jitter</h2>
 <p>如果迴路要求的穩態相位超過 $\phi_{\max}$——完全破壞性的情況，$\phi=180^\circ$，注入脈衝正好
@@ -676,14 +684,17 @@ $f_{\mathrm{inj,eff}}=\omega_{\mathrm{inj}}/2\pi=f_L\cos\theta_0$（粉紅）隨
   <li><b>固定 BW 的 VCO 比值：</b>$K_{\mathrm{inj}}=\dfrac{1}{\sqrt{16\pi}}\sqrt{\dfrac{f_0}{f_L}}$，
       其中 $f_L=\dfrac{\alpha_{\mathrm{inj}}}{2\pi}f_{\mathrm{ref}}$（§3.3 的 AR-pole 對應；
       精確 AR 的等效轉角為 $f_L(2-\alpha_{\mathrm{inj}})/4$）——
-      標準工作點（$f_L=90.7$ MHz）為 <b>1.78</b>，傳統值的 0.148 倍，十三種中第五低，落後兩個
-      fractional-N PLL 的 0.564（FIR 與 DTC）、串接 PLL 的 0.892 與 MDLL 在 $N{=}4$ 的 1.00。</li>
+      標準工作點（$f_L=90.7$ MHz、$\sigma_{\mathrm{VCO}}=53.3$ fs）為 <b>1.777</b>。這個機制轉角不隨
+      迴路能多快取樣而擴張，所以在固定 BW VCO 軸上注入是<b>十三種中第十二</b>——僅高於 ILCM
+      （$K=1.257$），落後串接（$K=0.437$）、低延遲類比（FPEC 0.564、AFPLL 0.592）、純類比
+      （conv = SSPLL 0.618、OSPLL 0.643）、數位（FIR 0.944、MDLL 1.00、DTC = ADPLL 1.128、
+      BangBang 1.156）等迴路在 $N{=}4$ 的值。</li>
   <li><b>最佳 BW 的總量：</b>$\sigma_{\mathrm{total,min,injPLL}} = F_{\mathrm{injPLL}}
       (\sigma_{\mathrm{VCO,c2c}},\sigma_{\mathrm{in}},\sigma_{\mathrm{inj}},f_{\mathrm{out}},
       f_{\mathrm{ref}},N,\omega_{\mathrm{inj}},\Delta\omega)$——被 $N\sigma_{\mathrm{inj}}=12$ fs
       與突波設下底限、受 $|\Delta\omega|&lt;\omega_L$ 把關；無法化簡為 $K\sigma_{\mathrm{c2c}}$。
-      引擎：59.4 fs——十三種之中最低；連固定 BW 的冠軍、$K=0.564$ 的兩個 fractional-N PLL
-      在這裡的總量也約 67.5 fs（FIR）與 67.7 fs（DTC）（<a href="17-optimum-bandwidth.zh.html">第 17 頁</a>）。</li>
+      引擎：59.4 fs——在最佳 BW 軸上僅次於 ILCM（45.9 fs）；兩個 fractional-N PLL
+      在這裡的總量約 67.5 fs（FIR）與 67.7 fs（DTC）（<a href="17-optimum-bandwidth.zh.html">第 17 頁</a>）。</li>
   <li><b>機制：</b><span class="tag good">直接 VCO 降低</span>（injection pulling），<em>外加</em>
       $f_L$ 內的輸入側抑制。</li>
   <li><b>主要代價：</b>lock range、PVT 敏感度、pseudo-locking、注入突波、注入源雜訊。</li>
@@ -695,7 +706,9 @@ $f_{\mathrm{inj,eff}}=\omega_{\mathrm{inj}}/2\pi=f_L\cos\theta_0$（粉紅）隨
 <p style="margin-top:1.6em">在<a href="19-simulator.zh.html">互動模擬器</a>親自驅動以上每一個效應，
 然後在<a href="16-fixed-bandwidth.zh.html">固定頻寬</a>與
 <a href="17-optimum-bandwidth.zh.html">最佳頻寬</a>頁面看注入鎖定 PLL 相對於其他十二種架構落在哪裡——
-固定頻寬下的 VCO 排序為 FIR-FracN ≈ DTC-FracN &lt; Cascaded &lt; MDLL &lt; ILCM &lt; InjPLL ≪ FPEC ≲ AFPLL ≪ SSPLL ≈ OSPLL ≈ ADPLL ≈ BangBang ≈ Conventional。
+固定頻寬下的 VCO 排序（每個迴路都在它受延遲限制的最大穩定頻寬上）為
+Cascaded &lt; FPEC &lt; AFPLL &lt; Conventional = SSPLL &lt; OSPLL &lt; FIR-FracN &lt; MDLL &lt; DTC-FracN = ADPLL &lt; BangBang &lt; ILCM &lt; InjPLL，
+所以注入在這條軸上是倒數第二；在最佳 BW 總量上它躍升為第二（59.4 fs，僅次於 ILCM 的 45.9 fs）。
 本頁所有方程式與完整引擎收錄於<a href="20-appendix.zh.html">附錄</a>。</p>
 
 <!-- ===== shared script stack (identical on every page) ===== -->

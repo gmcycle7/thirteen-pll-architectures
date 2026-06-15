@@ -74,8 +74,8 @@ $$ \sigma_{\mathrm{PLL,VCO,ilcm}} = K_{\mathrm{ilcm}}\,\sigma_{\mathrm{VCO,c2c}}
   <ul style="margin:.2em 0 0">
     <li><b>corner 比值：</b>$f_0/f_{c,\mathrm{ilcm}} = 14.4\,\mathrm{GHz}/181\,\mathrm{MHz}=79.4$，因此 $K=0.141\sqrt{79.4}=\mathbf{1.26}$、$\sigma=\mathbf{37.7}$ fs。</li>
     <li><b>對比原始注入：</b>$K_{\mathrm{ilcm}}/K_{\mathrm{inj}}=\sqrt{f_L/2f_L}=1/\sqrt2=0.707$ —— doubler 恰好買到 $\sqrt2$ 的降低（1.78&nbsp;→&nbsp;1.26、53.3&nbsp;→&nbsp;37.7 fs），即 corner 比值的平方根，與 cascade 的 $\sqrt{N_1}$ corner win 完全同理（<a href="14-cascaded.zh.html">第 14 頁</a> §3）。</li>
-    <li><b>固定頻寬下在十三種之中：</b>ILCM 的 1.26 <em>介於</em> MDLL（1.00，reset 到 $f_{\mathrm{ref}}$ 的 corner）與原始注入（1.78）之間。它在固定頻寬 $K$ 上贏不過 MDLL —— MDLL 的 reset corner 更寬 —— 但在真正重要的 optimum bandwidth 上（§6）把 MDLL 壓制，因為注入抑制 VCO 所附帶的抖動遠少於硬 reset。</li>
-    <li><b>對比傳統：</b>$K_{\mathrm{ilcm}}/K_{\mathrm{conv}}=1.26/11.97=\mathbf{0.105}$ —— 相對 2-MHz 傳統基準，VCO 貢獻降低 $9.5\times$。</li>
+    <li><b>固定頻寬下在十三種之中：</b>ILCM 的 1.26 位在<em>高</em>端 —— 只有原始注入（1.78）在它之上。在 latency-limited 模型下，取樣與修正最快的迴路拿下固定頻寬王座（cascade 以 0.437 領先），而注入家族 —— 其 corner 被釘死在機制的 lock range、沒有分頻調變路徑 —— 落在底部。ILCM 贏不了固定頻寬比賽；它贏的是真正重要的那場，在 optimum bandwidth（§6）。</li>
+    <li><b>對比固定頻寬冠軍：</b>$K_{\mathrm{ilcm}}/K_{\mathrm{casc}}=1.26/0.437=\mathbf{2.9}$ —— cascade 的 $1500$-MHz 最大穩定 corner 把 VCO 抑得比 ILCM 的 $181$-MHz 注入 corner 還硬 $2.9\times$。固定頻寬軸線獎賞延遲最低的分頻迴路，而非注入機制。</li>
   </ul>
 </div>
 
@@ -137,11 +137,11 @@ $G_{\mathrm{inj}}=6$（注入也對 reference 相位做平均），而僅剩的�
 <tbody>
 <tr><td><span class="chip c-ilcm"></span><b>校正型 ILCM</b></td><td><b>1.8 MHz（地板）</b></td><td><b>45.9 fs</b></td><td><span class="tag good">冠軍</span></td></tr>
 <tr><td><span class="chip c-injpll"></span>注入鎖定 PLL</td><td>1.8 MHz（地板）</td><td>59.4 fs</td><td><span class="tag good">亞軍</span></td></tr>
-<tr><td><span class="chip c-firfn"></span>FIR 分數-N PLL</td><td>116.4 MHz</td><td>67.5 fs</td><td><span class="tag good">固定頻寬最佳級</span></td></tr>
+<tr><td><span class="chip c-firfn"></span>FIR 分數-N PLL</td><td>116.4 MHz</td><td>67.5 fs</td><td><span class="tag good">分數-N 雙人組</span></td></tr>
 <tr><td><span class="chip c-mdll"></span>MDLL</td><td>—</td><td>≈70 fs</td><td><span class="tag good">direct-VCO，reset</span></td></tr>
 <tr><td><span class="chip c-conv"></span>傳統</td><td>11.6 MHz</td><td>207.6 fs</td><td><span class="tag bad">基準</span></td></tr>
 </tbody></table></div>
-<p style="font-size:13px;color:var(--ink-dim);margin-top:-.6em">完整的十三種架構 optimum 排名在<a href="17-optimum-bandwidth.zh.html">第 17 頁</a>；ILCM 的 45.9&nbsp;fs 是表中最低的一項。它與固定頻寬位置（1.26，只是第五低的 $K$）的對比，正是 §6 的課題。</p>
+<p style="font-size:13px;color:var(--ink-dim);margin-top:-.6em">完整的十三種架構 optimum 排名在<a href="17-optimum-bandwidth.zh.html">第 17 頁</a>；ILCM 的 45.9&nbsp;fs 是表中最低的一項。它與固定頻寬位置（1.26，$K$ 倒數第二）的對比，正是 §6 的課題。</p>
 
 <div id="ilcmU" class="chart"></div>
 <p class="figcap"><b>圖 15.3 —— 反轉的 optimum，ILCM 對 injpll 對傳統。</b>總輸出抖動對 loop bandwidth，取自
@@ -219,28 +219,28 @@ print(f"ILCM/inj ratio = {rms['ilcm']/rms['inj']:.2f}  (doubled correction rate 
 <p class="figcap"><b>圖 15.5 —— doubler 在時域裡收緊鎖。</b>來自 <code>PLL.rwInjectionSim({})</code> 的 seeded random-walk 時序誤差軌跡：自由振盪 VCO（灰，它的 walk 跑出畫面上緣）、每個 reference 週期修正一次的原始注入（粉），以及透過 reference doubler 修正<em>兩倍</em>頻繁的校正型 ILCM（玫瑰）。三者看到<em>相同</em>的雜訊抽樣，因此唯一的差別是修正<em>速率</em> —— ILCM 加倍的速率把每段未修正區段砍半，明顯把 walk 守得比原始注入更緊（圖例顯示引擎 RMS，單位 fs）。MDLL 的硬 reset（綠虛線）更緊，但要付注入家族避開的 $\tfrac12\sqrt N$ reset 代價。這就是 optimum-BW 數字所依據的同一個逐脈衝模型 —— 這張圖正是 $\sqrt2$ 背後的圖像。</p>
 
 <h2>6. 兩張表、一個課題 —— 固定頻寬排名 ≠ optimum 頻寬排名</h2>
-<p>ILCM 是全站對一個貫穿整個比較之主題最乾淨的示範：固定頻寬 $K$ 與 optimum 頻寬總抖動量測的是<em>不同的東西</em>，一個架構在兩者上的排名可以天差地遠。在<b>固定 2-MHz 頻寬</b>下，ILCM 只是十三種裡第五低的 $K$ —— 分數-N 雙人組、cascade 與 MDLL 的 $K$ 都更低，因為它們搆到更寬的 corner（ΔΣ 移除後的
-$f_{\mathrm{ref}}/4$、split-N 的 $f_{\mathrm{int}}/20$、reset 到 $f_{\mathrm{ref}}$）：</p>
+<p>ILCM 是全站對一個貫穿整個比較之主題最乾淨的示範：固定頻寬 $K$ 與 optimum 頻寬總抖動量測的是<em>不同的東西</em>，一個架構在兩者上的排名可以天差地遠。固定頻寬 $K$ 現在是在各迴路的<b>延遲受限最大穩定頻寬</b>下評分，那條軸線獎賞<em>取樣與修正最快、延遲最小</em>的迴路：cascade 領先（它在高中頻 $f_{\mathrm{int}}$ 取樣，延遲最小，$f_c=1500$&nbsp;MHz、$K=0.437$）。注入家族則是相反的情況 —— 它的 corner 被釘死在機制的 lock range、沒有分頻調變路徑可把它往外推 —— 所以 ILCM 在 $K$ 上落在<em>底部</em>、倒數第二，只有原始注入在它之下：</p>
 <div class="tablewrap"><table>
-<thead><tr><th>架構</th><th>corner $f_{c,\mathrm{arch}}$</th><th>$K=\sigma_{\mathrm{PLL,VCO}}/\sigma_{\mathrm{VCO,c2c}}$</th><th>相對傳統</th></tr></thead>
+<thead><tr><th>架構</th><th>corner $f_{c,\mathrm{arch}}$</th><th>$K=\sigma_{\mathrm{PLL,VCO}}/\sigma_{\mathrm{VCO,c2c}}$</th><th>$\sigma_{\mathrm{VCO}}$ (fs)</th></tr></thead>
 <tbody>
-<tr><td><span class="chip c-firfn"></span>FIR / DTC 分數-N</td><td>$f_{\mathrm{ref}}/4=900$ MHz</td><td>0.564</td><td>0.047</td></tr>
-<tr><td><span class="chip c-casc"></span>串接式 PLL</td><td>$f_{\mathrm{int}}/20=360$ MHz</td><td>0.892</td><td>0.075</td></tr>
-<tr><td><span class="chip c-mdll"></span>MDLL</td><td>reset $\approx f_{\mathrm{ref}}=3.6$ GHz</td><td>1.00</td><td>0.084</td></tr>
-<tr><td><span class="chip c-ilcm"></span><b>校正型 ILCM</b></td><td><b>$2f_L=181$ MHz</b></td><td><b>1.26</b></td><td><b>0.105</b></td></tr>
-<tr><td><span class="chip c-injpll"></span>注入鎖定 PLL</td><td>$f_L=90.7$ MHz</td><td>1.78</td><td>0.148</td></tr>
-<tr><td><span class="chip c-conv"></span>傳統與輸入側家族</td><td>$f_{\mathrm{BW}}=2$ MHz</td><td>11.97</td><td>1.00</td></tr>
+<tr><td><span class="chip c-casc"></span>串接式 PLL（冠軍）</td><td>$f_{\mathrm{int}}$-取樣 $=1500$ MHz</td><td>0.437</td><td>13.1</td></tr>
+<tr><td><span class="chip c-conv"></span>傳統 / SSPLL</td><td>最大穩定 $=750$ MHz</td><td>0.618</td><td>18.5</td></tr>
+<tr><td><span class="chip c-firfn"></span>FIR 分數-N</td><td>最大穩定 $=321$ MHz</td><td>0.944</td><td>28.3</td></tr>
+<tr><td><span class="chip c-mdll"></span>MDLL</td><td>reset $\approx f_{\mathrm{ref}}=3.6$ GHz</td><td>1.00</td><td>30.0</td></tr>
+<tr><td><span class="chip c-dtcqnc"></span>DTC 分數-N</td><td>最大穩定 $=225$ MHz</td><td>1.128</td><td>33.9</td></tr>
+<tr><td><span class="chip c-ilcm"></span><b>校正型 ILCM</b></td><td><b>$2f_L=181$ MHz</b></td><td><b>1.26</b></td><td><b>37.7</b></td></tr>
+<tr><td><span class="chip c-injpll"></span>注入鎖定 PLL</td><td>$f_L=90.7$ MHz</td><td>1.78</td><td>53.3</td></tr>
 </tbody></table></div>
-<p>然而在<b>各架構自己的 optimum 頻寬</b>下，ILCM 是<em>第一</em>（45.9 fs），而在固定 $K$ 上勝過它的分數-N 雙人組落在後面（67.5 fs）。原因正是 §4 的全部重點：ILCM <em>直接</em>抑制 VCO，因此在極小的 loop bandwidth 就停在輸入雜訊地板上，而分數-N 迴路只有靠跑<em>寬迴路</em>（116 MHz）才達到它們的寬 corner，那放進了成比例更多的輸入雜訊。Direct-VCO 抑制贏的是真實時脈真正在乎的度量 —— 最佳工作點下的總抖動 —— 即使它在固定頻寬選美比賽裡輸了。</p>
+<p>然而在<b>各架構自己的 optimum 頻寬</b>下，ILCM 是<em>第一</em>（45.9 fs），而在固定 $K$ 上勝過它的分數-N 雙人組、cascade 與低延遲類比迴路全部落在後面（67.5 fs 起跳）。原因正是 §4 的全部重點：ILCM <em>直接</em>抑制 VCO，因此在極小的 loop bandwidth 就停在輸入雜訊地板上，而分頻迴路只有靠跑<em>寬迴路</em>才達到它們的寬最大穩定 corner，那放進了成比例更多的輸入雜訊。Direct-VCO 抑制贏的是真實時脈真正在乎的度量 —— 最佳工作點下的總抖動 —— 即使它在固定頻寬選美比賽裡徹底輸了。</p>
 
 <div class="key">
   <span class="callout-t">要教的對比：doubler 拓寬 corner、校正守住它、direct-VCO 贏 optimum</span>
   <p style="margin:.2em 0 0">把 ILCM 讀成栓在一個已知優良機制上的兩個獨立工程動作。<b>doubler</b> 把注入 corner 拓寬 $f_L\to2f_L$，在 $K$ 上乾淨地改善 $\sqrt2$（1.78&nbsp;→&nbsp;1.26）。<b>校正</b>讓那個 corner 跨 PVT 可靠、並把 $-46$-dBc 的 spur 消到
-  $-70$&nbsp;dBc —— 這是實驗室展示與量產產品的差別。而底層的 <b>direct-VCO</b> 機制（繼承自注入鎖定 PLL），是讓 ILCM 能把 loop bandwidth 跑在地板、並在 optimum 頻寬奪冠（45.9&nbsp;fs）、領先全站每一個架構的原因。固定頻寬 $K$ 把它排第五；真正重要的度量把它排第一。</p>
+  $-70$&nbsp;dBc —— 這是實驗室展示與量產產品的差別。而底層的 <b>direct-VCO</b> 機制（繼承自注入鎖定 PLL），是讓 ILCM 能把 loop bandwidth 跑在地板、並在 optimum 頻寬奪冠（45.9&nbsp;fs）、領先全站每一個架構的原因。固定頻寬 $K$ 把它排倒數第二；真正重要的度量把它排第一。</p>
 </div>
 
 <div id="ilcmK" class="chart"></div>
-<p class="figcap"><b>圖 15.4 —— 固定頻寬 VCO 抖動比 $K$，全部十三種架構。</b>取自 <code>PLL.jitterRatioTable({})</code>，標準工作點。ILCM 的 1.26（玫瑰）介於 MDLL（1.00）與原始注入（1.78）之間 —— 它的 $2f_L=181$-MHz corner 是 injpll 的兩倍、傳統 2-MHz corner 的 $90\times$。分數-N 雙人組、cascade 與 MDLL 在固定頻寬下 $K$ 更低，但 ILCM 在 <em>optimum</em> 頻寬下（§6）反超它們全部；bar chart 與 optimum 排名刻意講相反的故事。</p>
+<p class="figcap"><b>圖 15.4 —— 固定頻寬 VCO 抖動比 $K$，全部十三種架構。</b>取自 <code>PLL.jitterRatioTable({})</code>，標準工作點。ILCM 的 1.26（玫瑰）位在高端 —— 只有原始注入（1.78）更差 —— 因為它的 $2f_L=181$-MHz 注入 corner 雖是 injpll 的兩倍，卻遠不及領先全場的 cascade $1500$-MHz 最大穩定 corner（$K=0.437$）。幾乎每個分頻迴路在固定頻寬下 $K$ 都更低，但 ILCM 在 <em>optimum</em> 頻寬下（§6）反超它們全部；bar chart 與 optimum 排名刻意講相反的故事。</p>
 <div class="readout" id="ilcmReadout">正在計算引擎數值…</div>
 
 <h2>7. 代價 —— 校正與 doubler 要付什麼</h2>
@@ -266,15 +266,15 @@ $f_{\mathrm{ref}}/4$、split-N 的 $f_{\mathrm{int}}/20$、reset 到 $f_{\mathrm
 </div>
 
 <h2>8. 在十三種之中的位置</h2>
-<p>ILCM 以這樣的姿態收尾整個深入解析序列：它拿全站最好的<em>機制</em> —— 注入的 direct VCO 抑制 —— 並除掉那些把它的原始形式（注入鎖定 PLL）擋在紀錄簿外的兩個實務極限。固定頻寬下它在 $K$ 上排第五（1.26，介於 MDLL 與 injpll）；在每個架構實際運行的頻寬下，它在總抖動上排<b>第一</b>（45.9 fs）。固定頻寬的排序（SPEC §9）：</p>
-<p style="margin:.3em 0 1em"><b>FIR-FracN ≈ DTC-FracN &lt; Cascaded &lt; MDLL &lt; ILCM &lt; InjPLL ≪ FPEC ≲
-AFPLL ≪ SSPLL ≈ OSPLL ≈ ADPLL ≈ BangBang ≈ Conventional</b> —— 但在 optimum BW 下頂端順序反轉，ILCM 為冠軍、injpll 第二、MDLL 第三、分數-N 雙人組第四。</p>
+<p>ILCM 以這樣的姿態收尾整個深入解析序列：它拿全站最好的<em>機制</em> —— 注入的 direct VCO 抑制 —— 並除掉那些把它的原始形式（注入鎖定 PLL）擋在紀錄簿外的兩個實務極限。固定頻寬下它在 $K$ 上排倒數第二（1.26，就在原始注入之上）；在每個架構實際運行的頻寬下，它在總抖動上排<b>第一</b>（45.9 fs）。固定頻寬的排序 —— 各迴路在其延遲受限最大穩定頻寬下（SPEC §9）：</p>
+<p style="margin:.3em 0 1em"><b>Cascaded &lt; FPEC &lt; AFPLL &lt; Conv = SSPLL &lt; OSPLL &lt; FIR-FracN &lt;
+MDLL &lt; DTC-FracN = ADPLL &lt; BangBang &lt; ILCM &lt; InjPLL</b> —— 取樣與修正最快的迴路（cascade）拿下 VCO 抑制王座；注入家族因其 corner 釘在 lock range 而落在底部。但在 optimum BW 下頂端順序徹底反轉，ILCM 為冠軍、injpll 第二、MDLL 第三、分數-N 雙人組第四。</p>
 
 <h2>9. 最終解答</h2>
 <div class="key">
   <span class="callout-t">最終解答卡 —— 校正型 ILCM（SPEC §11）</span>
   <ul style="margin:.3em 0 0">
-  <li><b>固定頻寬 VCO 比：</b>$K_{\mathrm{ilcm}}=0.141\sqrt{f_0/2f_L}\approx\mathbf{1.26}$（37.7 fs）—— 介於 MDLL（1.00）與原始注入（1.78），doubler 拓寬後的注入 corner $2f_L=181$ MHz；$0.105\times$ 傳統。doubler 恰好買到相對注入鎖定 PLL 的 1.78 之 $\sqrt2$ 降低。</li>
+  <li><b>固定頻寬 VCO 比：</b>$K_{\mathrm{ilcm}}=0.141\sqrt{f_0/2f_L}\approx\mathbf{1.26}$（37.7 fs）—— doubler 拓寬後的注入 corner $2f_L=181$ MHz 使它在 $K$ 上排倒數第二，就在原始注入（1.78）之上、是固定頻寬冠軍（cascade，0.437）的 $2.9\times$。doubler 仍恰好買到相對注入鎖定 PLL 的 1.78 之 $\sqrt2$ 降低。</li>
   <li><b>optimum 頻寬總抖動：</b>direct-VCO，所以 VCO 項平坦、迴路跑在頻寬地板 ⇒ $\sigma_{\mathrm{total,min}}\approx\mathbf{46}$ fs —— <b>十三種架構中最低</b>，領先 injpll 的 59.4 fs 與分數-N 雙人組的 67.5。</li>
   <li><b>機制：</b><span class="tag good">direct VCO 降低（校正型注入）</span> —— reference doubler 把 corner 拓寬到 $2f_L$，背景頻率追蹤迴路把 $f_{0,\mathrm{free}}$ 對中以消除 spur（$-70$ dBc）並跨 PVT 守住 corner。</li>
   <li><b>主要代價：</b>校正迴路複雜度/dither、doubler 路徑雜訊與 duty-cycle 誤差、快速暫態下的殘餘 PVT，以及注入源地板 $N\sigma_{\mathrm{inj}}=12$ fs。</li>
@@ -283,7 +283,7 @@ AFPLL ≪ SSPLL ≈ OSPLL ≈ ADPLL ≈ BangBang ≈ Conventional</b> —— 但
 </div>
 
 <p style="margin-top:1.6em">ILCM 就是把兩個實務極限除掉的<a href="08-injection-locked.zh.html">注入鎖定 PLL</a> —— 那一頁有 Adler 模型、lock range $f_L$、以及這個架構所校正掉的 pseudo-locking 與 spur 機制。把它與其他 direct-VCO 架構對比 —— <a href="07-mdll.zh.html">MDLL</a> 的 reset 與
-<a href="14-cascaded.zh.html">cascade</a> 的 split-N —— 並看它在<a href="16-fixed-bandwidth.zh.html">固定頻寬</a>（第五低 $K$）與<a href="17-optimum-bandwidth.zh.html">optimum 頻寬</a>（冠軍）下、對上其他十二種的位置。在<a href="19-simulator.zh.html">互動模擬器</a>裡調 doubler 與校正，並在<a href="20-appendix.zh.html">附錄</a>找到每條方程式與完整引擎。隨著這第十三種架構，深入解析已完成；<a href="18-modern-digital-landscape.zh.html">現代 PLL 全景</a>調查接著問 master formula 還漏掉了什麼。</p>
+<a href="14-cascaded.zh.html">cascade</a> 的 split-N —— 並看它在<a href="16-fixed-bandwidth.zh.html">固定頻寬</a>（$K$ 倒數第二）與<a href="17-optimum-bandwidth.zh.html">optimum 頻寬</a>（冠軍）下、對上其他十二種的位置。在<a href="19-simulator.zh.html">互動模擬器</a>裡調 doubler 與校正，並在<a href="20-appendix.zh.html">附錄</a>找到每條方程式與完整引擎。隨著這第十三種架構，深入解析已完成；<a href="18-modern-digital-landscape.zh.html">現代 PLL 全景</a>調查接著問 master formula 還漏掉了什麼。</p>
 
 <!-- ===== shared script stack (identical on every page) ===== -->
 <script src="vendor/plotly/plotly.min.js" charset="utf-8"></script>

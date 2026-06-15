@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="第 22 章解釋了 bandwidth 上限中取樣的那一半——每個 PFD 迴路都背負的 half-sample delay。本章把它一般化：總迴路 delay 是 T_d = T_ref·(0.5+L)，亦即取樣 delay 加上架構 latency L·T_ref，而這個 delay 是一份隨頻率無界增長的 phase lag −360°·f·T_d，不同於 pole 受限的 90°。lag 線性侵蝕 phase margin，造成 closed-loop PEAKING——它先上升、繼而 rail 進振盪；同一頻寬下 analog 迴路（L≈0.1）與 digital 迴路（L≈1.5）的行為截然不同，因為 digital pipeline（TDC readout + digital filter + DCO update，全部 clocked）耗去整數個 reference 週期。phase-margin 之牆隨 latency 增長從 f_ref/3.5 內移至約 f_ref/10–14；在時域裡，高 latency 迴路振鈴繼而發散。架構地圖：在 f_int 取樣的 cascaded 最寬，all-digital 與 DTC fractional-N 迴路最窄——這正是為何那些迴路雖有 input-noise 上的巧思，卻錨定在 fixed-bandwidth VCO 抑制排名的底端。">
+<link rel="icon" href="favicon.svg">
+<title>延遲為何造成迴路峰值 —— delay、phase margin 與數位頻寬代價 | 十三種 PLL 架構</title>
+<link rel="stylesheet" href="vendor/katex/katex.min.css">
+<link rel="stylesheet" href="css/site.css">
+</head>
+<body data-page="23" data-lang="zh">
+
+<!-- CONTENT -->
+<div class="crumb">第 23 頁 · delay → peaking → 振盪 · 為何數位迴路跑得窄</div>
+<h1>延遲為何造成迴路峰值<br><span style="font-size:.6em;color:var(--ink-dim)">delay 是一份隨頻率線性的 phase lag：它侵蝕 phase margin、使 closed loop 峰起、並設定最大穩定頻寬 —— analog vs digital</span></h1>
+<p class="subtitle"><a href="22-sampled-loop-limit.zh.html">第 22 頁</a>分離出那不可化約的一半：每個 PFD
+迴路每個 reference 週期取樣一次它的相位誤差，這個 half-sample transport delay $e^{-sT_{\mathrm{ref}}/2}$ 的
+excess lag $180^\circ\!\cdot\!(f_c/f_{\mathrm{ref}})$ 把裸迴路封在約 $f_{\mathrm{ref}}/3.5$ 附近。但取樣 delay
+只是地板。每個真實迴路都在其上添加<b>它自己的 latency</b>——analog 迴路裡是 charge pump 與 comparator 的傳播，
+而遠為糟糕的是 digital pipeline 裡整數個 clocked reference 週期（TDC readout、digital loop filter、DCO 字組
+更新）。本章把總 delay 一般化為 $T_d=T_{\mathrm{ref}}\,(0.5+L)$，其中 $L$ 是以 reference 週期為單位的額外架構
+latency，並說明那份額外 delay 做了什麼：它是一份<em>隨頻率線性且無界</em>的 phase lag，它吃掉 phase margin，
+它使 closed loop <b>峰起</b>繼而振盪——而且它正是為何一個 digital 迴路與一個 analog 迴路，即便為<em>相同</em>頻寬
+而設計，也並非同等穩定的全部緣由。一個迴路所背負的 latency 設定了它的最大穩定頻寬、從而它的 VCO 抑制、從而它落在
+<a href="16-fixed-bandwidth.zh.html">fixed-bandwidth 排名</a>中的位置。</p>
+
+<div class="note">
+  <span class="callout-t">一句話的答案</span>
+  <p style="margin:.2em 0 0"><b>迴路校正的是它片刻之前所量測的東西；那個片刻愈久遠，它就愈不穩定。</b>總迴路
+  delay $T_d=T_{\mathrm{ref}}(0.5+L)$ 添上一份隨頻率無界增長的 excess phase lag $360^\circ f T_d$。把 crossover
+  往上推，lag 便線性攀升，直到 phase margin 耗盡——closed loop 峰起、繼而振盪。一個裸 half-sample 迴路
+  （$L=0$）在 $f_{\mathrm{ref}}/4$ 撞上那道牆；一個背負 $L\!\approx\!1.5$ reference 週期 pipeline 的 digital
+  迴路，在約 $f_{\mathrm{ref}}/14$ 撞上它。與<a href="22-sampled-loop-limit.zh.html">第 22 頁</a>同一份物理，按
+  latency 縮放。</p>
+</div>
+
+<h2>1. 迴路校正的是它片刻之前所量測的東西</h2>
+<p>一個 feedback 迴路依據一個<em>過去</em>的量測動作。<a href="22-sampled-loop-limit.zh.html">第 22 頁</a>處理了
+一個無可迴避的「過去性」來源：取樣。phase detector 每個 reference 週期才比較一次 edge，而電荷在那個週期內被保持，
+所以即便一個原本瞬時的迴路，也已在依據一個平均而言半個取樣陳舊的相位動作——一份 delay $T_{\mathrm{ref}}/2$。那是
+不可化約的地板，本頁不再重新推導它。</p>
+<p>真實迴路添得更多。在相位誤差存在的瞬間、與校正抵達 oscillator 的瞬間之間，訊號必須傳播。在 analog 迴路裡那是
+charge-pump 與 comparator 的 delay——reference 週期的一個小分數。在<b>digital</b> 迴路裡它是一條 <em>pipeline</em>：
+time-to-digital converter 必須解析並讀出、digital loop filter 必須把結果 clock 過它的算術、oscillator 的調諧字組
+必須被更新並穩定——每一級都 register 到 reference clock 上，所以總和可以是一個、兩個、甚至更多個整數 reference
+週期。我們把這一切全摺進單一個無因次數 $L$，亦即<b>以 $T_{\mathrm{ref}}$ 為單位的額外 latency</b>，疊在那個普世
+的 half-sample 之上。總迴路 delay 於是為</p>
+$$ \boxed{\;T_d = T_{\mathrm{ref}}\left(\tfrac12 + L\right)\;},\qquad
+   L=0\;(\text{sampling only}),\quad L\!\approx\!0.1\;(\text{analog}),\quad L\!\approx\!1.5\;(\text{digital pipeline}). $$
+<p>engine 為每個架構攜帶 $L$（<code>p.latArch</code>）：feedforward 的 <a href="06-fpec.zh.html">FPEC</a> 為
+$L=0$，analog 迴路（<a href="03-conventional-pll.zh.html">conv</a>、<a href="04-sspll.zh.html">SSPLL</a>、
+<a href="05-afpll.zh.html">AFPLL</a>、<a href="11-reference-oversampling.zh.html">oversampling</a>）為
+$0.05$–$0.15$，digital 迴路（<a href="09-fir-fractional-n.zh.html">FIR</a> 與
+<a href="10-dtc-fractional-n.zh.html">DTC</a> fractional-N、<a href="12-adpll.zh.html">ADPLL</a>、
+<a href="13-bbpll.zh.html">bang-bang</a>）為 $0.9$–$1.6$。<a href="14-cascaded.zh.html">cascaded</a> 迴路是特例：
+它的內級在中頻 $f_{\mathrm{int}}=N_1 f_{\mathrm{ref}}$ 取樣，所以<em>它的</em> $T_{\mathrm{ref}}$ 短了 $N_1$ 倍、
+它的 delay 更小。</p>
+
+<h2>2. delay 是一份隨頻率線性的 phase lag —— 這就是它致命的原因</h2>
+<p>一個純粹的 transport delay $T_d$ 有轉移函數 $e^{-j\omega T_d}$：在每個頻率都是 unit gain，相位則為</p>
+$$ \Delta\phi_{\mathrm{delay}}(f) = -\,\omega\,T_d = -\,360^\circ\,f\,T_d
+   = -\,180^\circ\cdot\frac{f}{f_{\mathrm{ref}}}\,(1+2L). $$
+<p>中間那式是關鍵：lag <b>隨頻率線性且無界</b>。crossover 加倍，lag 就加倍；沒有任何頻率它會停止增長。對比一個
+loop-filter pole $1/(1+s/\omega_p)$，它的 phase lag <em>飽和</em>於 $-90^\circ$——而且至關重要地，它只連同
+<em>衰減</em>一起買來那份 lag：過了 pole，gain 開始滾降，所以 lag 抵達時迴路早已交出了主導權。delay 恰恰相反：
+<b>它添相位而毫無 gain 代價</b>。在 crossover 處，當 $|L|=1$、迴路仍握有完整主導權時，delay lag 以全副強度落在
+phase margin 上。這與<a href="22-sampled-loop-limit.zh.html">第 22 頁</a>對取樣那一半所作的論證如出一轍——
+一般化的只是那個因子 $(1+2L)$：每一個 reference 週期的 latency $L$ 都<em>加碼</em>於 half-sample lag。你無法
+靠堆疊 pole 去繞過一個 delay，因為 delay 不是一個 pole。</p>
+
+<div class="key">
+  <span class="callout-t">為何 delay 致命、而 pole 不 —— 一般化版本</span>
+  <p style="margin:.2em 0 0">pole 給出受限的 lag（$\le 90^\circ$），並以衰減為之付費，所以它是可控的。delay 給出
+  <em>無界</em>的 lag、於 <em>unit gain</em> 下。總迴路 delay $T_d=T_{\mathrm{ref}}(0.5+L)$ 因此<em>恰在 crossover</em>
+  從 continuous-time phase margin 中扣去 $180^\circ(f_c/f_{\mathrm{ref}})(1+2L)$。單純取樣（$L=0$）耗去
+  $180^\circ(f_c/f_{\mathrm{ref}})$；latency 把它倍乘。一個 $L=1.5$ 的 digital 迴路在同一頻寬下付出裸 sampled
+  迴路 $4\times$ 的 lag——走向數位的全部頻寬代價，盡在這一個因子。</p>
+</div>
+
+<h2>3. lag 侵蝕 phase margin → closed loop 峰起</h2>
+<p>crossover 處的 excess phase lag 意味著失去 phase margin，而失去 phase margin 意味著 closed-loop 響應
+<b>峰起</b>：$|T(j\omega)|$ 在 crossover 附近升過 unity，一個隨 margin 收縮而增長的共振凸起，直到在零 margin 處
+峰值為無限——振盪。把頻寬固定在 $f_{\mathrm{ref}}/8$ 並添 latency，看那峰值攀升：</p>
+<div id="lat23Peak" class="chart"></div>
+<p class="figcap"><b>圖 23.1 —— closed-loop peaking 對額外 latency $L$，於固定 crossover
+$f_c=f_{\mathrm{ref}}/8$。</b>來自 <code>PLL.peakingVsLatency({},1/8,52)</code>：一個為乾淨 $52^\circ$
+continuous-time margin 而設計的迴路，其 $|T(j\omega)|$ 的峰值（dB），隨架構 latency $L$（以 $T_{\mathrm{ref}}$
+為單位，線性軸）從 $0$（純取樣）向上掃描而變。沒有 latency 時迴路只顯示溫和的 type-II zero-peaking；隨 $L$
+增長，lag $180^\circ(f_c/f_{\mathrm{ref}})(1+2L)$ 吃掉 margin、峰值上升——繼而 <b>rail 在 cap 上</b>，那裡
+discrete-time margin 觸零、迴路振盪。垂直標記是不穩定的起點；它右側的一切都是一個不穩定的迴路，而非一個峰起的
+迴路。</p>
+
+<h2>4. 同一頻寬下的 analog vs digital</h2>
+<p>latency——而非頻寬——才是變數，最乾淨的展示是：取兩個位於<em>相同</em> crossover $f_{\mathrm{ref}}/12$ 的
+迴路，一個 analog（$L=0.1$）、一個 digital（$L=1.5$），各為相同的 $52^\circ$ continuous-time margin 而設計，
+並把它們的 closed-loop 大小疊起來。它們再不可能更不一樣了。</p>
+<div id="lat23Bode" class="chart"></div>
+<p class="figcap"><b>圖 23.2 —— 同一頻寬、不同 latency：analog vs digital 的 closed-loop $|T(f)|$。</b>來自
+<code>PLL.loopBode</code>，於 $f_c=f_{\mathrm{ref}}/12$。analog 迴路（<code>loopBode({},1/12,52,0.1)</code>，
+$L=0.1$）溫和——half-sample delay 加上一絲傳播只耗去幾度 margin，$|T|$ 幾乎不峰起。digital 迴路
+（<code>loopBode({},1/12,52,1.5)</code>，$L=1.5$）是<em>同一個迴路、於同一 crossover</em>，但它的 $1.5$-週期
+pipeline 把 delay lag 翻成四倍；margin 崩塌、$|T|$ 峰起達 $\approx 18$ dB——一個瀕臨振鈴的迴路。頻寬什麼也
+沒變。對數-x 頻率。</p>
+
+<h2>5. phase-margin 預算對 latency —— 牆內移</h2>
+<p><a href="22-sampled-loop-limit.zh.html">第 22 頁</a>的 margin 之牆對純取樣坐落在 $f_{\mathrm{ref}}/3.5$。
+添上 latency，同一份預算——continuous margin 減去 delay lag——便在一個<em>更低</em>的頻寬觸零，因為 lag 因
+$(1+2L)$ 而更陡。牆<b>向內</b>行進：</p>
+<div id="lat23Margin" class="chart"></div>
+<p class="figcap"><b>圖 23.3 —— discrete-time phase margin 對 $f_c/f_{\mathrm{ref}}$，於三個 latency。</b>來自
+<code>PLL.loopStability</code>，$L=0$、$0.5$、$1.5$。每條線按 $52^\circ-180^\circ(f_c/f_{\mathrm{ref}})(1+2L)$
+下落；它穿越零之處就是振盪之牆。純取樣（$L=0$，第 22 頁那條線）在約 $f_{\mathrm{ref}}/3.5$ 築牆；半個週期的
+latency（$L=0.5$）把斜率倒數減半至約 $f_{\mathrm{ref}}/7$；一個 digital 的 $L=1.5$ 把它一路拉進到約
+$f_{\mathrm{ref}}/14$。latency 不改變上限的<em>種類</em>——它把它縮放。線性 x。</p>
+<div class="note">
+  <span class="callout-t">範例計算 —— 各 latency 類別在何處築牆（$f_{\mathrm{ref}}=3.6$ GHz）</span>
+  <ul style="margin:.2em 0 0">
+    <li><b>$L=0$（純取樣）：</b>牆在 $f_{\mathrm{ref}}/3.5\approx1.03$ GHz——第 22 頁的裸 half-sample 邊緣，
+        analog 迴路棲身於它附近。</li>
+    <li><b>$L=0.1$（analog conv/SSPLL）：</b>lag 斜率 $\times1.2$；最大穩定 BW $=(52-7)/(360\,T_d)=
+        \mathbf{750}$ MHz $=f_{\mathrm{ref}}/4.8$——而 $K=0.141\sqrt{14.4/0.75}=\mathbf{0.618}$。</li>
+    <li><b>$L=0.9$（FIR fractional-N）：</b>lag 斜率 $\times2.8$；最大穩定 BW $=\mathbf{321}$ MHz
+        $=f_{\mathrm{ref}}/11$——$K=0.141\sqrt{14.4/0.321}=\mathbf{0.944}$。</li>
+    <li><b>$L=1.5$（ADPLL / DTC）：</b>lag 斜率 $\times4$；最大穩定 BW $=\mathbf{225}$ MHz
+        $=f_{\mathrm{ref}}/16$——$K=0.141\sqrt{14.4/0.225}=\mathbf{1.128}$，比裸取樣牆所容許的 VCO 抑制
+        差 $1.8\times$。</li>
+  </ul>
+</div>
+
+<h2>6. 親眼見它發生 —— 先振鈴、繼而發散</h2>
+<p>margin 預算是抽象的；時域是扎實可感的。在一個舒適的 $f_{\mathrm{ref}}/10$——遠在裸取樣牆之內——打一個 step
+進迴路，並添 transport latency。沒有額外 latency 時迴路乾淨地收斂；堆上幾個週期的 pipeline，<em>同一頻寬</em>就
+自我撕裂。</p>
+<div id="lat23Step" class="chart"></div>
+<p class="figcap"><b>圖 23.4 —— 於 $f_c=f_{\mathrm{ref}}/10$ 的 step response，低 latency vs 高 latency。</b>來自
+<code>PLL.loopStep</code>。$L=0$ 時（<code>loopStep({},1/10,0)</code>）sample-and-hold 遞迴在幾個 reference
+週期內收斂，與 continuous-time 預測（灰色虛線）相符。添上 $L=3$ 週期的 transport delay
+（<code>loopStep({},1/10,3)</code>）——迴路如今依據一個陳舊三個週期的相位來校正——同一個 $f_{\mathrm{ref}}/10$
+迴路過衝、振鈴、<b>發散</b>。不穩定性全在 latency 裡：頻寬、gain、loop filter 都未變。</p>
+
+<h2>7. 架構地圖 —— latency 設定那道牆</h2>
+<p>把每個 divider-feedback 迴路集合起來，繪出它的最大穩定頻寬，按 latency 類別著色。這個排序純粹是一個 latency
+排序：迴路的 $L$ 愈低，它在被 delay lag 築牆之前能跑得愈寬。</p>
+<div id="lat23Bars" class="chart"></div>
+<p class="figcap"><b>圖 23.5 —— 各 divider-feedback 架構的最大穩定迴路頻寬。</b>來自
+<code>PLL.latencyTable({})</code>：$f_{c,\max}=(52^\circ-7^\circ)/(360^\circ T_d)$，其中
+$T_d=T_{\mathrm{ref}}(0.5+L)$。<b>Cascaded</b> 最寬，達 $1500$ MHz——不是因為它的 $L$ 最少，而是因為它的內級在
+$f_{\mathrm{int}}=N_1 f_{\mathrm{ref}}$ 取樣，縮小了它的 $T_{\mathrm{ref}}$。analog 迴路（FPEC、AFPLL、
+conv/SSPLL、oversampling）聚集在 $0.69$–$0.90$ GHz。<b>digital</b> 迴路——FIR（$321$ MHz）、ADPLL/DTC
+（$225$ MHz）、bang-bang（$214$ MHz）——坐落在底端：一條寬 pipeline 以迴路頻寬為代價買來 input-noise 上的
+巧思。水平長條；長條愈寬，該迴路所能達到的 VCO 抑制愈好。</p>
+
+<h2>8. 設計意涵 —— pipeline 深度對頻寬</h2>
+<p>latency 地圖是一本設計帳。一個 digital 迴路所添的每一級 clocked stage——更深的 TDC、更花俏的 digital
+filter、額外一個 DCO-update register——都是又一個分數 $T_{\mathrm{ref}}$ 的 $L$，而最大穩定頻寬按 $1/(0.5+L)$
+下落。這就是為何真實的 all-digital 與 bang-bang PLL 要嘛<b>跑在比 analog 表親更低的迴路頻寬</b>（接受迴路內更多
+VCO 相位雜訊，因為迴路再不能把它抑制到那麼遠），要嘛花矽片去<b>把 latency 討回來</b>：</p>
+<ul style="margin:.2em 0 .6em 1.1em">
+  <li><b>縮短 pipeline：</b>單週期 TDC readout、組合邏輯（未 register）的 loop-filter 路徑、推測式 DCO 更新——
+  每移除一個 register，就討回一片頻寬。</li>
+  <li><b>phase prediction / feedforward：</b>估計相位<em>將會</em>在哪裡並提早施加校正，把 latency 抵消掉，
+  正如 two-point modulation（<a href="21-modulation-bandwidth.zh.html">第 21 頁</a>§5）徹底繞開迴路那般。
+  <a href="06-fpec.zh.html">FPEC</a>（$L=0$）是這個想法的 analog 極端——一份<em>不</em>攜帶任何迴路 latency 的
+  feedforward 校正。</li>
+  <li><b>cascade：</b>在 $f_{\mathrm{int}}=N_1 f_{\mathrm{ref}}$ 取樣那個快速內迴路，使同一個絕對 delay 成為
+  （更短）週期的一個更小分數——<a href="14-cascaded.zh.html">cascaded</a> 迴路的全部把戲，也是為何它登頂
+  圖 23.5。</li>
+</ul>
+<p>這些都不擊敗那道上限；它們降低 $L$，把牆往外移回去。牆本身——
+$f_{c,\max}=(52^\circ-7^\circ)/(360^\circ T_d)$——不容商量。</p>
+
+<h2>9. 跑跑看 —— 幾行裡的總 delay、lag 與那道牆</h2>
+<p>圖 23.3 與圖 23.5 背後的 latency 預算，剝到核心：總 delay、它在 crossover 處所耗的 lag，以及 margin 用罄的
+那個頻寬。每一個印出的數字都與 engine 相符。</p>
+<pre><code>fref, pmCT, pmDesign = 3.6e9, 52.0, 7.0      # CT margin and design-margin floor (deg)
+def wall(L):                                  # max stable f_c for added latency L (T_ref units)
+    Td = (0.5 + L) / fref                      # total loop delay = T_ref*(0.5+L)
+    fc = (pmCT - pmDesign) / (360.0 * Td)      # PM hits the floor here
+    lag = 180.0 * (1.0 + 2.0*L)                # delay lag slope: deg per (fc/fref)
+    return fc, lag
+
+for name, L in [("sampling",0.0),("analog conv",0.10),("FIR",0.90),("ADPLL/DTC",1.50)]:
+    fc, slope = wall(L)
+    K = 0.141 * (14.4e9 / fc) ** 0.5           # VCO-suppression K at that max stable BW
+    print(f"{name:11s} L={L:.2f}: f_c,max={fc/1e6:4.0f} MHz = f_ref/{fref/fc:4.1f}, "
+          f"lag {slope:3.0f} deg/(fc/fref), K={K:.3f}, sigma_VCO={K*30:4.1f} fs")
+# sampling    L=0.00: f_c,max= 900 MHz = f_ref/4.0, lag 180 deg/(fc/fref), K=0.564, sigma_VCO=16.9 fs
+# analog conv L=0.10: f_c,max= 750 MHz = f_ref/4.8, lag 216 deg/(fc/fref), K=0.618, sigma_VCO=18.5 fs
+# FIR         L=0.90: f_c,max= 321 MHz = f_ref/11.2, lag 504 deg/(fc/fref), K=0.944, sigma_VCO=28.3 fs
+# ADPLL/DTC   L=1.50: f_c,max= 225 MHz = f_ref/16.0, lag 720 deg/(fc/fref), K=1.128, sigma_VCO=33.9 fs
+</code></pre>
+<p>lag 斜率就是 $180^\circ(1+2L)$；牆在 $52^\circ$ 減去 lag 觸及 $7^\circ$ 設計地板之處；而
+$K=0.141\sqrt{f_0/f_{c,\max}}$ 把那個頻寬轉成 <a href="16-fixed-bandwidth.zh.html">fixed-bandwidth 比較</a>
+所排名的 VCO 抑制數字。latency 愈多、牆愈窄、$K$ 愈大、抑制愈差。</p>
+
+<h2>10. 核心緣由，集於一處</h2>
+<div class="key">
+  <span class="callout-t">最終答案 —— 為何 latency 使迴路峰起，又為何它排定了架構</span>
+  <ul style="margin:.3em 0 0">
+  <li><b>總迴路 delay 是 $T_d=T_{\mathrm{ref}}(0.5+L)$</b>——普世的 half-sample（第 22 頁）加上架構 latency
+      $L$：analog 約 $0.1$、digital pipeline 約 $1.5$。</li>
+  <li><b>delay 是一份隨頻率線性且無界的 phase lag</b>——在 crossover 處為 $360^\circ f T_d =
+      180^\circ(f_c/f_{\mathrm{ref}})(1+2L)$，於 unit gain 下。pole 的 lag 受限於 $90^\circ$ 且連帶衰減；
+      delay 的則否。這就是為何 delay、而非 pole，致命。</li>
+  <li><b>lag 吃掉 phase margin → closed loop 峰起、繼而振盪</b>——peaking 隨 $L$ 上升並 rail 進不穩定
+      （圖 23.1）；在<em>同一</em>頻寬下 analog 迴路溫和而 digital 迴路振鈴（圖 23.2）；時域 step 先收斂後發散
+      （圖 23.4）。</li>
+  <li><b>牆隨 latency 內移</b>——從 $f_{\mathrm{ref}}/3.5$（$L=0$）到約 $f_{\mathrm{ref}}/14$（$L=1.5$）。
+      最大穩定頻寬是 $f_{c,\max}=(52^\circ-7^\circ)/(360^\circ T_d)$。</li>
+  <li><b>這設定了 fixed-BW VCO 排名：</b>最大穩定頻寬 $\Rightarrow$ VCO 抑制
+      $K=0.141\sqrt{f_0/f_{c,\max}}$。Cascaded 勝出（$K=0.437$，取樣最快）；all-digital
+      （<a href="12-adpll.zh.html">第 12</a>/<a href="13-bbpll.zh.html">13 章</a>）與 DTC fractional-N
+      （<a href="10-dtc-fractional-n.zh.html">第 10 章</a>）迴路錨定底端（$K\!\ge\!1.13$）——一份它們 input-noise
+      巧思在 VCO 軸上無法償付的 <b>pipeline-latency 稅</b>。</li>
+  </ul>
+</div>
+
+<p style="margin-top:1.6em">本章補全了<a href="22-sampled-loop-limit.zh.html">第 22 頁</a>所開啟的頻寬故事：取樣
+設定地板、latency 把它縮放，兩者合起來固定了最大穩定頻寬，它就藏在 <a href="16-fixed-bandwidth.zh.html">第 16
+頁</a>每一個 VCO-suppression corner 與 <a href="21-modulation-bandwidth.zh.html">第 21 頁</a>每一個
+loop/modulation 天花板的背後。這也是為何 <a href="07-mdll.zh.html">MDLL</a>、
+<a href="08-injection-locked.zh.html">injection-locked</a> 與 <a href="15-ilcm.zh.html">校正型 ILCM</a> 迴路
+能達到寬廣的雜訊 corner——靠的是<em>把那個 sampled、有 latency 的迴路拋在身後</em>——一次 reset 或一記 injection
+pull 不攜帶任何 pipeline。在<a href="19-simulator.zh.html">模擬器</a>裡親手驅動 loop bandwidth，並在
+<a href="20-appendix.zh.html">附錄</a>裡找到每一個轉移函數。</p>
+
+<div class="paper">
+  <span class="callout-t">References</span>
+  F. M. Gardner, "Charge-Pump Phase-Lock Loops," <em>IEEE Transactions on Communications</em>, vol. 28,
+  no. 11, pp. 1849–1858, Nov. 1980 — the sampled charge-pump stability bound generalised here, and the
+  $f_c\lesssim f_{\mathrm{ref}}/10$ guideline (see <a href="22-sampled-loop-limit.zh.html">Page 22</a> §6 for
+  the sampling-only derivation this chapter extends to architecture latency).
+</div>
+
+<!-- ===== shared script stack (identical on every page) ===== -->
+<script src="vendor/plotly/plotly.min.js" charset="utf-8"></script>
+<script defer src="vendor/katex/katex.min.js"></script>
+<script defer src="vendor/katex/contrib/auto-render.min.js"></script>
+<script src="js/pll-core.js"></script>
+<script src="js/charts.js"></script>
+<script src="js/nav.js"></script>
+<script defer src="js/katex-setup.js"></script>
+<!-- PAGE SCRIPT -->
+<script>
+/* page-specific chart drawing. Runs after nav.js has restructured the body.
+   Chart divs keep their ids. Use PLL.* (engine) + PLLCharts.* (theme).
+   All numeric labels are COMPUTED from the engine so they can never drift. */
+(function () {
+  var C = PLL.COLORS, P = PLL.defaults;
+
+  // Fig 23.1 — closed-loop peaking vs added latency L, at fixed fc = f_ref/8
+  (function () {
+    var pk = PLL.peakingVsLatency({}, 1 / 8, 52);
+    // onset of instability: first L where the peak rails at the cap
+    var onset = null, i;
+    for (i = 0; i < pk.peak.length; i++) { if (pk.peak[i] >= pk.cap - 1e-6) { onset = pk.L[i]; break; } }
+    var traces = [{ x: pk.L, y: pk.peak, name: 'closed-loop peak |T| (f_c = f_ref/8)', mode: 'lines',
+      line: { color: C.ilcm, width: 2.6 } }];
+    var shapes = [{ type: 'line', x0: 0, x1: 2.5, y0: 0, y1: 0, line: { color: PLLCharts.DIM, width: 1, dash: 'dot' } }];
+    var anns = [];
+    if (onset !== null) {
+      shapes.push(PLLCharts.vline(onset, C.injpll, 'dash'));
+      anns.push(PLLCharts.ann(onset, 0.5, '  oscillates (PM=0) at L≈' + onset.toFixed(2), C.injpll));
+    }
+    PLLCharts.plot('lat23Peak', traces, {
+      x: { title: 'added latency  L  (T_ref units)' },
+      y: { title: 'closed-loop peaking  |T|_max  (dB)', range: [-2, pk.cap + 2] },
+      legendH: true, shapes: shapes, annotations: anns
+    });
+  })();
+
+  // Fig 23.2 — analog (L=0.1) vs digital (L=1.5) at the SAME bandwidth f_ref/12
+  (function () {
+    var bA = PLL.loopBode({}, 1 / 12, 52, 0.1), bD = PLL.loopBode({}, 1 / 12, 52, 1.5);
+    var pkA = Math.max.apply(null, bA.dtMag), pkD = Math.max.apply(null, bD.dtMag);
+    PLLCharts.plot('lat23Bode', [
+      { x: bA.f, y: bA.dtMag, name: 'analog  L=0.1  (peak ' + pkA.toFixed(1) + ' dB)', mode: 'lines',
+        line: { color: C.conv, width: 2.4 } },
+      { x: bD.f, y: bD.dtMag, name: 'digital  L=1.5  (peak ' + pkD.toFixed(1) + ' dB)', mode: 'lines',
+        line: { color: C.adpll, width: 2.8 } }
+    ], {
+      x: { type: 'log', title: 'frequency (Hz)' },
+      y: { title: '|T(f)|  (dB)', range: [-25, 22] }, legendH: true,
+      shapes: [PLLCharts.vline(bA.fc, PLLCharts.DIM, 'dot')],
+      annotations: [PLLCharts.ann(bA.fc, 0.04, ' f_c = f_ref/12', PLLCharts.DIM)]
+    });
+  })();
+
+  // Fig 23.3 — phase-margin wall at three latencies; the wall marches in
+  (function () {
+    var Ls = [0, 0.5, 1.5], cols = [C.conv, C.ospll, C.adpll], traces = [], marks = [], i;
+    Ls.forEach(function (L, k) {
+      var st = PLL.loopStability({}, 52, L);
+      traces.push({ x: st.ratio, y: st.pmDT,
+        name: 'L=' + L + '  → wall f_ref/' + (1 / st.rZero).toFixed(1),
+        mode: 'lines', line: { color: cols[k], width: 2.4 } });
+      marks.push({ x: st.rZero, r: (1 / st.rZero).toFixed(1), c: cols[k] });
+    });
+    var st0 = PLL.loopStability({}, 52, 0);
+    traces.push({ x: st0.ratio, y: st0.pmCT, name: 'continuous-time (52°, never sees delay)',
+      mode: 'lines', line: { color: PLLCharts.DIM, width: 1.8, dash: 'dash' } });
+    traces.push({ x: marks.map(function (m) { return m.x; }), y: marks.map(function () { return 0; }),
+      mode: 'markers', name: 'oscillation wall (PM=0)', showlegend: false,
+      marker: { color: C.injpll, size: 10, symbol: 'x' } });
+    PLLCharts.plot('lat23Margin', traces, {
+      x: { title: 'loop bandwidth  f_c / f_ref' },
+      y: { title: 'phase margin (degrees)', range: [-30, 62] }, legendH: true,
+      shapes: [{ type: 'line', x0: 0, x1: 0.6, y0: 0, y1: 0, line: { color: PLLCharts.DIM, width: 1, dash: 'dot' } }]
+    });
+  })();
+
+  // Fig 23.4 — step response: low latency settles vs high latency diverges, same BW
+  (function () {
+    var s0 = PLL.loopStep({}, 1 / 10, 0), s3 = PLL.loopStep({}, 1 / 10, 3);
+    PLLCharts.plot('lat23Step', [
+      { x: s0.n, y: s0.dt, name: 'L=0 — settles (f_ref/10)', mode: 'lines',
+        line: { color: C.conv, width: 2.4 } },
+      { x: s3.n, y: s3.dt, name: 'L=3 — diverges (same f_ref/10)', mode: 'lines',
+        line: { color: C.injpll, width: 2.6 } },
+      { x: s0.n, y: s0.ct, name: 'CT model prediction', mode: 'lines',
+        line: { color: PLLCharts.DIM, width: 1.6, dash: 'dash' } }
+    ], {
+      x: { title: 'reference cycles  (n × T_ref)' },
+      y: { title: 'normalized output  (step → 1)', range: [-1.4, 3.1] }, legendH: true,
+      shapes: [{ type: 'line', x0: 0, x1: 69, y0: 1, y1: 1, line: { color: PLLCharts.DIM, width: 1, dash: 'dot' } }]
+    });
+  })();
+
+  // Fig 23.5 — max stable BW per divider loop, coloured by latency class (horizontal bars)
+  (function () {
+    var rows = PLL.latencyTable({}).slice().sort(function (a, b) { return a.fc - b.fc; });
+    var y = rows.map(function (r) { return (PLL.LABELS[r.arch] || r.arch); });
+    var x = rows.map(function (r) { return r.fc / 1e6; });
+    var cols = rows.map(function (r) { return C[r.arch] || PLLCharts.DIM; });
+    var txt = rows.map(function (r) { return (r.fc / 1e6).toFixed(0) + ' MHz · L=' + r.L; });
+    PLLCharts.plot('lat23Bars', [{
+      x: x, y: y, type: 'bar', orientation: 'h', text: txt, textposition: 'auto',
+      marker: { color: cols, line: { color: PLLCharts.LINE, width: 1 } }, showlegend: false
+    }], {
+      x: { title: 'maximum stable loop bandwidth  f_c,max  (MHz)' },
+      y: {}, margin: { l: 168, r: 18, t: 30, b: 52 }
+    });
+  })();
+})();
+</script>
+</body>
+</html>

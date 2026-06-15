@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Fast phase-error correction / switched-loop-filter PLL: detect the error, transiently widen the loop to (1+β)f_BW = 10 MHz to null it fast, return to the quiet narrow filter — full derivation of K_fpec ≈ 5.35 at f0 = 14.4 GHz, f_ref = 3.6 GHz, N = 4.">
+<meta name="description" content="Fast phase-error correction / switched-loop-filter PLL: the lowest-latency analog loop (L=0), so it pushes to the bare half-sample stability wall f_c = f_ref/4 = 900 MHz — full derivation of K_fpec ≈ 0.564 at f0 = 14.4 GHz, f_ref = 3.6 GHz, N = 4.">
 <link rel="icon" href="favicon.svg">
 <title>Fast Phase-Error Correction / Switched-Loop-Filter PLL | Thirteen PLL Architectures</title>
 <link rel="stylesheet" href="vendor/katex/katex.min.css">
@@ -20,32 +20,36 @@ direct VCO-suppression boost without permanently admitting input noise.</p>
 
 <div class="key">
   <span class="callout-t">The one number for this page</span>
-  <p style="margin:.2em 0 0">During correction the effective VCO-suppression corner is
-  $(1+\beta_{\mathrm{fpec}})\,f_{\mathrm{BW}}$. With the site default $\beta_{\mathrm{fpec}}=4$ and the
-  canonical operating point $f_0=14.4\ \mathrm{GHz}$, $f_{\mathrm{ref}}=3.6\ \mathrm{GHz}$, $N=4$,
-  $f_{\mathrm{BW}}=2\ \mathrm{MHz}$, $\sigma_{\mathrm{VCO,c2c}}=30\ \mathrm{fs}$:</p>
-  $$ K_{\mathrm{fpec}} = \frac{1}{\sqrt{16\pi}}\sqrt{\frac{f_0}{(1+\beta_{\mathrm{fpec}})\,f_{\mathrm{BW}}}}
-     = 0.141\sqrt{\frac{14.4\ \mathrm{GHz}}{5\cdot 2\ \mathrm{MHz}}} \approx 5.35, $$
-  <p style="margin:.4em 0 0">i.e. $0.447\times$ the conventional $K_{\mathrm{conv}}\approx 11.97$ — the same
-  $\sqrt{f_0/f_c}$ law, with the corner pushed from $2\ \mathrm{MHz}$ to $10\ \mathrm{MHz}$. In jitter:
-  $\sigma_{\mathrm{PLL,VCO,fpec}} = 5.35\times 30\ \mathrm{fs} \approx 160.6\ \mathrm{fs}$, against
-  $359.0\ \mathrm{fs}$ for the conventional loop at the same fixed bandwidth.</p>
+  <p style="margin:.2em 0 0">FPEC is the <strong>lowest-latency analog loop</strong> ($L=0$), so its
+  fixed-bandwidth VCO-suppression corner is the <em>bare half-sample stability wall</em>
+  $f_{c,\mathrm{fpec}}=f_{\mathrm{ref}}/4=900\ \mathrm{MHz}$ — the highest a divider-feedback loop can
+  legally reach without cascading. With the canonical operating point $f_0=14.4\ \mathrm{GHz}$,
+  $f_{\mathrm{ref}}=3.6\ \mathrm{GHz}$, $N=4$, $\sigma_{\mathrm{VCO,c2c}}=30\ \mathrm{fs}$:</p>
+  $$ K_{\mathrm{fpec}} = \frac{1}{\sqrt{16\pi}}\sqrt{\frac{f_0}{f_{c,\mathrm{fpec}}}}
+     = 0.141\sqrt{\frac{14.4\ \mathrm{GHz}}{900\ \mathrm{MHz}}} = 0.141\sqrt{16} \approx 0.564, $$
+  <p style="margin:.4em 0 0">i.e. $0.913\times$ the conventional $K_{\mathrm{conv}}\approx 0.618$ — the same
+  $\sqrt{f_0/f_c}$ law, with the corner reaching $900\ \mathrm{MHz}$ because the zero-latency loop is
+  stable furthest. In jitter:
+  $\sigma_{\mathrm{PLL,VCO,fpec}} = 0.564\times 30\ \mathrm{fs} \approx 16.9\ \mathrm{fs}$, against
+  $18.5\ \mathrm{fs}$ for the conventional loop at <em>its</em> $750\ \mathrm{MHz}$ wall.</p>
 </div>
 
 <h2>The mechanism: two filters, one loop</h2>
 <p>A conventional loop has a single fixed loop-filter $R$/$C$ that sets one bandwidth $f_{\mathrm{BW}}$.
 That single choice is a compromise: wide enough to suppress VCO phase noise fast, narrow enough not to
-let too much PFD/CP/reference noise through, and below the $f_{\mathrm{BW}}&lt;f_{\mathrm{ref}}/20$ stability
-ceiling — a generous $180\ \mathrm{MHz}$ at our $f_{\mathrm{ref}}=3.6\ \mathrm{GHz}$, so here the binding
-constraint is input noise, not stability. The fast phase-error-correction (FPEC) / switched-loop-filter
+let too much PFD/CP/reference noise through, and below the <em>latency-limited</em> maximum stable
+bandwidth $f_{c,\mathrm{max}}=(\theta_{\mathrm{CT}}-\theta_{\mathrm{design}})/(360^\circ\,T_d)$ — for a
+bare half-sample loop that is $f_{\mathrm{ref}}/4=900\ \mathrm{MHz}$ at our $f_{\mathrm{ref}}=3.6\ \mathrm{GHz}$
+(see <a href="22-sampled-loop-limit.html">Ch 22</a> for the sampling wall, <a href="23-latency-peaking.html">Ch 23</a>
+for the latency tax). The fast phase-error-correction (FPEC) / switched-loop-filter
 PLL refuses the single compromise. Whether it is implemented as a literal switched loop filter, a
 <strong>gear-shift</strong> between two filter settings, or a proportional <strong>fast path</strong> that
 fires only on large detected errors, the loop runs <em>two</em> effective regimes:</p>
 <ul>
   <li><strong>Correction regime (transient).</strong> When a phase-error detector flags a large error —
   at startup, after a frequency hop, or on a fractional-$N$ phase step — the loop filter is switched
-  (smaller $R$, paralleled $C$, or a parallel fast-charge branch) so the effective bandwidth jumps to
-  $(1+\beta_{\mathrm{fpec}})\,f_{\mathrm{BW}}$. The VCO phase trajectory is pulled toward zero error far
+  (smaller $R$, paralleled $C$, or a parallel fast-charge branch) so the effective bandwidth jumps toward
+  the loop's maximum stable corner. The VCO phase trajectory is pulled toward zero error far
   faster than the narrow loop could manage.</li>
   <li><strong>Steady-state regime (locked).</strong> Once the error is inside a window, the filter
   switches back to the narrow, low-noise configuration at $f_{\mathrm{BW}}$, so the long-term phase-noise
@@ -55,22 +59,24 @@ fires only on large detected errors, the loop runs <em>two</em> effective regime
 comparison rate before anything can be corrected. At the canonical point the PFD sees the phase error
 once per reference cycle — every $1/f_{\mathrm{ref}} = 277.8\ \mathrm{ps}$, i.e. every $N=4$ VCO cycles
 of $T_{\mathrm{vco}}=69.4\ \mathrm{ps}$. Because the master formula is driven entirely by the effective
-high-pass corner $f_{c,\mathrm{arch}}$, the headline gain is captured by raising that corner during the
-correction window. SPEC §3.1 encodes this as
-$f_{c,\mathrm{fpec}}=(1+\beta_{\mathrm{fpec}})\,f_{\mathrm{BW}}$ with the same first-order-high-pass
-constant $c=1/\sqrt{16\pi}\approx 0.141$ as the conventional, SSPLL, and AFPLL loops.</p>
+high-pass corner $f_{c,\mathrm{arch}}$, the headline gain is captured by how high a corner the loop can
+hold <em>stably</em>. With zero added latency ($L=0$) FPEC reaches the bare half-sample wall, so SPEC §3.1
+sets $f_{c,\mathrm{fpec}}=f_{c,\mathrm{max}}=f_{\mathrm{ref}}/4=900\ \mathrm{MHz}$ with the same
+first-order-high-pass constant $c=1/\sqrt{16\pi}\approx 0.141$ as the conventional, SSPLL, and AFPLL loops.</p>
 
 <div class="note">
-  <span class="callout-t">Same law, moved corner</span>
+  <span class="callout-t">Same law, the loop's stability wall</span>
   $$ \sigma_{\mathrm{PLL,VCO,fpec}} = K_{\mathrm{fpec}}\,\sigma_{\mathrm{VCO,c2c}},
-     \qquad K_{\mathrm{fpec}} = \frac{1}{\sqrt{16\pi}}\sqrt{\frac{f_0}{(1+\beta_{\mathrm{fpec}})\,f_{\mathrm{BW}}}}. $$
+     \qquad K_{\mathrm{fpec}} = \frac{1}{\sqrt{16\pi}}\sqrt{\frac{f_0}{f_{c,\mathrm{max}}}},\quad
+     f_{c,\mathrm{max}}=\frac{f_{\mathrm{ref}}}{4}. $$
   <p style="margin:.4em 0 0">FPEC is a <strong>partial direct VCO-suppression</strong> mechanism: it widens
   the effective suppression corner (like the <a href="05-afpll.html">AFPLL</a>), it does not lower the
   input-referred PD/CP noise (unlike the <a href="04-sspll.html">SSPLL</a>). The structural sibling is
-  AFPLL — there the multiplier is $1+A_{\mathrm{ff}}$ via a feedforward path; here it is
-  $1+\beta_{\mathrm{fpec}}$ via the switched fast-correction branch. At the site defaults
-  $1+\beta_{\mathrm{fpec}}=5$ vs $1+A_{\mathrm{ff}}=4$, so FPEC edges AFPLL by
-  $\sqrt{5/4}\approx 1.12$: $K_{\mathrm{fpec}}\approx 5.35$ vs $K_{\mathrm{afpll}}\approx 5.98$.</p>
+  AFPLL — both are low-latency analog loops that push to their half-sample stability wall. The deciding
+  factor is now <em>latency</em>: FPEC's switched fast branch adds essentially none ($L=0$, wall
+  $f_{\mathrm{ref}}/4=900\ \mathrm{MHz}$) whereas AFPLL's feedforward summation costs a little
+  ($L=0.05$, wall $818\ \mathrm{MHz}$), so FPEC edges AFPLL by $\sqrt{900/818}\approx 1.05$:
+  $K_{\mathrm{fpec}}\approx 0.564$ vs $K_{\mathrm{afpll}}\approx 0.592$.</p>
 </div>
 
 <h2>From the random walk to $K_{\mathrm{fpec}}$ — every step</h2>
@@ -84,9 +90,10 @@ real work:</p>
   <li><strong>First-order high-pass loop.</strong> The locked loop is modeled as a single-pole high-pass on
   VCO phase with corner equal to the <em>active</em> loop bandwidth; type-II peaking near the corner is
   ignored (it perturbs the integral by an $O(1)$ factor common to all loop-based architectures).</li>
-  <li><strong>The wide corner is the effective one.</strong> During and after correction events the active
-  bandwidth is $(1+\beta_{\mathrm{fpec}})f_{\mathrm{BW}}$; SPEC §3.1 adopts this as the architecture's
-  effective corner for the VCO-noise budget.</li>
+  <li><strong>The max-stable corner is the effective one.</strong> The fixed-bandwidth budget evaluates each
+  loop at the highest corner it can hold stably; for the zero-latency FPEC loop that is the bare
+  half-sample wall $f_{c,\mathrm{max}}=f_{\mathrm{ref}}/4=900\ \mathrm{MHz}$, which SPEC §3.1 adopts as the
+  architecture's effective corner for the VCO-noise budget.</li>
 </ul>
 <p><strong>Step 1 — per-period jitter.</strong> Cycle-to-cycle jitter is the difference of two consecutive
 (independent) period errors, so its variance is twice the per-period variance:</p>
@@ -99,10 +106,10 @@ timing to phase multiplies by $(2\pi f_0)^2$:</p>
 $$ S_{x,\mathrm{VCO}}(f) = \frac{D}{(2\pi f)^2},\qquad
    S_{\phi,\mathrm{VCO}}(f) = (2\pi f_0)^2 S_{x,\mathrm{VCO}}(f) = \frac{(2\pi f_0)^2 D}{(2\pi f)^2}. $$
 <p><strong>Step 4 — what the loop does to it.</strong> The VCO sees the loop as a first-order high-pass on
-its phase, with corner equal to the active loop bandwidth. During the correction window that is the wide
-value:</p>
+its phase, with corner equal to the maximum stable loop bandwidth. For the zero-latency FPEC loop that is
+the bare half-sample wall:</p>
 $$ H_{\mathrm{hp}}(f)=\frac{jf/f_c}{1+jf/f_c},\qquad
-   f_c = f_{c,\mathrm{fpec}} = (1+\beta_{\mathrm{fpec}})\,f_{\mathrm{BW}} = 5\cdot 2\ \mathrm{MHz} = 10\ \mathrm{MHz},
+   f_c = f_{c,\mathrm{fpec}} = f_{c,\mathrm{max}} = \frac{f_{\mathrm{ref}}}{4} = \frac{3.6\ \mathrm{GHz}}{4} = 900\ \mathrm{MHz},
    \qquad |H_{\mathrm{hp}}(f)|^2=\frac{f^2}{f^2+f_c^2}. $$
 <p><strong>Step 5 — integrate, no skipped steps.</strong> The output VCO-jitter variance is the
 high-passed timing PSD integrated over all offsets. The $f^2$ of the high-pass exactly cancels the
@@ -118,33 +125,35 @@ $$ \sigma_{\mathrm{PLL,VCO}}^2=\frac{D}{4\pi^2}\cdot\frac{\pi}{2f_c}
 <p><strong>Step 6 — the master form.</strong> Take the square root and substitute the FPEC corner:</p>
 <div class="key">
   <span class="callout-t">Master result — FPEC / switched-loop-filter</span>
-  $$ \boxed{\;K_{\mathrm{fpec}} = \frac{1}{\sqrt{16\pi}}\sqrt{\frac{f_0}{(1+\beta_{\mathrm{fpec}})\,f_{\mathrm{BW}}}}
-     = 0.141\sqrt{\frac{14.4\ \mathrm{GHz}}{10\ \mathrm{MHz}}} \approx 5.35\;} $$
+  $$ \boxed{\;K_{\mathrm{fpec}} = \frac{1}{\sqrt{16\pi}}\sqrt{\frac{f_0}{f_{c,\mathrm{max}}}}
+     = 0.141\sqrt{\frac{14.4\ \mathrm{GHz}}{900\ \mathrm{MHz}}} \approx 0.564\;} $$
   <p style="margin:.4em 0 0">FPEC moves the corner, not the law: the constant stays
   $c=1/\sqrt{16\pi}\approx 0.141$ because the fast correction still acts as a first-order high-pass —
-  only $f_{c,\mathrm{arch}}$ changes, from $f_{\mathrm{BW}}$ to $(1+\beta_{\mathrm{fpec}})f_{\mathrm{BW}}$.</p>
+  only $f_{c,\mathrm{arch}}$ changes, from the narrow steady-state $f_{\mathrm{BW}}$ up to the
+  latency-limited maximum stable bandwidth $f_{c,\mathrm{max}}=f_{\mathrm{ref}}/4=900\ \mathrm{MHz}$.</p>
 </div>
 
 <div class="note">
   <span class="callout-t">Worked example — the canonical point, end to end</span>
-  <p style="margin:.2em 0 0">Plug in $f_0=14.4\ \mathrm{GHz}$, $f_{\mathrm{BW}}=2\ \mathrm{MHz}$,
-  $\beta_{\mathrm{fpec}}=4$, $\sigma_{\mathrm{VCO,c2c}}=30\ \mathrm{fs}$ and carry the units:</p>
+  <p style="margin:.2em 0 0">Plug in $f_0=14.4\ \mathrm{GHz}$, $f_{\mathrm{ref}}=3.6\ \mathrm{GHz}$,
+  $L=0$ so $f_{c,\mathrm{max}}=f_{\mathrm{ref}}/4=900\ \mathrm{MHz}$,
+  $\sigma_{\mathrm{VCO,c2c}}=30\ \mathrm{fs}$ and carry the units:</p>
   <ol style="margin:.4em 0 0">
     <li>$\sigma_T = 30\ \mathrm{fs}/\sqrt2 = 21.21\ \mathrm{fs}$.</li>
     <li>$D=\sigma_T^2 f_0 = (21.21\times10^{-15}\,\mathrm{s})^2\times 14.4\times10^{9}\,\mathrm{Hz}
         = 4.50\times10^{-28}\,\mathrm{s}^2\times 1.44\times10^{10}\,\mathrm{Hz}
         = 6.48\times10^{-18}\,\mathrm{s}.$</li>
-    <li>$f_c=(1+4)\times 2\ \mathrm{MHz}=10\ \mathrm{MHz}$.</li>
-    <li>$\sigma^2 = D/(8\pi f_c)=6.48\times10^{-18}/(8\pi\times10^{7})
-        = 6.48\times10^{-18}/2.513\times10^{8}=2.578\times10^{-26}\,\mathrm{s}^2.$</li>
-    <li>$\sigma = 1.606\times10^{-13}\,\mathrm{s} = 160.6\ \mathrm{fs}
-        \;\Rightarrow\; K_{\mathrm{fpec}}=160.6/30=5.35.$</li>
+    <li>$f_c=f_{\mathrm{ref}}/4=3.6\ \mathrm{GHz}/4=900\ \mathrm{MHz}$.</li>
+    <li>$\sigma^2 = D/(8\pi f_c)=6.48\times10^{-18}/(8\pi\times9\times10^{8})
+        = 6.48\times10^{-18}/2.262\times10^{10}=2.865\times10^{-28}\,\mathrm{s}^2.$</li>
+    <li>$\sigma = 1.693\times10^{-14}\,\mathrm{s} = 16.93\ \mathrm{fs}
+        \;\Rightarrow\; K_{\mathrm{fpec}}=16.93/30=0.564.$</li>
     <li>Cross-check with the master formula directly:
-        $K_{\mathrm{fpec}}=0.141\sqrt{14.4\times10^{9}/10^{7}}=0.141\sqrt{1440}=0.141\times37.95=5.35.$ ✓</li>
-    <li>Conventional baseline at the same point:
-        $K_{\mathrm{conv}}=0.141\sqrt{14.4\times10^{9}/(2\times10^{6})}=0.141\sqrt{7200}
-        =0.141\times84.85=11.97 \Rightarrow \sigma=359.0\ \mathrm{fs}$.
-        Ratio $5.35/11.97 = 0.447 = 1/\sqrt5$. ✓</li>
+        $K_{\mathrm{fpec}}=0.141\sqrt{14.4\times10^{9}/(9\times10^{8})}=0.141\sqrt{16}=0.141\times4=0.564.$ ✓</li>
+    <li>Conventional baseline at <em>its</em> wall ($L=0.10$, $f_{c,\mathrm{max}}=750\ \mathrm{MHz}$):
+        $K_{\mathrm{conv}}=0.141\sqrt{14.4\times10^{9}/(7.5\times10^{8})}=0.141\sqrt{19.2}
+        =0.141\times4.38=0.618 \Rightarrow \sigma=18.5\ \mathrm{fs}$.
+        Ratio $0.564/0.618 = 0.913 = \sqrt{750/900}$. ✓</li>
   </ol>
 </div>
 
@@ -154,29 +163,36 @@ self-contained; run it as-is.</p>
 
 <pre><code>import numpy as np
 # FPEC master formula check: integrate the high-passed random-walk PSD
-f0, fBW, beta = 14.4e9, 2e6, 4
+# each loop sits at its latency-limited max stable BW f_c,max = (52-7)/(360*Td),
+# Td = T_ref*(0.5+L); conv L=0.10 -> 750 MHz, fpec L=0 -> f_ref/4 = 900 MHz
+f0, fref = 14.4e9, 3.6e9
 sigma_c2c = 30e-15
+def fcmax(L):                              # delay-limited max stable corner
+    Td = (0.5 + L) / fref
+    return (52 - 7) / (360 * Td)
 sigT = sigma_c2c / np.sqrt(2)              # 21.21 fs per-period jitter
 D = sigT**2 * f0                           # diffusion rate, 6.48e-18 s
 def sigma_hp(fc):                          # numeric integral of |H_hp|^2 S_x
     f = np.logspace(0, 12, 200_001)        # 1 Hz .. 1 THz, log grid
     integrand = D / (4*np.pi**2 * (f**2 + fc**2))
     return np.sqrt(np.trapezoid(integrand, f))   # np.trapz on older NumPy
-for name, fc in [("conv", fBW), ("fpec", (1+beta)*fBW)]:
+for name, L in [("conv", 0.10), ("fpec", 0.00)]:
+    fc = fcmax(L)
     s_num = sigma_hp(fc)
     s_cf  = np.sqrt(D / (8*np.pi*fc))      # closed form D/(8 pi fc)
-    print(f"{name}: numeric {s_num*1e15:6.1f} fs | closed form {s_cf*1e15:6.1f} fs"
-          f" | K = {s_cf/sigma_c2c:5.2f}")
-# prints: conv: numeric  359.0 fs | closed form  359.0 fs | K = 11.97
-#         fpec: numeric  160.6 fs | closed form  160.6 fs | K =  5.35</code></pre>
+    print(f"{name}: fc {fc/1e6:5.0f} MHz | numeric {s_num*1e15:5.1f} fs"
+          f" | closed form {s_cf*1e15:5.1f} fs | K = {s_cf/sigma_c2c:5.3f}")
+# prints: conv: fc   750 MHz | numeric  18.5 fs | closed form  18.5 fs | K = 0.618
+#         fpec: fc   900 MHz | numeric  16.9 fs | closed form  16.9 fs | K = 0.564</code></pre>
 
 <h2>Effect on output phase noise</h2>
 <p>The chart below overlays the FPEC output phase-noise profile against the conventional baseline at the
 canonical operating point, both pulled directly from the engine. The free-running $1/f^2$ reference runs
 through $-91.7\ \mathrm{dBc/Hz}$ at $1\ \mathrm{MHz}$ offset and $-111.7\ \mathrm{dBc/Hz}$ at
-$10\ \mathrm{MHz}$ (one decade, $-20$ dB). The wider correction corner pushes the crossover where the
-high-passed VCO tail re-emerges out by a factor $(1+\beta_{\mathrm{fpec}})=5$, from $2$ to
-$10\ \mathrm{MHz}$, lowering the integrated VCO-noise contribution to $0.447\times$ the conventional
+$10\ \mathrm{MHz}$ (one decade, $-20$ dB). FPEC's zero-latency loop holds a slightly higher stable corner
+than the conventional loop ($900$ vs $750\ \mathrm{MHz}$), pushing the crossover where the
+high-passed VCO tail re-emerges out by a factor $f_{c,\mathrm{fpec}}/f_{c,\mathrm{conv}}=900/750=1.20$,
+lowering the integrated VCO-noise contribution to $0.913\times$ the conventional
 value. A useful reading skill: at $f=f_c$ the locked trace sits exactly $3\ \mathrm{dB}$ below the
 free-running line ($|H_{\mathrm{hp}}|^2=\tfrac12$ at the corner) — find the $-3$ dB rejoin point and you
 have measured the architecture's effective corner. In-band, the floor near $100\ \mathrm{kHz}$ reads about
@@ -185,43 +201,43 @@ $20\log_{10}N = 12.0\ \mathrm{dB}$ (a small lift at $N=4$).</p>
 
 <div id="fpecPN" class="chart"></div>
 <p class="figcap"><b>Fig. 6.1 — </b>Output phase noise <code>PLL.phaseNoise('fpec',{})</code> vs
-<code>PLL.phaseNoise('conv',{})</code> at $f_0=14.4\ \mathrm{GHz}$, $N=4$, $f_{\mathrm{BW}}=2\ \mathrm{MHz}$.
-The dashed line marks the conventional corner $f_{\mathrm{BW}}=2\ \mathrm{MHz}$; the dotted line marks the
-widened correction corner $(1+\beta_{\mathrm{fpec}})f_{\mathrm{BW}}=10\ \mathrm{MHz}$. The grey curve is the
+<code>PLL.phaseNoise('conv',{})</code> at $f_0=14.4\ \mathrm{GHz}$, $N=4$. The dashed line marks the narrow
+steady-state $f_{\mathrm{BW}}=2\ \mathrm{MHz}$; the dotted line marks FPEC's latency-limited max-stable
+corner $f_{c,\mathrm{fpec}}=f_{\mathrm{ref}}/4=900\ \mathrm{MHz}$. The grey curve is the
 free-running VCO $1/f^2$ reference.</p>
 
 <h2>Why it settles faster: the correction transient</h2>
 <p>The same corner that lowers the noise sets the <em>speed</em> of error nulling. A first-order loop nulls
 a phase error with an envelope $e^{-2\pi f_c t}$, so the correction time constant is $\tau = 1/(2\pi f_c)$.
-Switching the corner from $f_{\mathrm{BW}}$ to $(1+\beta_{\mathrm{fpec}})f_{\mathrm{BW}}$ shrinks $\tau$ by
-the same factor of $5$. The chart below is an <strong>illustrative, conceptual</strong> view of that: two
-decaying phase-error envelopes, the narrow steady-state bandwidth versus the wide correction bandwidth,
-sharing the same initial error.</p>
+Switching the corner from the narrow $f_{\mathrm{BW}}=2\ \mathrm{MHz}$ up to the max-stable
+$f_{c,\mathrm{max}}=900\ \mathrm{MHz}$ shrinks $\tau$ by a factor of $450$. The chart below is an
+<strong>illustrative, conceptual</strong> view of that: two decaying phase-error envelopes, the narrow
+steady-state bandwidth versus the wide correction bandwidth, sharing the same initial error.</p>
 
 <div class="note">
   <span class="callout-t">Worked example — settling at the canonical point</span>
   <p style="margin:.2em 0 0">Time constants:
   $\tau_{\mathrm{narrow}} = 1/(2\pi\times 2\ \mathrm{MHz}) = 79.6\ \mathrm{ns}$,
-  $\tau_{\mathrm{wide}} = 1/(2\pi\times 10\ \mathrm{MHz}) = 15.9\ \mathrm{ns}$.
+  $\tau_{\mathrm{wide}} = 1/(2\pi\times 900\ \mathrm{MHz}) = 0.177\ \mathrm{ns}$.
   To shrink a detected phase step by $100\times$ takes $\ln(100)\,\tau = 4.61\,\tau$:</p>
   $$ t_{1\%,\mathrm{narrow}} = 4.61\times 79.6\ \mathrm{ns} \approx 367\ \mathrm{ns},\qquad
-     t_{1\%,\mathrm{wide}} = 4.61\times 15.9\ \mathrm{ns} \approx 73\ \mathrm{ns}. $$
+     t_{1\%,\mathrm{wide}} = 4.61\times 0.177\ \mathrm{ns} \approx 0.82\ \mathrm{ns}. $$
   <p style="margin:.4em 0 0">In units of the comparison rate ($1/f_{\mathrm{ref}}=277.8\ \mathrm{ps}$):
-  roughly $1320$ phase comparisons for the narrow loop versus $264$ for the fast branch. Even the
-  "fast" loop integrates over hundreds of PFD decisions — loop-driven correction is inherently
-  many-comparison, which is exactly the contrast with injection locking drawn at the end of this page.
-  Note also that $\tau_{\mathrm{wide}} = 57$ reference cycles, so the continuous (analog) loop
-  approximation is excellent: $f_{c,\mathrm{fpec}}=10\ \mathrm{MHz}$ sits far below the
-  $f_{\mathrm{ref}}/20 = 180\ \mathrm{MHz}$ discrete-time ceiling.</p>
+  roughly $1320$ phase comparisons for the narrow loop versus about $3$ for the max-stable branch. This is
+  the heart of the new model: pushing the loop to its stability wall is exactly pushing $\tau_{\mathrm{wide}}$
+  down to a few reference cycles — $\tau_{\mathrm{wide}}=0.64$ reference cycles here. At
+  $f_{c,\mathrm{fpec}}=900\ \mathrm{MHz}=f_{\mathrm{ref}}/4$ the loop is right at the bare half-sample wall,
+  so the continuous (analog) approximation is at its edge of validity — which is precisely why $L=0$
+  cannot push the corner any higher (see <a href="23-latency-peaking.html">Ch 23</a>).</p>
 </div>
 
 <div id="fpecSettle" class="chart"></div>
 <p class="figcap"><b>Fig. 6.2 — </b><strong>Conceptual.</strong> Phase-error decay envelopes $e^{-2\pi f_c t}$ for the narrow
-steady-state corner $f_c=f_{\mathrm{BW}}=2\ \mathrm{MHz}$ vs the wide correction corner
-$f_c=(1+\beta_{\mathrm{fpec}})f_{\mathrm{BW}}=10\ \mathrm{MHz}$ (corners built from
-<code>PLL.defaults</code>). Not an engine transient — it visualizes why switching to the wide filter nulls a
-detected error $\sim 5\times$ faster, then the loop returns to the quiet narrow filter. Real switching adds
-a charge-injection glitch at the switch instant (not modeled here).</p>
+steady-state corner $f_c=f_{\mathrm{BW}}=2\ \mathrm{MHz}$ vs the wide max-stable corner
+$f_c=f_{c,\mathrm{fpec}}=f_{\mathrm{ref}}/4=900\ \mathrm{MHz}$ (corners built from
+<code>PLL.defaults</code> + the latency model). Not an engine transient — it visualizes why switching to the
+wide filter nulls a detected error far faster, then the loop returns to the quiet narrow filter. Real
+switching adds a charge-injection glitch at the switch instant (not modeled here).</p>
 
 <p>This faster nulling is exactly what makes FPEC attractive for <strong>fast settling combined with low
 jitter</strong>, and for cleaning up <strong>fractional-$N$ spurs</strong>: the deterministic phase pattern
@@ -231,36 +247,44 @@ without paying the steady-state noise penalty of a permanently wide loop.</p>
 <h2>Correction residue in the time domain</h2>
 <p>The frequency-domain picture has an exact time-domain twin in the engine's random-walk simulator. The
 loop acts on the accumulated timing error as a per-cycle leaky integrator with leak
-$a=2\pi f_c/f_0$ — the discrete equivalent of the first-order high-pass. At the canonical point
+$a=2\pi f_c/f_0$ — the discrete equivalent of the first-order high-pass. Comparing the narrow steady-state
+filter against FPEC's max-stable correction corner,
 $a_{\mathrm{narrow}}=2\pi\times 2\ \mathrm{MHz}/14.4\ \mathrm{GHz}=8.7\times10^{-4}$ and
-$a_{\mathrm{wide}}=4.4\times10^{-3}$: each VCO cycle the loop forgives a fraction $a$ of the standing
-error. Running the <em>same</em> noise sequence through both leaks shows the residue the fast branch
-leaves behind: the random walk is bent back toward zero five times harder, so the standing wander shrinks
-by $\sqrt{1+\beta_{\mathrm{fpec}}}=\sqrt5\approx2.236$ in steady state — the time-domain face of
-$K_{\mathrm{fpec}}/K_{\mathrm{conv}}=0.447$.</p>
+$a_{\mathrm{wide}}=2\pi\times 900\ \mathrm{MHz}/14.4\ \mathrm{GHz}=0.393$: each VCO cycle the loop forgives
+a fraction $a$ of the standing error, and the wide branch forgives nearly $40\%$ per cycle. Running the
+<em>same</em> noise sequence through both leaks shows the residue the fast branch leaves behind: the random
+walk is bent back toward zero $450\times$ harder, so the standing wander collapses from hundreds of
+femtoseconds to a few tens — the time-domain face of the wide max-stable corner. (Against the conventional
+loop at <em>its own</em> $750\ \mathrm{MHz}$ wall the gap is only $K_{\mathrm{fpec}}/K_{\mathrm{conv}}=0.913$;
+the dramatic residue ratio here is measured against the narrow $2\ \mathrm{MHz}$ steady-state filter, not
+the conventional wall.)</p>
 
 <div id="fpecResidue" class="chart"></div>
 <p class="figcap"><b>Fig. 6.3 — </b>Accumulated timing error from <code>PLL.rwInjectionSim</code> (conv trace), identical
 noise sequence (same seed): free-running random walk (grey), per-cycle loop leak with
-$f_c=f_{\mathrm{BW}}=2\ \mathrm{MHz}$ (narrow), and with the boosted leak
-$f_c=(1+\beta_{\mathrm{fpec}})f_{\mathrm{BW}}=10\ \mathrm{MHz}$ (fast correction). The annotation quotes the
-engine-computed RMS of each corrected trace; their ratio tends to $\sqrt5\approx2.236$ in steady state. (A
-finite record reads the ratio slightly low: the narrow loop's memory is $1/a\approx1{,}150$ cycles, so part
-of the record is still ramping up from the zero-error start.)</p>
+$f_c=f_{\mathrm{BW}}=2\ \mathrm{MHz}$ (narrow), and with the max-stable leak
+$f_c=f_{c,\mathrm{fpec}}=f_{\mathrm{ref}}/4=900\ \mathrm{MHz}$ (fast correction). The annotation quotes the
+engine-computed RMS of each corrected trace; the wide branch's leak $a\approx0.39$ settles within a few
+cycles, while the narrow loop's memory is $1/a\approx1{,}150$ cycles, so part of the record is still ramping
+up from the zero-error start.</p>
 
 <p>Two honest fine-print items, both worth internalizing. First, the discrete per-cycle sim converges to
-the AR(1) closed form $\sigma=\sigma_T/\sqrt{a(2-a)}$, which for small $a$ sits a factor
-$2/\sqrt{2-a}\approx1.414$ <em>above</em> the continuous closed form ($359.0\to 507.9\ \mathrm{fs}$ narrow,
-$160.6\to 227.3\ \mathrm{fs}$ wide). This is the same documented $O(1)$ continuous-vs-discrete gap that
-SPEC §3.3 notes for injection locking — the $\sqrt{f_0/f_c}$ scaling and every <em>ratio between
-architectures</em> are untouched, which is why the site's $K$ table uses the continuous constant
-throughout. Second, the ratio between the two loops is what the comparison actually rests on, and it is
-exactly $\sqrt{1+\beta_{\mathrm{fpec}}}$ in either convention. The snippet verifies both claims:</p>
+the AR(1) closed form $\sigma=\sigma_T/\sqrt{a(2-a)}$, which for the small-$a$ narrow loop sits a factor
+$2/\sqrt{2-a}\approx1.414$ <em>above</em> the continuous closed form ($358.9\to 507.9\ \mathrm{fs}$). At the
+max-stable corner the leak is no longer small ($a=0.39$), so the gap grows to
+$2/\sqrt{2-a}\approx1.578$ ($16.9\to 26.7\ \mathrm{fs}$) — the discrete-time correction is reading the wall
+honestly. This is the same documented $O(1)$ continuous-vs-discrete gap that
+SPEC §3.3 notes for injection locking — the $\sqrt{f_0/f_c}$ scaling is untouched, which is why the site's
+$K$ table uses the continuous constant throughout, and why FPEC's corner stops exactly at the bare
+half-sample wall rather than going higher. Second, what the comparison rests on is each loop sitting at the
+corner the latency model permits. The snippet verifies both claims:</p>
 
 <pre><code>import numpy as np
-# narrow loop vs FPEC fast correction: per-cycle leaky integrator, same noise
-f0, fBW, beta = 14.4e9, 2e6, 4
+# narrow steady-state filter vs FPEC max-stable correction: per-cycle leak, same noise
+f0, fref = 14.4e9, 3.6e9
 sigma_c2c = 30e-15
+fBW   = 2e6                                # narrow steady-state corner
+fcmax = (52 - 7)/(360*(0.5/fref))          # fpec L=0 -> f_ref/4 = 900 MHz
 sigT = sigma_c2c / np.sqrt(2)              # 21.21 fs
 Ncyc, burn = 400_000, 60_000               # VCO cycles; discard start-up
 eta = np.random.default_rng(7).normal(0.0, sigT, Ncyc)   # SAME draws for both
@@ -273,42 +297,44 @@ def loop_rms(fc):
     ar = sigT/np.sqrt(a*(2.0 - a))         # discrete AR(1) closed form
     return np.sqrt(np.mean(x[burn:]**2)), ar
 rms_n, ar_n = loop_rms(fBW)                # narrow: f_c = 2 MHz
-rms_w, ar_w = loop_rms((1+beta)*fBW)       # fast:   f_c = 10 MHz
+rms_w, ar_w = loop_rms(fcmax)              # fast:   f_c = 900 MHz
 print(f"narrow: sim {rms_n*1e15:6.1f} fs | AR(1) {ar_n*1e15:6.1f} fs")
 print(f"fast:   sim {rms_w*1e15:6.1f} fs | AR(1) {ar_w*1e15:6.1f} fs")
-print(f"ratio:  sim {rms_n/rms_w:5.3f}  | theory sqrt(5) = {np.sqrt(5):5.3f}")
+print(f"ratio:  sim {rms_n/rms_w:5.2f}")
 # prints: narrow: sim  512.6 fs | AR(1)  507.9 fs
-#         fast:   sim  229.8 fs | AR(1)  227.3 fs
-#         ratio:  sim 2.230  | theory sqrt(5) = 2.236
-# continuous closed forms are 359.0 fs and 160.6 fs; the discrete sim sits
-# 2/sqrt(2-a) = 1.414x above them (the documented O(1) gap, SPEC sec. 3.3)</code></pre>
+#         fast:   sim   26.6 fs | AR(1)   26.7 fs
+#         ratio:  sim 19.27
+# continuous closed forms are 358.9 fs (narrow) and 16.9 fs (fast); the narrow
+# sim sits 2/sqrt(2-a)=1.414x above, the wide sim 1.578x (a=0.39 no longer small)</code></pre>
 
-<h2>How far can $\beta_{\mathrm{fpec}}$ take you?</h2>
-<p>Since $K_{\mathrm{fpec}} = K_{\mathrm{conv}}/\sqrt{1+\beta_{\mathrm{fpec}}}$, the boost suffers square-root
-diminishing returns: $\beta_{\mathrm{fpec}}=4$ buys $\sqrt5 \approx 2.236\times$, but pushing on to
-$\beta_{\mathrm{fpec}}=9$ only reaches $K=11.97/\sqrt{10}=3.79$, and $\beta_{\mathrm{fpec}}=15$ reaches
-$2.99$. Now place the other
-architectures on the same axis — this is where the canonical low-$N$ operating point bites:</p>
+<h2>Why $\beta_{\mathrm{fpec}}$ no longer moves the fixed-BW corner</h2>
+<p>In the old picture the fixed-BW corner was $(1+\beta_{\mathrm{fpec}})f_{\mathrm{BW}}$, so cranking
+$\beta_{\mathrm{fpec}}$ kept buying VCO suppression (with square-root diminishing returns). The latency
+model overturns that: the fixed-bandwidth corner is the loop's <em>stability wall</em>
+$f_{c,\mathrm{max}}=f_{\mathrm{ref}}/4$, which a zero-latency loop already sits on. Widening the fast branch
+beyond that wall does not lower $K$ — it only erodes phase margin and drives closed-loop peaking
+(<a href="23-latency-peaking.html">Ch 23</a>). So $K_{\mathrm{fpec}}=0.564$ is a <em>flat</em> line versus
+$\beta_{\mathrm{fpec}}$: the fixed-BW VCO crown is decided by latency, not by how hard you switch. Place the
+other architectures on the same axis — this is where the canonical low-$N$ operating point bites:</p>
 <ul>
-  <li>To match the injection-locked PLL ($K_{\mathrm{inj}}=1.78$ at $f_L=90.7\ \mathrm{MHz}$) FPEC would
-  need $(1+\beta_{\mathrm{fpec}})f_{\mathrm{BW}} = 90.7\ \mathrm{MHz}$, i.e.
-  $\beta_{\mathrm{fpec}}\approx 44$ — no longer a "transient widening" in any meaningful sense; the loop
-  would be wide essentially always, and the input-noise accounting that justifies $B$ unchanged would
-  collapse.</li>
-  <li>To match the MDLL ($K_{\mathrm{mdll}}=1.00$ at $N=4$) the corner would have to reach
-  $f_c = f_0/(16\pi K^2) = 14.4\ \mathrm{GHz}/16\pi \approx 286\ \mathrm{MHz}$ — beyond the
-  $f_{\mathrm{ref}}/20 = 180\ \mathrm{MHz}$ stability ceiling even at this very high reference rate.
-  No legal loop bandwidth gets there: a detect-then-correct loop structurally cannot reach the
-  discrete-correction architectures at this operating point.</li>
+  <li>FPEC's $K_{\mathrm{fpec}}=0.564$ already beats AFPLL ($0.592$) and sits just behind the cascaded PLL
+  ($0.437$, the fixed-BW champion, which samples at $f_{\mathrm{int}}$ and so has a higher wall). No setting
+  of $\beta_{\mathrm{fpec}}$ changes that ordering — latency does.</li>
+  <li>The injection-locked PLL ($K_{\mathrm{inj}}=1.78$ at $f_L=90.7\ \mathrm{MHz}$) and the MDLL
+  ($K_{\mathrm{mdll}}=1.00$ at $N=4$) sit <em>above</em> FPEC on this fixed-BW axis: their reset/injection
+  corners ($f_L$, $f_{\mathrm{ref}}$) are <em>lower</em> than FPEC's $900\ \mathrm{MHz}$ stability wall, so
+  on pure VCO suppression at the max stable bandwidth FPEC actually beats them. Their real advantage shows up
+  at the realistic operating point (optimum BW, input noise included), not here.</li>
 </ul>
 
 <div id="fpecBeta" class="chart"></div>
 <p class="figcap"><b>Fig. 6.4 — </b>$K_{\mathrm{fpec}}$ vs $\beta_{\mathrm{fpec}}$ from <code>PLL.kArch('fpec',
 {betaFpec:β})</code>, with the site default $\beta_{\mathrm{fpec}}=4$ marked (diamond) and the
-engine-computed reference levels for AFPLL, InjPLL, and MDLL at the canonical point. The
-$1/\sqrt{1+\beta_{\mathrm{fpec}}}$ curve flattens quickly: doubling the suppression again from the default
-requires quadrupling $1+\beta_{\mathrm{fpec}}$, while the discrete architectures sit far below at any
-realistic $\beta_{\mathrm{fpec}}$.</p>
+engine-computed reference levels for AFPLL, InjPLL, and MDLL at the canonical point. Under the latency
+model the fixed-BW corner is the stability wall $f_{\mathrm{ref}}/4$, so $K_{\mathrm{fpec}}=0.564$ is
+<strong>flat</strong> in $\beta_{\mathrm{fpec}}$ — the fast branch already sits on the wall and widening it
+further only costs phase margin. AFPLL ($0.592$) sits just above; InjPLL ($1.78$) and MDLL ($1.00$) sit
+above on this fixed-BW axis because their reset/injection corners are below FPEC's $900\ \mathrm{MHz}$ wall.</p>
 
 <h2>Optimum-bandwidth behavior: $A \to A/(1+\beta_{\mathrm{fpec}})$</h2>
 <p>So far this is VCO noise only. Re-opening input noise (PFD / CP / reference / divider), the total output
@@ -349,8 +375,8 @@ $$ \frac{d\sigma_{\mathrm{total}}^2}{df_{\mathrm{BW}}} = -\frac{A'}{f_{\mathrm{B
         $\sigma_{\mathrm{total,min}}=\sqrt2\,(AB)^{1/4}=207.6\ \mathrm{fs}$.</li>
     <li>FPEC: $A\to A/5$, so $f_{\mathrm{BW,opt}}=11.97/\sqrt5 = 5.35\ \mathrm{MHz}$ and
         $\sigma_{\mathrm{total,min}}=207.6/5^{1/4}=207.6/1.50=138.8\ \mathrm{fs}$.</li>
-    <li>Engine check (80-point log sweep): conventional $207.6\ \mathrm{fs}$ at $11.63\ \mathrm{MHz}$, FPEC
-        $138.8\ \mathrm{fs}$ at $5.45\ \mathrm{MHz}$ — grid-snap on the bandwidth, exact on the minimum
+    <li>Engine check (80-point log sweep): conventional $207.6\ \mathrm{fs}$ at $12.14\ \mathrm{MHz}$, FPEC
+        $138.8\ \mathrm{fs}$ at $5.41\ \mathrm{MHz}$ — grid-snap on the bandwidth, exact on the minimum
         (the bowl is flat near its bottom because the two terms cross at $45°$ slopes on a log-log plot).</li>
   </ol>
 </div>
@@ -394,11 +420,11 @@ print(f"conv ref: {np.sqrt(2)*(A*B)**0.25*1e15:6.1f} fs at {np.sqrt(A/B)/1e6:5.2
       charge between capacitors and injects switch charge onto the control node, producing a control-voltage
       step and a frequency/phase hit at the switch instant.</td><td><span class="tag mid">mid</span></td></tr>
     <tr><td>Stability of the switched dynamics</td><td>The loop must be stable in <em>both</em> filter
-      configurations <em>and</em> across the switching trajectory between them. At this operating point the
-      discrete-time ceiling $f_{\mathrm{BW}}&lt;f_{\mathrm{ref}}/20=180\ \mathrm{MHz}$ leaves the
-      $10\ \mathrm{MHz}$ wide corner an $18\times$ margin — the ceiling binds gear-shift designs at low
-      $f_{\mathrm{ref}}$, not here — but the hand-off can still limit-cycle if the threshold logic
-      chatters.</td><td><span class="tag mid">mid</span></td></tr>
+      configurations <em>and</em> across the switching trajectory between them. The wide corner is pushed
+      right up to the bare half-sample wall $f_{c,\mathrm{max}}=f_{\mathrm{ref}}/4=900\ \mathrm{MHz}$ — there
+      is essentially <em>no</em> stability margin left at the wall, which is exactly why $L=0$ cannot go
+      higher; any added latency drops the wall (<a href="23-latency-peaking.html">Ch 23</a>), and the
+      hand-off can limit-cycle if the threshold logic chatters.</td><td><span class="tag mid">mid</span></td></tr>
     <tr><td>Control complexity</td><td>A phase-error detector, threshold logic, and the switching network
       must be designed, timed, and made robust against false triggers.</td><td><span class="tag mid">mid</span></td></tr>
     <tr><td>Benefit window</td><td>The wide-corner $K_{\mathrm{fpec}}$ applies <em>during and after</em> the
@@ -409,10 +435,11 @@ print(f"conv ref: {np.sqrt(2)*(A*B)**0.25*1e15:6.1f} fs at {np.sqrt(A/B)/1e6:5.2
 </div>
 <div class="warnbox">
   <span class="callout-t">Read the benefit honestly</span>
-  $K_{\mathrm{fpec}}\approx 5.35$ is the number bought by the <em>effective</em> corner that the fast-correction mechanism achieves.
-  It is a real reduction in VCO-noise sensitivity relative to a fixed narrow loop, but it is delivered
-  through transient widening — so its value is greatest precisely where errors are large and frequent (startup,
-  hops, fractional-$N$ patterns) and the steady-state floor stays governed by the quiet narrow filter.
+  $K_{\mathrm{fpec}}\approx 0.564$ is the number bought by pushing the <em>effective</em> corner to the loop's
+  latency-limited maximum stable bandwidth. It is a real reduction in VCO-noise sensitivity relative to a
+  fixed narrow loop, but it is delivered through transient widening to the stability wall — so its value is
+  greatest precisely where errors are large and frequent (startup, hops, fractional-$N$ patterns) and the
+  steady-state floor stays governed by the quiet narrow filter.
 </div>
 
 <h2>FPEC is loop-driven — not injection locking</h2>
@@ -421,18 +448,21 @@ is <strong>internal and loop/filter-driven</strong>: the error must first be <em
 comparison rate — the PFD only sees the phase error once per reference cycle, every $N=4$ VCO cycles
 ($277.8\ \mathrm{ps}$) at the canonical point — and only then can the fast branch <em>correct</em> it,
 acting through the existing PLL feedback path: PFD → charge pump → (switched) loop filter → VCO. It is a
-faster version of the same negative feedback, and its corner remains anchored to the loop bandwidth,
-$(1+\beta_{\mathrm{fpec}})f_{\mathrm{BW}}$, inside the same detect-then-correct stability budget.</p>
+faster version of the same negative feedback, and its corner remains anchored to the loop's latency-limited
+maximum stable bandwidth, $f_{c,\mathrm{max}}=f_{\mathrm{ref}}/4=900\ \mathrm{MHz}$, inside the same
+detect-then-correct stability budget.</p>
 <p>Injection-locked PLLs (<a href="08-injection-locked.html">Page 8</a>) work on a different physical
 principle entirely. There, the <strong>oscillator itself is pulled</strong> by external, reference-derived
 injection pulses — an Adler-type restoring force $\dfrac{d\theta}{dt}=\Delta\omega-\omega_L\sin\theta$
 acting on the VCO phase directly, with an effective corner $\approx f_L$ (the lock range) set by injection
 strength, tank $Q$, and the subharmonic ratio — <em>not</em> by the loop filter. No phase error needs to be
 measured and processed first: each injected pulse drags the oscillator's phase toward the reference edge by
-physics, which is why $f_L$ can sit far above any practical loop corner. At the canonical point
-$f_L = 90.7\ \mathrm{MHz} = 45\times f_{\mathrm{BW}}$, nine times the FPEC corner of $10\ \mathrm{MHz}$,
-giving $K_{\mathrm{inj}}\approx1.78$ against $K_{\mathrm{fpec}}\approx5.35$ — a further $3.0\times$ that no
-reasonable $\beta_{\mathrm{fpec}}$ recovers. FPEC reconfigures a feedback loop; injection locking adds a
+physics. But on the <em>fixed-BW VCO-suppression</em> axis the new latency model reverses the old ranking:
+the injection corner $f_L = 90.7\ \mathrm{MHz}$ sits <em>below</em> FPEC's $900\ \mathrm{MHz}$ stability
+wall, so $K_{\mathrm{inj}}\approx1.78$ is actually <em>worse</em> than $K_{\mathrm{fpec}}\approx0.564$ —
+FPEC suppresses VCO jitter $3.2\times$ harder at each loop's best fixed bandwidth. Injection's advantage is
+not VCO suppression at fixed BW; it is that the lock-range corner needs no detect-then-correct delay and
+shines at the realistic optimum operating point. FPEC reconfigures a feedback loop; injection locking adds a
 second, parallel correction force on the oscillator node.</p>
 <div class="paper">
   <span class="callout-t">PAPER</span>
@@ -452,8 +482,8 @@ second, parallel correction force on the oscillator node.</p>
     <tr><td>What is corrected</td><td>Loop / filter reconfigured</td><td>Oscillator phase pulled directly</td></tr>
     <tr><td>Driven by</td><td>Internal detected phase error (detect → correct)</td><td>External reference-derived pulses</td></tr>
     <tr><td>Acts through</td><td>The PLL feedback path (PFD/CP/filter/VCO)</td><td>A parallel injection force on the tank</td></tr>
-    <tr><td>Effective corner</td><td>$(1+\beta_{\mathrm{fpec}})f_{\mathrm{BW}}=10\ \mathrm{MHz}$ (transient)</td><td>$\approx f_L = 90.7\ \mathrm{MHz}$ (lock range)</td></tr>
-    <tr><td>Headline $K$</td><td>$\approx 5.35$</td><td>$\approx 1.78$ ($f_L=90.7\ \mathrm{MHz}$)</td></tr>
+    <tr><td>Effective corner</td><td>$f_{c,\mathrm{max}}=f_{\mathrm{ref}}/4=900\ \mathrm{MHz}$ (max stable BW)</td><td>$\approx f_L = 90.7\ \mathrm{MHz}$ (lock range)</td></tr>
+    <tr><td>Headline $K$ (fixed BW)</td><td>$\approx 0.564$</td><td>$\approx 1.78$ ($f_L=90.7\ \mathrm{MHz}$)</td></tr>
   </tbody>
 </table>
 </div>
@@ -464,9 +494,9 @@ second, parallel correction force on the oscillator node.</p>
   <thead><tr><th>Question</th><th>Answer for FPEC / switched-loop-filter</th></tr></thead>
   <tbody>
     <tr><td>(1) $K_{\mathrm{arch}}$ at fixed BW</td>
-      <td>$K_{\mathrm{fpec}}=0.141\sqrt{f_0/((1+\beta)f_{\mathrm{BW}})}\approx \mathbf{5.35}$
-      (rel. to conv $\approx 0.447$), corner $(1+\beta)f_{\mathrm{BW}}=10\ \mathrm{MHz}$;
-      $\sigma_{\mathrm{PLL,VCO}}\approx160.6\ \mathrm{fs}$ at $\sigma_{\mathrm{VCO,c2c}}=30\ \mathrm{fs}$.</td></tr>
+      <td>$K_{\mathrm{fpec}}=0.141\sqrt{f_0/f_{c,\mathrm{max}}}\approx \mathbf{0.564}$
+      (rel. to conv $\approx 0.913$), corner $f_{c,\mathrm{max}}=f_{\mathrm{ref}}/4=900\ \mathrm{MHz}$ (lowest-latency analog, $L=0$);
+      $\sigma_{\mathrm{PLL,VCO}}\approx16.9\ \mathrm{fs}$ at $\sigma_{\mathrm{VCO,c2c}}=30\ \mathrm{fs}$.</td></tr>
     <tr><td>(2) $F_{\mathrm{arch}}$ at optimum BW</td>
       <td>$F_{\mathrm{fpec}}=\sqrt2\,(AB/(1+\beta))^{1/4}$ — the conventional optimum scaled by the
       correction factor through $A\to A/(1+\beta)$: $138.8\ \mathrm{fs}$ at
@@ -485,31 +515,28 @@ second, parallel correction force on the oscillator node.</p>
 
 <div class="key">
   <span class="callout-t">Where FPEC sits in the ranking (SPEC §9)</span>
-  <p style="margin:.2em 0 0">Best → worst VCO suppression at fixed BW:
-  <strong>FIR-FracN ≈ DTC-FracN &lt; Cascaded &lt; MDLL &lt; ILCM &lt; InjPLL ≪ FPEC ≲ AFPLL ≪ SSPLL ≈ OSPLL ≈ ADPLL ≈ BangBang ≈ Conventional</strong> — in $K$:
-  $0.564 \approx 0.564 &lt; 0.892 &lt; 1.00 \lesssim 1.78 \ll 5.35 \lesssim 5.98 \ll 11.97 \approx 11.97 \approx 11.97 \approx 11.97 = 11.97$. FPEC ($K\approx 5.35$, rel $0.447$)
-  edges just past AFPLL ($K\approx 5.98$, rel $0.50$) because $1+\beta_{\mathrm{fpec}}=5$ exceeds
-  $1+A_{\mathrm{ff}}=4$ at the site defaults. But note how far ahead the discrete-correction architectures
-  sit at the canonical $N=4$: the <a href="07-mdll.html">MDLL</a> (rel $0.084$) carries $5.4\times$ less
-  VCO jitter than FPEC and the <a href="08-injection-locked.html">InjPLL</a> (rel $0.148$) $3.0\times$
-  less — a gap that loop-side bandwidth boosting cannot close at any stable $\beta_{\mathrm{fpec}}$. The
-  fractional-N pair escapes by a different route entirely: the
-  <a href="09-fir-fractional-n.html">FIR fractional-N PLL</a> and the
-  <a href="10-dtc-fractional-n.html">DTC fractional-N PLL</a> (both $K\approx0.564$, rel $0.047$) remove the
-  ΔΣ cap so the loop itself can run at $f_{\mathrm{REF}}/4 = 900\ \mathrm{MHz}$ — a corner $90\times$
-  <em>above</em> FPEC's $10\ \mathrm{MHz}$, carrying $9.5\times$ less VCO jitter than FPEC,
-  not a wider gear on the same filter but a removal of the constraint that kept the loop narrow: that
-  fractional-N pair reaches the widest-BW corner of all. The
-  <a href="14-cascaded.html">cascaded PLL</a> ($K\approx0.892$, rel $0.075$) takes a third route to a
-  wide corner — splitting $N=N_1\,N_2$ so the output stage references the intermediate
-  $f_{\mathrm{int}}=7.2\ \mathrm{GHz}$ and its bandwidth cap rises to $f_{\mathrm{int}}/20=360\ \mathrm{MHz}$,
-  $36\times$ above FPEC's $10\ \mathrm{MHz}$ — landing it just behind the fractional-N pair and ahead of
-  MDLL. At the opposite, input-side extreme the
-  <a href="11-reference-oversampling.html">reference-oversampling PLL</a> ($K\approx11.97$, rel $1.00$)
-  shares the conventional VCO corner and instead averages down input noise — it sits with SSPLL, the
-  <a href="12-adpll.html">ADPLL</a>, the <a href="13-bbpll.html">bang-bang PLL</a>, and
-  Conventional at fixed BW. The full thirteen-way table at fixed bandwidth is on
-  <a href="16-fixed-bandwidth.html">Page 16</a>.</p>
+  <p style="margin:.2em 0 0">Best → worst VCO suppression at fixed BW (each loop at its
+  <em>latency-limited maximum stable bandwidth</em>):
+  <strong>Cascaded &lt; FPEC &lt; AFPLL &lt; Conventional ≈ SSPLL &lt; OSPLL &lt; FIR-FracN &lt; MDLL &lt; DTC-FracN ≈ ADPLL &lt; BangBang &lt; ILCM &lt; InjPLL</strong> — in $K$:
+  $0.437 &lt; 0.564 &lt; 0.592 &lt; 0.618 \approx 0.618 &lt; 0.643 &lt; 0.944 &lt; 1.00 &lt; 1.128 \approx 1.128 &lt; 1.156 &lt; 1.257 &lt; 1.777$. FPEC ($K\approx 0.564$, rel $0.913$)
+  is the <strong>runner-up</strong>, edging AFPLL ($K\approx 0.592$, rel $0.957$) because FPEC's switched
+  fast branch adds no latency ($L=0$, wall $f_{\mathrm{ref}}/4=900\ \mathrm{MHz}$) while AFPLL's feedforward
+  summation costs a touch ($L=0.05$, wall $818\ \mathrm{MHz}$). The only loop ahead of FPEC is the
+  <a href="14-cascaded.html">cascaded PLL</a> ($K\approx0.437$, rel $0.707$, the fixed-BW
+  <strong>champion</strong>): it samples at the intermediate $f_{\mathrm{int}}=N_1 f_{\mathrm{ref}}=7.2\ \mathrm{GHz}$,
+  so its half-sample delay is $N_1=2\times$ shorter and its stability wall rises to $1500\ \mathrm{MHz}$ —
+  the least-delay corrector wins. The story below FPEC is now a <em>latency</em> story, not a mechanism
+  story: plain analog loops (<a href="04-sspll.html">SSPLL</a>, OSPLL, Conventional) sit near
+  $0.62$–$0.64$; the digital loops (<a href="09-fir-fractional-n.html">FIR fractional-N</a> $0.944$,
+  <a href="10-dtc-fractional-n.html">DTC fractional-N</a> and <a href="12-adpll.html">ADPLL</a> $1.128$,
+  <a href="13-bbpll.html">bang-bang</a> $1.156$) pay a <strong>pipeline-latency tax</strong> that drops
+  their walls far below FPEC's. The reset/injection loops (<a href="07-mdll.html">MDLL</a> $1.00$,
+  ILCM $1.257$, <a href="08-injection-locked.html">InjPLL</a> $1.777$) have no divider-modulation path and
+  sit on reset/injection-rate corners that are <em>lower</em> than FPEC's $900\ \mathrm{MHz}$ wall — so on
+  this fixed-BW VCO-suppression axis FPEC beats them all. That ranking inverts at the realistic operating
+  point: at the optimum bandwidth (input noise included) the discrete-correction architectures retake the
+  lead and ILCM is the overall champion at $45.9\ \mathrm{fs}$. The full thirteen-way table at fixed
+  bandwidth is on <a href="16-fixed-bandwidth.html">Page 16</a>.</p>
 </div>
 
 <div class="note"><span class="callout-t">Onward</span> Next architecture: the

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Loop anatomy and full derivation of the conventional charge-pump PLL master formula sigma_PLL,VCO = K*sigma_c2c, with K_conv = 0.141*sqrt(f0/f_BW) = 11.97 (359 fs) at the canonical 14.4-GHz, N=4 point.">
+<meta name="description" content="Loop anatomy and full derivation of the conventional charge-pump PLL master formula sigma_PLL,VCO = K*sigma_c2c, with K_conv = 0.141*sqrt(f0/f_c) = 0.618 (18.5 fs) at the latency-limited maximum stable bandwidth f_c = 750 MHz, canonical 14.4-GHz, N=4 point.">
 <link rel="icon" href="favicon.svg">
 <title>Conventional PLL Derivation | Thirteen PLL Architectures</title>
 <link rel="stylesheet" href="vendor/katex/katex.min.css">
@@ -19,15 +19,25 @@ open-loop gain $L(s)$ built block by block, the two closed-loop transfer functio
 <em>high-pass</em> for VCO noise and an $N\times$ <em>low-pass</em> for everything entering at the
 input — and then the full, line-by-line integration of the free-running random walk through that
 high-pass. The result is the single number that runs the whole site:
-$K_{\mathrm{conv}}=0.141\sqrt{f_0/f_{\mathrm{BW}}}$, which evaluates to <strong>11.97</strong> at the
-canonical $14.4\text{-GHz}$ operating point — a $30\ \mathrm{fs}$ VCO leaves the loop carrying
-$359\ \mathrm{fs}$.</p>
+$K_{\mathrm{conv}}=0.141\sqrt{f_0/f_c}$, where the effective VCO-suppression corner $f_c$ is the
+loop's <strong>latency-limited maximum stable bandwidth</strong> — for the conventional loop, with its
+small analog feedback delay, $f_c = 750\ \mathrm{MHz}$. That evaluates to $K_{\mathrm{conv}}=$
+<strong>0.618</strong>: a $30\ \mathrm{fs}$ VCO leaves the loop's <em>best-case VCO suppression</em>
+carrying just $18.5\ \mathrm{fs}$. Read the headline carefully — it measures how well the loop
+suppresses VCO jitter <em>at the fastest bandwidth it can stably run</em>, not at the few-MHz point you
+actually operate it; that operating point is set by <em>input</em> noise, not loop stability
+(<a href="17-optimum-bandwidth.html">Page 17</a>), and is where §4 below lands.</p>
 
 <div class="note">
   <span class="callout-t">Operating point used on this page</span>
   <p style="margin:.2em 0 0">$f_0 = 14.4\ \mathrm{GHz}$, $f_{\mathrm{ref}} = 3.6\ \mathrm{GHz}$,
-  $N = f_0/f_{\mathrm{ref}} = 4$, $f_{\mathrm{BW}} = 2\ \mathrm{MHz}$,
-  $\sigma_{\mathrm{VCO,c2c}} = 30\ \mathrm{fs}$. Derived constants used repeatedly below:
+  $N = f_0/f_{\mathrm{ref}} = 4$, $\sigma_{\mathrm{VCO,c2c}} = 30\ \mathrm{fs}$.
+  <strong>Two bandwidths appear on this page and must not be confused.</strong> The loop's
+  <em>operating</em> bandwidth $f_{\mathrm{BW,op}} \approx 2\ \mathrm{MHz}$ is the input-noise optimum
+  — where total jitter is minimized (<a href="17-optimum-bandwidth.html">Page 17</a>). The
+  <em>maximum stable</em> bandwidth $f_c = 750\ \mathrm{MHz}$ is the loop's latency-limited ceiling,
+  set by sampling + analog delay (§4); it is the corner at which the headline VCO-suppression
+  $K_{\mathrm{conv}}=0.618$ is quoted. Derived constants used repeatedly below:
   $T_{\mathrm{vco}} = 1/f_0 = 69.4\ \mathrm{ps}$, $T_{\mathrm{ref}} = 1/f_{\mathrm{ref}} = 277.8\ \mathrm{ps}$,
   $\sigma_T = \sigma_{\mathrm{VCO,c2c}}/\sqrt2 = 21.2\ \mathrm{fs}$. Free-running VCO noise is fixed by
   the single number $\sigma_{\mathrm{VCO,c2c}}$ (<a href="02-c2c-to-phase-noise.html">Page 2</a>).</p>
@@ -140,10 +150,13 @@ $$ H_{\mathrm{in}}(s) = N\cdot\frac{L(s)}{1+L(s)}
 <p class="figcap"><b>Fig. 3.1 — </b>Output phase noise $\mathcal{L}(f)$ of the conventional loop (engine: <code>PLL.phaseNoise('conv',{})</code>)
 versus the free-running VCO profile, log–log. The free-running line passes $-91.7\ \mathrm{dBc/Hz}$ at
 $1\ \mathrm{MHz}$ offset and falls at $-20\ \mathrm{dB/dec}$ (verified by the snippet below). Below the
-$f_{\mathrm{BW}}=2\ \mathrm{MHz}$ corner the high-pass truncates the VCO's $1/f^2$ trajectory down to the
+effective VCO-suppression corner the high-pass truncates the VCO's $1/f^2$ trajectory down to the
 suppressed in-band floor (the input-side noise, raised by $20\log_{10}N = 12.0\ \mathrm{dB}$); above it the
-output rejoins the free-running line. The dotted marker is the loop-bandwidth corner, which for this
-architecture <em>is</em> the effective VCO-suppression corner $f_{c,\mathrm{conv}}$.</p>
+output rejoins the free-running line. The dotted marker is that corner $f_{c,\mathrm{conv}}$, which the
+engine places at the loop's <em>latency-limited maximum stable bandwidth</em> $750\ \mathrm{MHz}$ — the
+fastest the conventional loop can stably suppress VCO jitter; the headline $K_{\mathrm{conv}}=0.618$ is
+measured there. (The $\approx 2\ \mathrm{MHz}$ point you actually operate at is the input-noise optimum,
+not this stability corner — see §4 and <a href="17-optimum-bandwidth.html">Page 17</a>.)</p>
 
 <p>The free-running trace is pinned by Page 2's diffusion model,
 $S_{\phi,\mathrm{VCO}}(f) = (2\pi f_0)^2 D/(2\pi f)^2$ with $D=\tfrac12\sigma_{\mathrm{VCO,c2c}}^2 f_0$.
@@ -170,8 +183,10 @@ for fm in [1e6, 10e6, 90.71e6]:                 # 90.71 MHz = f_L, used on Page 
     <li><strong>First-order high-pass.</strong> The full type-II closed loop peaks near $f_c$ by an
     amount set by the phase margin; the ideal $s/(s+\omega_c)$ used here ignores that peaking, which
     slightly flatters every continuous-loop architecture equally.</li>
-    <li><strong>Corner = loop bandwidth.</strong> For the conventional loop
-    $f_{c,\mathrm{conv}}=f_{\mathrm{BW}}$ exactly; later pages move only this corner.</li>
+    <li><strong>Corner = maximum stable bandwidth.</strong> The headline $K$ is the VCO suppression at
+    the fastest bandwidth the loop can stably run. For the conventional loop that corner is the
+    latency-limited ceiling $f_{c,\mathrm{conv}}=750\ \mathrm{MHz}$ (§4); later pages move only this
+    corner. The integral below is written for a general $f_c$, then evaluated at $750\ \mathrm{MHz}$.</li>
   </ul>
 </div>
 
@@ -229,108 +244,150 @@ the spine of the entire comparison.</p>
   discrete-correction loops, the constant) — not the $\sqrt{f_0/f_c}$ scaling.</strong></p>
 </div>
 
-<p>For the conventional loop the high-pass corner <em>is</em> the loop bandwidth,
-$f_{c,\mathrm{conv}}=f_{\mathrm{BW}}$. Plugging in the canonical numbers, every step shown:</p>
+<p>For the conventional loop the high-pass corner <em>is</em> the loop's maximum stable bandwidth,
+$f_{c,\mathrm{conv}}=750\ \mathrm{MHz}$ (the latency wall derived in §4 — once-per-reference sampling
+plus the loop's small analog delay). Plugging in the canonical numbers, every step shown:</p>
 
-$$ K_{\mathrm{conv}} = \frac{1}{\sqrt{16\pi}}\sqrt{\frac{f_0}{f_{\mathrm{BW}}}}
-   = 0.141\sqrt{\frac{14.4\times10^9}{2\times10^6}} = 0.141\sqrt{7200}
-   = 0.141\times84.85 = \mathbf{11.97}, $$
+$$ K_{\mathrm{conv}} = \frac{1}{\sqrt{16\pi}}\sqrt{\frac{f_0}{f_c}}
+   = 0.141\sqrt{\frac{14.4\times10^9}{750\times10^6}} = 0.141\sqrt{19.2}
+   = 0.141\times4.38 = \mathbf{0.618}, $$
 
-$$ \sigma_{\mathrm{PLL,VCO,conv}} = 11.97 \times 30\ \mathrm{fs} = 359\ \mathrm{fs}. $$
+$$ \sigma_{\mathrm{PLL,VCO,conv}} = 0.618 \times 30\ \mathrm{fs} = 18.5\ \mathrm{fs}. $$
 
 <p>A physical reading makes the size of that number intuitive. Rewrite the variance as
-$\sigma_{\mathrm{PLL,VCO}}^2=\sigma_T^2\cdot f_0/(8\pi f_{\mathrm{BW}})=\sigma_T^2\times286$: the
-locked output jitters as if the random walk had run unchecked for $f_0/(8\pi f_{\mathrm{BW}})\approx286$
-VCO cycles — an equivalent free-run window of $1/(8\pi f_{\mathrm{BW}})\approx19.9\ \mathrm{ns}$, about a
-quarter of the loop time constant. The loop is simply too slow to see the walk sooner. This
-$K_{\mathrm{conv}}$ is the $1.00$ reference column of the fixed-bandwidth comparison table
-(<a href="16-fixed-bandwidth.html">Page 16</a>); every other architecture's $K$ is quoted relative to it.</p>
+$\sigma_{\mathrm{PLL,VCO}}^2=\sigma_T^2\cdot f_0/(8\pi f_c)=\sigma_T^2\times0.764$: at its maximum
+stable bandwidth the locked output jitters as if the random walk had run unchecked for only
+$f_0/(8\pi f_c)\approx0.76$ of a VCO cycle — an equivalent free-run window of
+$1/(8\pi f_c)\approx53\ \mathrm{ps}$, well under one reference period. A loop this fast hands the VCO
+almost no time to wander; the residual VCO jitter is a tiny $18.5\ \mathrm{fs}$. This is conv's
+<em>best-case</em> VCO suppression. Note carefully: this $K_{\mathrm{conv}}=0.618$ is conv's entry in
+the fixed-bandwidth (max-stable-BW) comparison table (<a href="16-fixed-bandwidth.html">Page 16</a>) — it
+ties SSPLL at $0.618$ and is no longer the $1.00$ reference; the comparison is now anchored on the
+champion, the cascaded loop ($K=0.437$), which samples fastest with least delay.</p>
 
 <p>Don't take the closed form on faith — numerically integrate the exact expression and compare:</p>
 
 <pre><code>import numpy as np
 
-# canonical point
-f0, fBW, sc2c = 14.4e9, 2e6, 30e-15          # Hz, Hz, s
+# canonical point; f_c = conv's max stable bandwidth (latency-limited), not the 2-MHz operating BW
+f0, fc, sc2c = 14.4e9, 750e6, 30e-15         # Hz, Hz, s
 sigT = sc2c / np.sqrt(2)                     # per-period jitter, 21.2 fs
 D    = sigT**2 * f0                          # diffusion rate, 6.48e-18 s
 
 # numerical quadrature of  sigma^2 = integral |H_hp|^2 * S_x df
 f  = np.logspace(0, 12, 200001)              # 1 Hz .. 1 THz, log grid
 Sx = D / (2*np.pi*f)**2                      # free-running timing PSD
-H2 = f**2 / (f**2 + fBW**2)                  # first-order high-pass, f_c = f_BW
+H2 = f**2 / (f**2 + fc**2)                   # first-order high-pass, corner f_c
 y  = H2 * Sx
 var_num = np.sum(0.5*(y[1:] + y[:-1]) * np.diff(f))   # trapezoid rule
 
-var_cf = D / (8*np.pi*fBW)                   # closed form D/(8 pi f_c)
-K_cf   = np.sqrt(f0/fBW) / np.sqrt(16*np.pi)
+var_cf = D / (8*np.pi*fc)                    # closed form D/(8 pi f_c)
+K_cf   = np.sqrt(f0/fc) / np.sqrt(16*np.pi)
 print(f"quadrature : sigma = {np.sqrt(var_num)*1e15:6.1f} fs")
-print(f"closed form: sigma = {np.sqrt(var_cf)*1e15:6.1f} fs, K = {K_cf:.2f}")
-# both print 359.0 fs, K = 11.97 — engine: PLL.kArch('conv',{}) = 11.97</code></pre>
+print(f"closed form: sigma = {np.sqrt(var_cf)*1e15:6.1f} fs, K = {K_cf:.3f}")
+# both print 18.5 fs, K = 0.618 — engine: PLL.kArch('conv',{}) = 0.618</code></pre>
 
-<h2>4. Why $K$ is large at high frequency — and why you can't just open the loop</h2>
-<p>The master formula carries a blunt warning for high-frequency design.
-$K_{\mathrm{conv}}\propto\sqrt{f_0}$ at fixed bandwidth, so migrating a clean clock to an $N\times$
-higher output frequency at the <em>same</em> $f_{\mathrm{BW}}$ grows the VCO-noise contribution by
-$\sqrt N$. The obvious fix is to widen the loop until $K$ is harmless. Setting $K_{\mathrm{conv}}=1$
-and solving,</p>
+<h2>4. The latency wall: where the maximum stable bandwidth comes from</h2>
+<p>The headline $K_{\mathrm{conv}}=0.618$ was evaluated at $f_c=750\ \mathrm{MHz}$, so the obvious
+questions are: <em>why exactly 750 MHz, and why not faster?</em> The answer is loop <strong>latency</strong>,
+and it is the single mechanism that sets the corner for every divider-feedback architecture on this site —
+the only thing that changes downstream is how much delay each loop adds.</p>
 
-$$ 0.141\sqrt{\frac{f_0}{f_{\mathrm{BW}}}} = 1
-   \;\Longrightarrow\; f_{\mathrm{BW}} = \frac{f_0}{16\pi} = \frac{14.4\times10^9}{50.3}
-   \approx 286\ \mathrm{MHz} $$
+<p>Two delays stack up. First, the PFD compares edges only <em>once per reference period</em>; a sampled
+update behaves like a zero-order hold with a <strong>half-sample delay</strong> $T_{\mathrm{ref}}/2$
+(<a href="22-sampled-loop-limit.html">Chapter 22</a>, the sampled-loop bandwidth limit). Second, the
+conventional loop's analog feedback path — charge pump settling, filter, divider — adds a small
+architecture latency $L\,T_{\mathrm{ref}}$ with $L=0.10$ here (the latency model of
+<a href="22-sampled-loop-limit.html">Chapter 22</a>). The total loop delay is</p>
 
-<p>— a bandwidth the conventional loop cannot reach, for the three independent reasons in the box
-below. This is the high-frequency problem (paper intro, Eq. 4) that motivates every other
-architecture on this site.</p>
+$$ T_d = T_{\mathrm{ref}}\Big(\tfrac12 + L\Big)
+   = 277.8\ \mathrm{ps}\times(0.5+0.10) = 166.7\ \mathrm{ps}. $$
+
+<p>That delay costs phase margin in proportion to bandwidth: at crossover $f_c$ the excess lag is
+$360°\,f_c\,T_d$. Starting from the continuous-time phase margin $\mathrm{PM}_{\mathrm{CT}}=52°$ and
+refusing to drop below the design floor $\mathrm{PM}_{\mathrm{design}}=7°$ (Chapter 22's ragged edge),
+the loop can be pushed only to the bandwidth where the lag eats the available $45°$:</p>
+
+$$ f_{c,\max} = \frac{\mathrm{PM}_{\mathrm{CT}}-\mathrm{PM}_{\mathrm{design}}}{360°\,T_d}
+   = \frac{52°-7°}{360°\times166.7\ \mathrm{ps}} \approx 750\ \mathrm{MHz}. $$
+
+<p>That is where $f_c=750\ \mathrm{MHz}$ comes from. A <em>bare</em> half-sample loop ($L=0$) would land
+at $f_{\mathrm{ref}}/4 = 900\ \mathrm{MHz}$ — the sampling wall itself; conv's modest analog latency pulls
+it back to $750\ \mathrm{MHz}$. Digital architectures pay a far larger pipeline-latency tax ($L\ge1.5$)
+and land near $f_{\mathrm{ref}}/16$. <strong>So $K_{\mathrm{conv}}=0.618$ is not a number you can lower by
+"just opening the loop": $750\ \mathrm{MHz}$ already is the fastest stable bandwidth.</strong> And it is
+already comfortably below the $K=1$ point — solving $K_{\mathrm{conv}}=1$ gives</p>
+
+$$ 0.141\sqrt{\frac{f_0}{f_c}} = 1
+   \;\Longrightarrow\; f_c = \frac{f_0}{16\pi} = \frac{14.4\times10^9}{50.3}
+   \approx 286\ \mathrm{MHz}, $$
+
+<p>which sits <em>below</em> the $750\text{-MHz}$ ceiling, so the conventional loop's best-case VCO
+suppression is comfortably sub-unity. The catch is that you cannot actually run the loop at
+$750\ \mathrm{MHz}$ — not because of stability, but because <em>input</em> noise floods in long before
+then. That is the real ceiling, and it is the subject of the rest of this section.</p>
 
 <div id="kVsBW" class="chart"></div>
-<p class="figcap"><b>Fig. 3.2 — </b>$K_{\mathrm{conv}}$ versus loop bandwidth (engine: <code>PLL.kArch('conv',{fBW:v})</code> swept,
-semilog-$x$). $K\propto f_{\mathrm{BW}}^{-1/2}$, so lowering $K$ means widening the corner. The canonical
-$f_{\mathrm{BW}}=2\ \mathrm{MHz}$ point sits at $K=11.97$; $K=1$ would require
-$f_0/16\pi\approx286\ \mathrm{MHz}$ (dotted horizontal line), beyond the shaded stability cap
-$f_{\mathrm{BW}}\le f_{\mathrm{ref}}/20 = 180\ \mathrm{MHz}$ — and input noise vetoes the move long
-before the cap does.</p>
+<p class="figcap"><b>Fig. 3.2 — </b>$K_{\mathrm{conv}}$ versus bandwidth (engine: <code>PLL.kArch('conv',{fBW:v})</code> swept,
+semilog-$x$). $K\propto f_c^{-1/2}$, so lowering $K$ means widening the corner. The marker sits at the
+loop's <em>maximum stable bandwidth</em> $f_c=750\ \mathrm{MHz}$, where $K_{\mathrm{conv}}=0.618$ —
+conv's best-case VCO suppression. $K=1$ is crossed already at $f_0/16\pi\approx286\ \mathrm{MHz}$ (dotted
+horizontal line), well inside the latency-limited ceiling. The shaded region beyond $750\ \mathrm{MHz}$ is
+unreachable: excess phase lag from sampling + analog delay collapses the phase margin (§4). You cannot
+actually run the loop out at $750\ \mathrm{MHz}$ either — input noise vetoes any bandwidth past a few MHz
+(<a href="17-optimum-bandwidth.html">Page 17</a>) — but the headline $K$ is, by convention, the VCO
+suppression at this maximum stable corner.</p>
 
 <div class="warnbox">
-  <span class="callout-t">The bandwidth is capped — three independent ceilings</span>
-  <p style="margin:.2em 0 0">You would like to keep pushing $f_{\mathrm{BW}}$ right to drive $K$ down, but the
-  conventional loop hits hard limits:</p>
+  <span class="callout-t">Two ceilings, in this order — input noise bites first, latency last</span>
+  <p style="margin:.2em 0 0">The headline $K$ lives at the latency wall, but you never operate the loop
+  there. Pushing $f_{\mathrm{BW}}$ rightward to lower $K$ runs into two limits, and on this site they
+  bind in the opposite order to the textbook intuition:</p>
   <ul style="margin:.3em 0 0">
-    <li><strong>Stability / discrete-time sampling.</strong> The PFD updates only once per reference
-    cycle; the sampled update behaves like a half-period delay, costing about
-    $180°\cdot f_{\mathrm{BW}}/f_{\mathrm{ref}}$ of phase margin — about $9°$ at the usual rule-of-thumb
-    cap $f_{\mathrm{BW}}\le f_{\mathrm{ref}}/20$. At $f_{\mathrm{ref}}=3.6\ \mathrm{GHz}$ that cap is
-    $180\ \mathrm{MHz}$ — still short of the $286\ \mathrm{MHz}$ that $K=1$ demands, though at this
-    high-reference, low-$N$ operating point the cap is no longer the binding constraint. The next item is.</li>
-    <li><strong>Input noise floods in.</strong> $H_{\mathrm{in}}$ is the complementary low-pass, so every
-    hertz of extra bandwidth admits more reference / PFD / charge-pump noise, multiplied up by $N$. The
-    site's input-noise model pins $\sigma_{\mathrm{in}}=60\ \mathrm{fs}$ at the canonical $2\ \mathrm{MHz}$
-    and scales it as $\sqrt{f_{\mathrm{BW}}}$; at the $180\text{-MHz}$ cap that term alone is
-    $60\sqrt{90}\approx569\ \mathrm{fs}$ — the VCO residual would be a superb
-    $K=1.26 \Rightarrow \sigma\approx38\ \mathrm{fs}$, and the total, $\approx570\ \mathrm{fs}$, would
-    still be <em>worse</em> than at $2\ \mathrm{MHz}$. Past the optimum bandwidth the total jitter rises
-    again (<a href="17-optimum-bandwidth.html">Page 17</a>).</li>
+    <li><strong>Input noise floods in — the binding constraint.</strong> $H_{\mathrm{in}}$ is the
+    complementary low-pass, so every hertz of extra bandwidth admits more reference / PFD / charge-pump
+    noise, multiplied up by $N$. The site's input-noise model pins $\sigma_{\mathrm{in}}=60\ \mathrm{fs}$
+    at $2\ \mathrm{MHz}$ and scales it as $\sqrt{f_{\mathrm{BW}}}$. It grows fast: by the optimum at
+    $\approx12\ \mathrm{MHz}$ it already equals the VCO term ($146.8\ \mathrm{fs}$ each), and at the
+    $750\text{-MHz}$ stability wall it would be a ruinous $60\sqrt{375}\approx1162\ \mathrm{fs}$ while the
+    VCO residual sits at a superb $18.5\ \mathrm{fs}$. So the loop is operated at a few MHz, where total
+    jitter is minimized — <em>not</em> at the stability ceiling. Past the optimum the total rises again
+    (<a href="17-optimum-bandwidth.html">Page 17</a>). This is why the operating BW (~2 MHz) and the
+    corner that sets the headline $K$ (750 MHz) are two different numbers.</li>
+    <li><strong>Stability / latency — the absolute ceiling.</strong> Even if input noise were zero, the
+    loop could not run past $f_c=750\ \mathrm{MHz}$: once-per-reference sampling (half-sample delay
+    $T_{\mathrm{ref}}/2$) plus the loop's $L=0.10$ analog latency contribute $360°\,f_c\,T_d=45°$ of
+    excess phase lag at that bandwidth, draining the continuous-time phase margin from $52°$ to the $7°$
+    floor (§4). A bare half-sample loop would reach $f_{\mathrm{ref}}/4=900\ \mathrm{MHz}$; conv's small
+    analog delay pulls it to $750\ \mathrm{MHz}$. This is the corner the headline $K_{\mathrm{conv}}=0.618$
+    is quoted at — the best-case suppression, never the operating point.</li>
     <li><strong>Reference spurs.</strong> A wider loop passes more reference-edge content (CP ripple,
-    mismatch tones at $f_{\mathrm{ref}}$ and harmonics) to the output.</li>
+    mismatch tones at $f_{\mathrm{ref}}$ and harmonics) to the output — another reason to keep the
+    operating bandwidth low.</li>
   </ul>
 </div>
 
 <div class="paper">
   <span class="callout-t">Where the problem bites hardest (Lee &amp; Wang, JSSC 2009)</span>
   <p style="margin:.2em 0 0">The paper's chip A multiplies a 1-GHz reference up to a 20-GHz VCO,
-  $N=20$. Applying §2 and §3 to <em>their</em> operating point: the input-noise lift is
-  $20\log_{10}20\approx26\ \mathrm{dB}$ (versus our $12.0\ \mathrm{dB}$ at $N=4$), the stability cap
-  $f_{\mathrm{ref}}/20$ sits at $50\ \mathrm{MHz}$, and $K=1$ would demand $f_0/16\pi\approx398\ \mathrm{MHz}$
-  — an eight-fold shortfall. That is the regime in which they introduced subharmonic injection locking
-  (<a href="08-injection-locked.html">Page 8</a>); our gentler canonical point shows the same physics
-  with smaller numbers.</p>
+  $N=20$. Applying §2–§4 to <em>their</em> operating point: the input-noise lift is
+  $20\log_{10}20\approx26\ \mathrm{dB}$ (versus our $12.0\ \mathrm{dB}$ at $N=4$). Their slower reference
+  also lowers the latency wall — with $T_{\mathrm{ref}}=1\ \mathrm{ns}$ the max stable bandwidth is
+  $(52°-7°)/(360°\cdot0.6\ \mathrm{ns})\approx208\ \mathrm{MHz}$, where $K\approx1.38$ — and $K=1$ would
+  demand $f_0/16\pi\approx398\ \mathrm{MHz}$, nearly twice the latency ceiling. At their point the
+  conventional loop <em>cannot</em> even reach sub-unity VCO suppression, let alone afford the bandwidth
+  against $26\ \mathrm{dB}$ of input lift. That is the regime in which they introduced subharmonic
+  injection locking (<a href="08-injection-locked.html">Page 8</a>); our gentler high-reference, low-$N$
+  canonical point keeps conv comfortably sub-unity ($K=0.618$) and shows the same physics with smaller
+  numbers.</p>
 </div>
 
-<p>The second ceiling deserves the full equation treatment, because it previews the
+<p>The input-noise ceiling — the one that actually sets your operating point — deserves the full
+equation treatment, because it previews the
 <a href="17-optimum-bandwidth.html">optimum-bandwidth analysis of Page 17</a>. Collect the bandwidth
-dependence of each variance term: from §3 the VCO term falls as $1/f_{\mathrm{BW}}$, while the
-input-referred term, admitted through the low-pass, grows as $f_{\mathrm{BW}}$
-($\sigma_{\mathrm{in}}\propto\sqrt{f_{\mathrm{BW}}}$):</p>
+dependence of each variance term: the VCO term falls as $1/f_{\mathrm{BW}}$ (the same $A/f_c$ Lorentzian
+from §3, now read as a function of the operating bandwidth), while the input-referred term, admitted
+through the low-pass, grows as $f_{\mathrm{BW}}$ ($\sigma_{\mathrm{in}}\propto\sqrt{f_{\mathrm{BW}}}$):</p>
 
 $$ \sigma_{\mathrm{PLL,VCO}}^2 = \frac{A}{f_{\mathrm{BW}}},\qquad
    A = \frac{f_0\,\sigma_{\mathrm{VCO,c2c}}^2}{16\pi},
@@ -364,11 +421,17 @@ masters.</p>
   with the VCO and input terms equal at $146.8\ \mathrm{fs}$ each. The engine's grid search,
   <code>PLL.optimumBW('conv',{})</code>, returns $11.6\ \mathrm{MHz}$ / $207.6\ \mathrm{fs}$ — within
   3% of the analytic bandwidth at the same minimum, because the optimum is flat (missing
-  $f_{\mathrm{BW,opt}}$ by $2\times$ costs only 12% in $\sigma$). At the canonical pinned
-  $f_{\mathrm{BW}}=2\ \mathrm{MHz}$ the total is $\sqrt{359^2+60^2}=364\ \mathrm{fs}$, i.e. $1.75\times$
-  above the loop's own optimum — the site pins $2\ \mathrm{MHz}$ anyway so that all thirteen architectures'
-  $K$ values compare like-for-like (<a href="16-fixed-bandwidth.html">Page 16</a>);
-  <a href="17-optimum-bandwidth.html">Page 17</a> re-opens the bandwidth for every architecture at once.</p>
+  $f_{\mathrm{BW,opt}}$ by $2\times$ costs only 12% in $\sigma$). For reference, at a narrow
+  $f_{\mathrm{BW}}=2\ \mathrm{MHz}$ the VCO residual alone is $0.141\sqrt{f_0/2\,\mathrm{MHz}}\cdot30 =
+  359\ \mathrm{fs}$ and the total $\sqrt{359^2+60^2}=364\ \mathrm{fs}$ — VCO-dominated and well above the
+  optimum, which is exactly why you widen toward $\approx12\ \mathrm{MHz}$. Note this $359\ \mathrm{fs}$
+  is the VCO term <em>at a 2 MHz bandwidth</em>, a different quantity from the headline VCO suppression
+  $18.5\ \mathrm{fs}$, which is measured at the $750\text{-MHz}$ max stable bandwidth.
+  <strong>Two comparison tables follow from this split:</strong> the fixed-bandwidth table
+  (<a href="16-fixed-bandwidth.html">Page 16</a>) compares each architecture's $K$ at its <em>own</em>
+  maximum stable bandwidth — the best-case VCO-suppression ranking, where conv lands $K=0.618$ — while
+  <a href="17-optimum-bandwidth.html">Page 17</a> re-opens the bandwidth and ranks total jitter at each
+  loop's own input-noise optimum.</p>
 </div>
 
 <pre><code>import numpy as np
@@ -379,17 +442,18 @@ sin0, fBW0     = 60e-15, 2e6                   # 60 fs input-referred at 2 MHz
 A = f0 * sc2c**2 / (16*np.pi)                  # sigma_vco^2 = A / fBW
 B = sin0**2 / fBW0                             # sigma_in^2  = B * fBW
 
-fBW = np.logspace(np.log10(fref/2000), np.log10(fref/20), 2000)
+fc_max = 750e6                                # latency-limited max stable BW (Td = Tref*0.6)
+fBW = np.logspace(np.log10(fref/2000), np.log10(fc_max), 2000)
 tot = np.sqrt(A/fBW + B*fBW)
 i   = tot.argmin()
 print(f"sweep    : fBW_opt = {fBW[i]/1e6:5.2f} MHz, sigma_min = {tot[i]*1e15:6.1f} fs")
 print(f"analytic : fBW_opt = {np.sqrt(A/B)/1e6:5.2f} MHz, "
       f"sigma_min = {np.sqrt(2)*(A*B)**0.25*1e15:6.1f} fs")
 print(f"canonical: fBW = 2 MHz, sigma_total = {np.sqrt(A/2e6+B*2e6)*1e15:6.1f} fs")
-print(f"at cap   : fBW = {fref/20/1e6:.0f} MHz, vco = {np.sqrt(A/(fref/20))*1e15:5.1f} fs, "
-      f"input = {np.sqrt(B*fref/20)*1e15:6.1f} fs")
+print(f"at wall  : fBW = {fc_max/1e6:.0f} MHz, vco = {np.sqrt(A/fc_max)*1e15:5.1f} fs (headline K), "
+      f"input = {np.sqrt(B*fc_max)*1e15:6.1f} fs (ruinous)")
 # import matplotlib.pyplot as plt; plt.loglog(fBW, tot*1e15); plt.show()
-# prints 11.97 MHz / 207.6 fs optimum; 364.0 fs at 2 MHz; 569.2 fs of input noise at the 180-MHz cap</code></pre>
+# prints 11.97 MHz / 207.6 fs optimum; 364.0 fs at 2 MHz; at the 750-MHz wall vco=18.5 fs but input=1162 fs</code></pre>
 
 <h2>5. Final answer: the conventional-PLL card</h2>
 <div class="key">
@@ -397,17 +461,20 @@ print(f"at cap   : fBW = {fref/20/1e6:.0f} MHz, vco = {np.sqrt(A/(fref/20))*1e15
   <div class="tablewrap">
   <table>
     <tbody>
-      <tr><th>$K_{\mathrm{arch}}$ at fixed BW</th>
-          <td>$K_{\mathrm{conv}}=0.141\sqrt{f_0/f_{\mathrm{BW}}}$ ≈ <strong>11.97</strong> at the canonical point
-          ($\sigma_{\mathrm{PLL,VCO}} = 359\ \mathrm{fs}$ from a $30\text{-fs}$ VCO) — the $1.00$ baseline.</td></tr>
+      <tr><th>$K_{\mathrm{arch}}$ at max stable BW</th>
+          <td>$K_{\mathrm{conv}}=0.141\sqrt{f_0/f_c}$ ≈ <strong>0.618</strong> at the latency-limited
+          corner $f_c=750\ \mathrm{MHz}$ ($\sigma_{\mathrm{PLL,VCO}} = 18.5\ \mathrm{fs}$ from a
+          $30\text{-fs}$ VCO) — best-case VCO suppression; ties SSPLL, mid-pack vs. the casc champion ($0.437$).</td></tr>
       <tr><th>$F_{\mathrm{arch}}$ at optimum BW</th>
           <td>$F_{\mathrm{conv}}=\sqrt2\,(AB)^{1/4}\sim(\sigma_{\mathrm{VCO,c2c}}\,\sigma_{\mathrm{in}})^{1/2}$ at
-          $f_{\mathrm{BW,opt}}=\sqrt{A/B}$ — numerically $207.6\ \mathrm{fs}$ at $11.97\ \mathrm{MHz}$ here.</td></tr>
+          $f_{\mathrm{BW,opt}}=\sqrt{A/B}$ — numerically $207.6\ \mathrm{fs}$ at $11.97\ \mathrm{MHz}$ here
+          (the worst total of all thirteen — one knob serves two masters).</td></tr>
       <tr><th>Direct VCO-sensitivity reduction?</th>
           <td><span class="tag bad">neither</span> — it is the baseline: no VCO-corner extension, no input-noise reduction beyond the loop itself.</td></tr>
       <tr><th>Main penalty</th>
-          <td>VCO noise dominates at high $f_0$; $f_{\mathrm{BW}}$ capped by stability
-          ($f_{\mathrm{ref}}/20 = 180\ \mathrm{MHz}$ here) and, sooner, by input noise.</td></tr>
+          <td>One knob ($f_{\mathrm{BW}}$) serves both noise sources; the VCO-suppression corner is hard-capped
+          by latency at $f_c=750\ \mathrm{MHz}$, and the usable operating bandwidth is pinned far lower
+          (~2 MHz) by input noise, so total jitter stays the worst of the field.</td></tr>
       <tr><th>Best scenario</th>
           <td>Low $f_0$ / moderate $N$, with no special noise source dominating.</td></tr>
     </tbody>
@@ -417,24 +484,30 @@ print(f"at cap   : fBW = {fref/20/1e6:.0f} MHz, vco = {np.sqrt(A/(fref/20))*1e15
 
 <div class="note">
   <span class="callout-t">The one sentence to remember</span>
-  <p style="margin:.2em 0 0"><strong>Lowering $K$ means widening the effective VCO-suppression corner $f_c$.</strong>
-  The conventional loop can only widen $f_c$ by raising $f_{\mathrm{BW}}$, and $f_{\mathrm{BW}}$ is capped by
-  stability and input noise. Every other architecture is a way to widen $f_c$ <em>without</em> paying that
-  bandwidth tax — feedforward and fast correction multiply the corner ($\times(1{+}A_{\mathrm{ff}})=8\ \mathrm{MHz}$,
-  $\times(1{+}\beta_{\mathrm{fpec}})=10\ \mathrm{MHz}$, halving $K$ or a little better), MDLL replaces it with the
-  reset rate $f_{\mathrm{ref}}=3.6\ \mathrm{GHz}$ ($K=1.00$, about $12\times$ below conventional), injection
-  locking replaces it with the lock range $f_L = 90.7\ \mathrm{MHz} \approx 45\,f_{\mathrm{BW}}$
-  ($K=1.78$, about $6.7\times$ below), the <a href="09-fir-fractional-n.html">FIR</a> and
-  <a href="10-dtc-fractional-n.html">DTC fractional-N</a> loops cancel/filter the ΔΣ noise so the loop
-  itself can run at $f_{\mathrm{REF}}/4 = 900\ \mathrm{MHz}$ ($K=0.564$, about $21\times$ below), and
-  <a href="11-reference-oversampling.html">reference oversampling</a> averages the PD noise to break the
-  bandwidth ceiling. Three more split the corner or trade the detector: the
-  <a href="14-cascaded.html">cascaded PLL</a> raises the corner by splitting $N$ across two loops ($\times N_1$
-  wider), the <a href="12-adpll.html">all-digital PLL</a> swaps CP noise for TDC quantization, and the
-  <a href="13-bbpll.html">bang-bang PLL</a> uses a 1-bit detector. At this low-$N$ canonical point the discrete-correction
-  architectures are not marginal wins — they are an order of magnitude; the conventional loop ties the four
-  other fixed-BW input-side loops (conv/sspll/ospll/adpll/bbpll) at $K=11.97$, so the win comes only from
-  moving the corner.</p>
+  <p style="margin:.2em 0 0"><strong>Lowering $K$ means widening the effective VCO-suppression corner $f_c$,
+  and $f_c$ is each loop's latency-limited maximum stable bandwidth — set by how fast the loop can sample
+  and correct with the least delay.</strong> The conventional loop sits at $f_c=750\ \mathrm{MHz}$
+  ($K=0.618$), a half-sample wall ($f_{\mathrm{ref}}/4=900\ \mathrm{MHz}$ for a bare loop) pulled back a
+  little by its $L=0.10$ analog latency. Every other architecture moves this corner. Two analog
+  feedforward loops cut their own latency to push the wall out: <a href="06-fpec.html">FPEC</a> adds no
+  latency ($L=0$, $f_c=900\ \mathrm{MHz}$, $K=0.564$) and <a href="05-afpll.html">AFPLL</a> almost matches
+  it ($L=0.05$, $818\ \mathrm{MHz}$, $K=0.592$). The <a href="14-cascaded.html">cascaded PLL</a> is the
+  <strong>champion</strong> — it samples at the intermediate frequency $f_{\mathrm{int}}=N_1 f_{\mathrm{ref}}$,
+  so its half-sample is the shortest of all, lifting the wall to $1500\ \mathrm{MHz}$ ($K=0.437$).
+  <a href="11-reference-oversampling.html">Reference oversampling</a> sits just behind plain analog
+  ($692\ \mathrm{MHz}$, $K=0.643$). MDLL leaves the divider-loop picture entirely: its reset realigns the
+  VCO every reference edge, so the corner is the reset rate $f_{\mathrm{ref}}=3.6\ \mathrm{GHz}$ ($K=1.00$);
+  injection locking corrects on the lock range $f_L=91\ \mathrm{MHz}$ ($K=1.78$); and the
+  <a href="15-ilcm.html">calibrated ILCM</a> on the doubler lock range $2f_L=181\ \mathrm{MHz}$ ($K=1.26$).
+  The <strong>digital</strong> loops pay a pipeline-latency tax that drops their wall and <em>raises</em>
+  $K$: the <a href="09-fir-fractional-n.html">FIR</a> ($L=0.90$, $321\ \mathrm{MHz}$, $K=0.944$) and
+  <a href="10-dtc-fractional-n.html">DTC fractional-N</a> ($L=1.50$, $225\ \mathrm{MHz}$, $K=1.13$) loops
+  lose the VCO crown they once held — ΔΣ quantization cancellation buys <em>nothing</em> on the loop/VCO
+  axis; their value is phase modulation and input-noise/spur cancellation, which shows at the optimum
+  (Page 17). The <a href="12-adpll.html">all-digital</a> ($K=1.13$) and <a href="13-bbpll.html">bang-bang</a>
+  ($K=1.16$) loops sit alongside. So on this fixed-BW VCO-suppression axis the conventional loop is
+  mid-pack — it ties SSPLL at $K=0.618$ — and the real spread runs from casc's $0.437$ to injpll's $1.78$,
+  driven entirely by sampling rate and pipeline latency.</p>
 </div>
 
 <p>Next: the <a href="04-sspll.html">SSPLL</a> attacks the <em>input</em> side of the tradeoff —
@@ -469,52 +542,64 @@ this page's engine lives in the <a href="20-appendix.html">appendix</a>.</p>
       line: { color: C.conv, width: 2.4 }
     }
   ];
+  var fcConv = PLL.fcArch('conv', {});       // max stable BW corner (750 MHz), engine SPEC §3.1
   PLLCharts.plot('convPN', convTraces, {
     x: { type: 'log', title: 'offset frequency  f  [Hz]' },
     y: { title: 'L(f)  [dBc/Hz]' },
     legendH: true,
-    shapes: [PLLCharts.vline(Math.log10(P.fBW), C.conv)],
-    annotations: [PLLCharts.ann(Math.log10(P.fBW), 0.06,
-      'f_BW = f_c = ' + (P.fBW / 1e6) + ' MHz', C.conv)]
+    shapes: [PLLCharts.vline(Math.log10(fcConv), C.conv)],
+    annotations: [PLLCharts.ann(Math.log10(fcConv), 0.06,
+      'f_c = ' + (fcConv / 1e6).toFixed(0) + ' MHz (max stable BW)', C.conv)]
   });
 
-  // ---- (b) kVsBW: K_conv vs loop bandwidth, semilog-x ----
+  // ---- (b) kVsBW: K_conv = 0.141·√(f0/f_c) vs the corner f_c, semilog-x ----
+  // (kArch('conv') now returns K at the fixed max-stable-BW corner, so sweep the master
+  //  formula directly over the corner f_c using the engine's C_HP and f0 — engine-driven.)
   var fbw = [], kv = [], np = 90, lo = 2e5, hi = 2e9;
   for (var i = 0; i < np; i++) {
     var v = lo * Math.pow(hi / lo, i / (np - 1));
     fbw.push(v);
-    kv.push(PLL.kArch('conv', { fBW: v }));
+    kv.push(PLL.C_HP * Math.sqrt(P.f0 / v));
   }
-  var fCap = P.fref / 20;                    // stability cap f_ref/20 = 180 MHz
-  var kAtPoint = PLL.kArch('conv', {});      // 11.97 at canonical fBW
-  var fK1 = P.f0 / (16 * Math.PI);           // bandwidth where K = 1 (≈286 MHz)
+  var fWall = fcConv;                          // latency-limited max stable BW (750 MHz)
+  var fBare = P.fref / 4;                       // bare half-sample wall (f_ref/4 = 900 MHz)
+  var kAtWall = PLL.kArch('conv', {});          // 0.618 at the max stable BW corner
+  var fK1 = P.f0 / (16 * Math.PI);              // bandwidth where K = 1 (≈286 MHz)
   var kTraces = [
     {
-      x: fbw, y: kv, mode: 'lines', name: 'K_conv = 0.141·√(f0/f_BW)',
+      x: fbw, y: kv, mode: 'lines', name: 'K_conv = 0.141·√(f0/f_c)',
       line: { color: C.conv, width: 2.4 }
     },
     {
-      x: [P.fBW], y: [kAtPoint], mode: 'markers',
-      name: 'canonical: f_BW = ' + (P.fBW / 1e6) + ' MHz, K = ' + kAtPoint.toFixed(2),
+      x: [P.fBW], y: [PLL.C_HP * Math.sqrt(P.f0 / P.fBW)], mode: 'markers',
+      name: 'operating BW ≈ ' + (P.fBW / 1e6) + ' MHz (input-noise optimum, not the K corner)',
+      marker: { color: PLLCharts.DIM, size: 8, symbol: 'circle-open', line: { width: 1.6 } }
+    },
+    {
+      x: [fWall], y: [kAtWall], mode: 'markers',
+      name: 'max stable BW = ' + (fWall / 1e6).toFixed(0) + ' MHz, K = ' + kAtWall.toFixed(3),
       marker: { color: C.conv, size: 9, line: { color: '#e6edf3', width: 1 } }
     }
   ];
   PLLCharts.plot('kVsBW', kTraces, {
-    x: { type: 'log', title: 'loop bandwidth  f_BW  [Hz]' },
+    x: { type: 'log', title: 'bandwidth  f_c  [Hz]' },
     y: { title: 'K_conv  =  σ_PLL,VCO / σ_VCO,c2c' },
     legendH: true,
     shapes: [
-      { type: 'rect', xref: 'x', yref: 'paper', x0: Math.log10(fCap), x1: Math.log10(hi), y0: 0, y1: 1,
+      { type: 'rect', xref: 'x', yref: 'paper', x0: Math.log10(fWall), x1: Math.log10(hi), y0: 0, y1: 1,
         fillcolor: 'rgba(255,126,182,.06)', line: { width: 0 } },
       { type: 'line', xref: 'paper', x0: 0, x1: 1, yref: 'y', y0: 1, y1: 1,
         line: { color: PLLCharts.DIM, width: 1, dash: 'dot' } },
-      PLLCharts.vline(Math.log10(fCap), C.injpll),
-      PLLCharts.vline(Math.log10(P.fBW), C.conv)
+      PLLCharts.vline(Math.log10(fBare), PLLCharts.DIM, 'dot'),
+      PLLCharts.vline(Math.log10(fWall), C.injpll),
+      PLLCharts.vline(Math.log10(P.fBW), PLLCharts.DIM, 'dot')
     ],
     annotations: [
-      PLLCharts.ann(Math.log10(fCap), 0.9,
-        'stability cap  f_ref/20 = ' + (fCap / 1e6).toFixed(0) + ' MHz', C.injpll),
-      PLLCharts.ann(Math.log10(P.fBW), 0.5, 'K = ' + kAtPoint.toFixed(2), C.conv),
+      PLLCharts.ann(Math.log10(fWall), 0.9,
+        'max stable BW  f_c = ' + (fWall / 1e6).toFixed(0) + ' MHz', C.injpll),
+      PLLCharts.ann(Math.log10(fBare), 0.74,
+        'bare wall f_ref/4 = ' + (fBare / 1e6).toFixed(0) + ' MHz', PLLCharts.DIM),
+      PLLCharts.ann(Math.log10(fWall), 0.42, 'K = ' + kAtWall.toFixed(3), C.conv),
       PLLCharts.ann(Math.log10(fK1), 0.16,
         'K = 1 at ' + (fK1 / 1e6).toFixed(0) + ' MHz', PLLCharts.DIM)
     ]

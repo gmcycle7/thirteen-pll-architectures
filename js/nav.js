@@ -25,7 +25,8 @@
     { id: "19", base: "19-simulator",             en: "Interactive Simulator",       zh: "互動模擬器" },
     { id: "20", base: "20-appendix",              en: "Code & Formula Appendix",     zh: "公式與程式碼附錄" },
     { id: "21", base: "21-modulation-bandwidth",  en: "Loop / Modulation Bandwidth", zh: "迴路 / 調變頻寬" },
-    { id: "22", base: "22-sampled-loop-limit",    en: "The Sampled-Loop Limit",      zh: "取樣迴路的頻寬極限" }
+    { id: "22", base: "22-sampled-loop-limit",    en: "The Sampled-Loop Limit",      zh: "取樣迴路的頻寬極限" },
+    { id: "23", base: "23-latency-peaking",       en: "Why Latency Peaks the Loop",  zh: "延遲為何造成迴路峰值" }
   ];
   var STR = {
     en: { brand: "Thirteen PLL Architectures", tag: "VCO-noise suppression, compared end-to-end",

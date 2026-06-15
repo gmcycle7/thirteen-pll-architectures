@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="全數位 PLL 深入剖析（Staszewski 2004/2005）：PFD+CP→TDC、loop filter→digital PI、VCO→DCO。其拓樸是全數位的，但 VCO 抑制機制是傳統的——在固定 2-MHz BW 下 K = 11.97，與 conv 相同。真正的勝出在於 CP→TDC-quantization 這個 noise-source swap，它降低了輸入端雜訊（B→B/G_ADPLL，G_ADPLL=8），並把最佳頻寬往外推到 33 MHz / 123 fs，超越 SSPLL。它是通往 DTC fractional-N PLL 的門戶。">
+<meta name="description" content="全數位 PLL 深入剖析（Staszewski 2004/2005）：PFD+CP→TDC、loop filter→digital PI、VCO→DCO。這條全數位迴路要付出一道數位 PIPELINE-LATENCY 稅（L=1.50 T_ref）：它受延遲限制的最大穩定頻寬為 225 MHz，所以固定-BW 的 VCO 抑制 K = 1.128（σ_VCO = 33.9 fs）——中段班，與 DTC fractional-N 迴路同屬一個延遲等級。真正的勝出在於 CP→TDC-quantization 這個 noise-source swap，它降低了輸入端雜訊（B→B/G_ADPLL，G_ADPLL=8），並把最佳頻寬往外推到 33 MHz / 123 fs，超越 SSPLL。它是通往 DTC fractional-N PLL 的門戶。">
 <link rel="icon" href="favicon.svg">
 <title>全數位 PLL 深入剖析 — Staszewski 2004/2005 JSSC | 十三種 PLL 架構</title>
 <link rel="stylesheet" href="vendor/katex/katex.min.css">
@@ -14,16 +14,18 @@
 <!-- CONTENT -->
 <div class="crumb">第 12 頁 · 十三種架構之第 10 種 · <span class="chip c-adpll"></span>全數位 PLL</div>
 
-<h1>全數位 PLL——與傳統迴路相同的 VCO 抑制，<br>卻完全由數位區塊搭建而成</h1>
+<h1>全數位 PLL——對 VCO 抑制課一道數位 pipeline-latency 稅，<br>卻完全由數位區塊搭建而成</h1>
 
 <p class="subtitle">全數位 PLL（ADPLL）以數位等價物取代電荷泵迴路的三個類比區塊：相位／頻率
 檢測器與電荷泵變成一個<strong>time-to-digital converter</strong>（TDC），它把參考對回授的
 邊緣時序數位化；類比 loop filter 變成一個<strong>數位累加器／PI filter</strong>；而 VCO 變成
 一個由切換式 varactor 調諧的<strong>digitally-controlled oscillator</strong>（DCO）。誠實的
-後果——也是本頁所圍繞的核心——是：在本網站唯一的那條軸，即 VCO 雜訊抑制上，樸素的 ADPLL
-<em>就是</em>那個傳統迴路：在標準工作點
-（$f_{\mathrm{ref}}=3.6$ GHz $\rightarrow f_0=14.4$ GHz，$N=4$，$f_{\mathrm{BW}}=2$ MHz）
-$K_{\mathrm{adpll}}=K_{\mathrm{conv}}=11.97$。拓樸改變了，機制沒有。它真正的勝出是一個
+後果——也是本頁所圍繞的核心——是：在本網站唯一的那條軸，即 VCO 雜訊抑制上，走向數位<em>並沒有</em>
+幫助：那條 pipelined TDC→filter→DCO 資料路徑加上了一道
+<strong>latency</strong>，$L=1.50\,T_{\mathrm{ref}}$，它把迴路的
+<em>受延遲限制之最大穩定頻寬</em>降到 $f_c=225$ MHz。在那個轉角，主公式給出
+$K_{\mathrm{adpll}}=0.141\sqrt{f_0/f_c}=1.128$（$\sigma_{\mathrm{VCO}}=33.9$ fs）——中段班，與 DTC
+fractional-N 迴路同屬一個數位延遲等級。它真正的勝出是一個
 <em>noise-source swap</em>——charge-pump-current noise 出，TDC quantization noise 入——這只要
 配上一個精細的 TDC 就能做得非常低，從而降低輸入分支並把最佳頻寬往上推。而且因為它是數位的，它
 天生就承載了<a href="10-dtc-fractional-n.zh.html">第 10 頁</a>的 fractional-N 與 DTC
@@ -39,8 +41,8 @@ quantization-noise cancellation。</p>
   Mobile Phones,” <em>IEEE Journal of Solid-State Circuits</em>, vol. 40, no. 12, pp. 2469–2482,
   Dec. 2005。這些論文描述的是它們各自工作點上的真實矽晶（一個 130-nm CMOS 的 2.4-GHz Bluetooth／
   蜂巢式合成器）；下面每一個<em>網站</em>數字都在標準點 $f_0=14.4$ GHz、$f_{\mathrm{ref}}=3.6$ GHz
-  （$N=4$）、$f_{\mathrm{BW}}=2$ MHz、$\sigma_{\mathrm{VCO,c2c}}=30$ fs 上重新推導，絕不被當作論文
-  量測值呈現。
+  （$N=4$）上重新推導，其中固定-BW 的 VCO 轉移在 ADPLL 受延遲限制之最大穩定頻寬 $f_c=225$ MHz、
+  $\sigma_{\mathrm{VCO,c2c}}=30$ fs 上求值，絕不被當作論文量測值呈現。
 </div>
 
 <h2>1. 數位區塊替換，逐塊對應</h2>
@@ -64,10 +66,12 @@ quantization-noise cancellation。</p>
 
 <p>有兩個觀察立即隨之而來，它們鋪陳了本頁其餘部分。第一，<em>信號</em>路徑——誤差檢測、濾波、調諧
 ——在功能上與傳統迴路完全相同，所以閉迴路行為，包括迴路施加於 DCO/VCO phase noise 的那個轉移，是
-同一種以迴路頻寬為轉角的高通。第二，在誤差檢測節點注入的<em>雜訊</em>如今具有完全不同的性質：取代
+同一種以迴路頻寬為轉角的高通——但把它數位化地重建會添上一道類比迴路不必付的
+<strong>pipeline latency</strong>（TDC 轉換 + 數位 filter 時脈 + DCO 安定），而那道延遲限制了迴路
+能穩定運行的速度。第二，在誤差檢測節點注入的<em>雜訊</em>如今具有完全不同的性質：取代
 charge-pump-current noise 的，是 <strong>TDC 的 quantization noise</strong> 成為主導的頻帶內來源。
-第 3 節說明第一個觀察把 $K_{\mathrm{adpll}}=K_{\mathrm{conv}}$ 釘死；第 4 節說明第二個觀察才是這個
-架構真正掙得身價之處。</p>
+第 3 節說明第一個觀察加上延遲稅把 $K_{\mathrm{adpll}}=1.128$（中段班）釘死；第 4 節說明第二個觀察
+才是這個架構真正掙得身價之處。</p>
 
 <div class="note">
   <span class="callout-t">為何 DCO 是「digitally-controlled oscillator」，而非一個被量化的 VCO</span>
@@ -123,7 +127,8 @@ $H_{\mathrm{in}}(s)\approx N\,L(s)/(1+L(s))$、同一個頻帶內 $\times N^2$ �
 
 <p>下面的 Python 片段把這道基底具體化。它建模一個 LSB 等於一個 inverter delay 的 TDC，印出它所
 產生的頻帶內 quantization 基底，並展示它隨 LSB 縮小而線性下降（$t_{\mathrm{lsb}}$ 減半，基底減半
-——更精細的 TDC 意味著更低的基底，意味著更高的可用頻寬）。它接著確認固定-BW 的 $K$ 等於傳統值，並
+——更精細的 TDC 意味著更低的基底，意味著更高的可用頻寬）。它接著在受延遲限制之最大穩定頻寬
+$f_c=225$ MHz 上算出固定-BW 的 $K=1.128$，並
 把這個 swap 折進引擎的輸入功率縮減 $G_{\mathrm{ADPLL}}=8$，以重現最佳頻寬點 $123.4$ fs 於
 $\approx33$ MHz——低於 SSPLL 的 $132.6$ fs。</p>
 
@@ -147,11 +152,14 @@ for t_lsb in (20e-12, 15e-12, 8e-12, 4e-12, 1e-12):
     print(f"  LSB = {t_lsb*1e12:5.1f} ps  -&gt;  sigma_in = {tdc_floor_fs(t_lsb):6.1f} fs"
           f"   (halve LSB -&gt; halve floor: {tdc_floor_fs(t_lsb):.1f} -&gt; {tdc_floor_fs(t_lsb/2):.1f} fs)")
 
-# --- 2. fixed-BW K: ADPLL = conventional on the VCO axis ----------------------
+# --- 2. fixed-BW K: ADPLL pays a DIGITAL PIPELINE-LATENCY tax ------------------
+# The pipelined TDC->filter->DCO datapath adds latency L = 1.50*T_ref, which drops
+# the loop's latency-limited MAX STABLE bandwidth to f_c = 225 MHz. K is set at f_c.
+fc_adpll = 225e6                             # latency-limited max stable bandwidth [Hz]
 c = 1.0/np.sqrt(16*np.pi)                    # 0.141
-K = c*np.sqrt(f0/fBW0)
-print(f"\nFixed-BW VCO transfer:  K_adpll = 0.141*sqrt(f0/fBW) = {K:.2f}  (= K_conv, exactly)")
-print(f"  sigma_PLL,VCO = K * sigma_c2c = {K*30:.0f} fs  at sigma_c2c = 30 fs")
+K = c*np.sqrt(f0/fc_adpll)
+print(f"\nFixed-BW VCO transfer:  K_adpll = 0.141*sqrt(f0/f_c) = {K:.3f}  (f_c = 225 MHz, mid-pack)")
+print(f"  sigma_PLL,VCO = K * sigma_c2c = {K*30:.1f} fs  at sigma_c2c = 30 fs")
 
 # --- 3. optimum BW: the swap lowers the input branch B -&gt; B/G_ADPLL -----------
 sig_c2c, sig_in = 30e-15, 60e-15
@@ -167,14 +175,14 @@ print(f"\nADPLL vs SSPLL:  (6/8)^0.25 = {(6/8)**0.25:.3f}x the jitter,"
       f"  sqrt(8/6) = {np.sqrt(8/6):.3f}x the bandwidth")
 # prints:  LSB =  20.0 ps  -&gt;  sigma_in =  136.1 fs   (halve LSB -&gt; halve floor: 136.1 -&gt; 68.0 fs)
 #          LSB =  15.0 ps  -&gt;  sigma_in =  102.1 fs ;  LSB =  4.0 ps -&gt; 27.2 fs ; LSB = 1.0 ps -&gt; 6.8 fs
-#          Fixed-BW VCO transfer:  K_adpll = 0.141*sqrt(f0/fBW) = 11.97  (= K_conv, exactly)
-#            sigma_PLL,VCO = K * sigma_c2c = 359 fs  at sigma_c2c = 30 fs
+#          Fixed-BW VCO transfer:  K_adpll = 0.141*sqrt(f0/f_c) = 1.128  (f_c = 225 MHz, mid-pack)
+#            sigma_PLL,VCO = K * sigma_c2c = 33.9 fs  at sigma_c2c = 30 fs
 #          conv (CP) : G =  1.0  f_BW,opt =  11.97 MHz   sigma_total,min =  207.6 fs
 #          sspll     : G =  6.0  f_BW,opt =  29.32 MHz   sigma_total,min =  132.6 fs
 #          adpll (TDC): G =  8.0  f_BW,opt =  33.85 MHz   sigma_total,min =  123.4 fs
 #          ADPLL vs SSPLL:  (6/8)^0.25 = 0.931x the jitter,  sqrt(8/6) = 1.155x the bandwidth</code></pre>
 
-<h2>3. 誠實的重點：在固定頻寬下，ADPLL 就是那個傳統迴路</h2>
+<h2>3. 誠實的重點：一道數位 pipeline-latency 稅限制了穩定頻寬</h2>
 
 <p>回想整個網站的主軸。每個迴路都對 VCO/DCO 相位施加一個一階高通，並具有一個等效轉角
 $f_{c,\mathrm{arch}}$，而殘餘輸出 VCO 抖動為</p>
@@ -182,47 +190,55 @@ $f_{c,\mathrm{arch}}$，而殘餘輸出 VCO 抖動為</p>
 $$ \sigma_{\mathrm{PLL,VCO,arch}} = K_{\mathrm{arch}}\,\sigma_{\mathrm{VCO,c2c}},
    \qquad K_{\mathrm{arch}} = \frac{1}{\sqrt{16\pi}}\sqrt{\frac{f_0}{f_{c,\mathrm{arch}}}}. $$
 
-<p>對於 ADPLL，DCO 抑制轉角就只是迴路頻寬——與傳統情況完全一樣：
-$f_{c,\mathrm{adpll}}=f_{\mathrm{BW}}$。數位 filter 實現的是與類比 loop filter 相同的
-proportional-plus-integral 響應；迴路只能以其頻寬所允許的速度作用於 DCO；把相位<em>量測</em>變成數位
-且更乾淨，並不會移動那個轉角。所以主公式逐位元地返回那個傳統值：</p>
+<p>對於 ADPLL，DCO 抑制轉角是它的<em>受延遲限制之最大穩定頻寬</em>。
+數位 filter 實現的是與類比 loop filter 相同的 proportional-plus-integral 響應，但那條 pipelined
+TDC→filter→DCO 資料路徑插入了一道類比迴路不必付的延遲：每參考一次的取樣（半個參考週期，
+$T_{\mathrm{ref}}/2$）外加一道 pipeline 時脈的架構 latency $L=1.50\,T_{\mathrm{ref}}$，給出
+$T_d=T_{\mathrm{ref}}(0.5+L)$。過量相位滯後 $\propto f_c\,T_d$ 侵蝕相位裕度，並把閉迴路 peaking
+推向不穩定，超過
+$f_{c,\max}=(52^\circ-7^\circ)/(360^\circ\,T_d)\approx225$ MHz（見<a href="23-latency-peaking.zh.html">第 23 章</a>）。
+所以這個轉角<em>並非</em>一個免費的 2-MHz 設計選擇；它被釘在延遲牆上，而主公式返回一個中段班值：</p>
 
 <div class="note">
-  <span class="callout-t">數值演練——標準點上的 $K$（一步一步的算術）</span>
-  <p style="margin:.2em 0 0">在 $f_0=14.4$ GHz、$f_{\mathrm{BW}}=2$ MHz 下：
-  $$ \frac{f_0}{f_{\mathrm{BW}}}=\frac{14.4\times10^{9}}{2\times10^{6}}=7200,\qquad
-     \sqrt{7200}=84.85,\qquad \frac{1}{\sqrt{16\pi}}=\frac{1}{7.090}=0.1410, $$
-  $$ K_{\mathrm{adpll}}=0.1410\times84.85=11.97=K_{\mathrm{conv}}, $$
+  <span class="callout-t">數值演練——受延遲限制轉角上的 $K$（一步一步的算術）</span>
+  <p style="margin:.2em 0 0">在 $f_0=14.4$ GHz、$f_c=225$ MHz（受延遲限制之最大穩定頻寬）下：
+  $$ \frac{f_0}{f_c}=\frac{14.4\times10^{9}}{225\times10^{6}}=64.0,\qquad
+     \sqrt{64.0}=8.00,\qquad \frac{1}{\sqrt{16\pi}}=\frac{1}{7.090}=0.1410, $$
+  $$ K_{\mathrm{adpll}}=0.1410\times8.00=1.128, $$
   而在 $\sigma_{\mathrm{VCO,c2c}}=30$ fs 下，輸出 VCO 抖動為
-  $\sigma_{\mathrm{PLL,VCO}}=11.97\times30\ \text{fs}=359\ \text{fs}$——在固定頻寬下，與傳統迴路
-  完全相同。固定頻寬下相對於傳統的比值正好是 $1.00$。引擎同意：
-  <code>PLL.kArch('adpll',{})</code> $=11.97$、<code>PLL.fcArch('adpll',{})</code> $=2$ MHz
-  $=f_{\mathrm{BW}}$、<code>PLL.sigmaVco('adpll',{})</code> $=359$ fs。</p>
+  $\sigma_{\mathrm{PLL,VCO}}=1.128\times30\ \text{fs}=33.9\ \text{fs}$——中段班，與 DTC fractional-N
+  迴路同屬一個數位延遲等級（$K=1.128$），遠高於傳統迴路的 $0.618$，因為數位 pipeline 耗掉頻寬。
+  引擎同意：
+  <code>PLL.kArch('adpll',{})</code> $=1.128$、<code>PLL.fcArch('adpll',{})</code> $=225$ MHz
+  $=f_{c,\max}$、<code>PLL.sigmaVco('adpll',{})</code> $=33.9$ fs。</p>
 </div>
 
 <div class="warnbox">
   <span class="callout-t">常見誤解</span>
   <p style="margin:.2em 0 0">「全數位」聽起來像是一次全面升級，所以很容易期待一個很小的 $K$——一個直接
-  的 VCO 雜訊勝出。它<em>不</em>在那裡。在固定頻寬下，ADPLL 的 DCO 高通與傳統 PLL 逐位元相同：
-  $K_{\mathrm{adpll}}=11.97$、比值 $1.00$、標準點上 $\sigma=359$ fs。走向數位本身並不會把振盪器
-  phase noise 抑制得更猛。它的好處是輸入端的 noise-source swap（第 2 節），而且只在<em>最佳</em>頻寬下
-  顯現（第 5 節）——這正是 <a href="04-sspll.zh.html">SSPLL</a> 與
+  的 VCO 雜訊勝出。它<em>不</em>在那裡。走向數位在 VCO 軸上其實是<em>付出代價</em>：pipeline latency
+  把穩定頻寬封頂在 $225$ MHz，所以 $K_{\mathrm{adpll}}=1.128$、$\sigma=33.9$ fs——比低延遲類比迴路
+  （$K_{\mathrm{conv}}=0.618$）還差，整體只是中段班。走向數位本身並不會把振盪器
+  phase noise 抑制得更猛；它付一道延遲稅。它的好處是輸入端的 noise-source swap（第 2 節），而且只在
+  <em>最佳</em>頻寬下顯現（第 5 節）——這正是 <a href="04-sspll.zh.html">SSPLL</a> 與
   <a href="11-reference-oversampling.zh.html">參考過取樣</a>兩頁所警告的同一個陷阱。把一張漂亮的量測
   phase-noise 圖讀成固定-BW 下的 VCO 勝出，就是把輸入端的好處重複計算了。</p>
 </div>
 
-<p>下面的圖表把這個巧合具體化。我們疊上引擎對 <span class="chip c-adpll"></span>ADPLL 與
-<span class="chip c-conv"></span>傳統迴路在標準工作點的輸出相位雜訊 $L(f)$，連同共用的自由振盪
-VCO。橫跨頻帶內肩部與整個高頻尾部，這兩條輸出曲線完全疊在一起——這就是固定 BW 下相同的 DCO/VCO
-轉移函數。唯一的結構性差異是頻帶內輸入基底的性質——ADPLL 是 TDC quantization，傳統迴路是
-charge-pump noise——而在這個窄頻寬下 VCO 肩部把兩者都掩埋了，所以總量是相同的。</p>
+<p>下面的圖表把這道延遲稅具體化。我們疊上引擎對 <span class="chip c-adpll"></span>ADPLL 與
+<span class="chip c-conv"></span>傳統迴路在各自最大穩定頻寬上的輸出相位雜訊 $L(f)$，連同共用的自由
+振盪 VCO。傳統迴路較低延遲的轉角（$750$ MHz）坐落於 ADPLL 受延遲限制轉角（$225$ MHz）的<em>右側</em>，
+所以 ADPLL 的 DCO 高通較早放開自由振盪尾部——一個略高的殘餘 VCO 肩部，正是數位 pipeline 的可見代價。
+另一個結構性差異是頻帶內輸入基底的性質——ADPLL 是 TDC quantization，傳統迴路是
+charge-pump noise——而 noise-source swap 把 ADPLL 基底放得更低。</p>
 
 <div id="adpllPN" class="chart"></div>
-<p class="figcap"><b>圖 12.1 — 輸出相位雜訊，ADPLL 與傳統架構在 $f_{\mathrm{BW}}=2$ MHz 下。</b>
+<p class="figcap"><b>圖 12.1 — 輸出相位雜訊，ADPLL 與傳統架構在各自最大穩定頻寬下。</b>
 實線：來自 <code>PLL.phaseNoise('adpll',{})</code> 與
-<code>PLL.phaseNoise('conv',{})</code> 的完整輸出 $L(f)$——這兩條曲線<em>重合</em>，因為在固定 BW 下
-DCO/VCO 高通轉角、頻帶內肩部與自由振盪尾部（灰色點線）都相同。頻帶內輸入基底僅在<em>來源</em>上不同
-（TDC quantization vs CP current noise），在這個 BW 下位準並無不同；虛線軌跡展示在套用 noise-source
+<code>PLL.phaseNoise('conv',{})</code> 的完整輸出 $L(f)$——ADPLL 高通轉角（$f_c=225$ MHz）坐落於傳統
+轉角（$f_c=750$ MHz）的左側，因為數位 pipeline latency 限制了穩定頻寬，所以 ADPLL 留下一個略高的 VCO
+肩部；自由振盪尾部（灰色點線）為共用。頻帶內輸入基底在<em>來源</em>上不同
+（TDC quantization vs CP current noise）；虛線軌跡展示在套用 noise-source
 swap 之後，ADPLL 的輸入基底坐落於傳統基底之下 $10\log_{10}G_{\mathrm{ADPLL}}$ dB 處。菱形標出在
 $f_{\mathrm{ref}}$ 偏移處的 $-60$-dBc reference spur（引擎 <code>adpllSpur_dBc</code>）。x 軸為對數
 刻度。</p>
@@ -256,8 +272,9 @@ $$ S_{x,\mathrm{VCO}}(f) = \frac{D}{(2\pi f)^2},\qquad
    S_{\phi,\mathrm{VCO}}(f) = (2\pi f_0)^2 S_{x,\mathrm{VCO}}(f) = \frac{(2\pi f_0)^2 D}{(2\pi f)^2}, $$
 
 <p>這就是經典的 $1/f^2$ 斜率，其位準由單一數字 $\sigma_{\mathrm{VCO,c2c}}$ 決定。第 4 步——閉合
-數位迴路並積分。TDC／數位 filter 路徑只作用於輸入分支，所以 DCO 抑制轉角恰好停在傳統迴路放置它之處，
-$f_{c,\mathrm{adpll}}=f_{\mathrm{BW}}$。把自由振盪頻譜通過高通——高通的零點 $f^2$ 在低頻處抵消
+數位迴路並積分。DCO 抑制轉角停在迴路受延遲限制之最大穩定頻寬，
+$f_{c,\mathrm{adpll}}=f_{c,\max}=225$ MHz——數位 pipeline latency 把它封頂在那裡。把自由振盪頻譜
+通過高通——高通的零點 $f^2$ 在低頻處抵消
 $1/f^2$ 隨機漫步的發散，只留下一個純粹的反正切：</p>
 
 $$ \sigma_{\mathrm{PLL,VCO}}^2
@@ -269,24 +286,24 @@ $$ \sigma_{\mathrm{PLL,VCO}}^2
 <p>第 5 步——代入 $D=\tfrac12\sigma_{\mathrm{VCO,c2c}}^2 f_0$ 並取平方根：</p>
 
 $$ \boxed{\;K_{\mathrm{adpll}}
-   =\frac{1}{\sqrt{16\pi}}\sqrt{\frac{f_0}{f_{\mathrm{BW}}}}
-   =0.141\sqrt{\frac{14.4\ \mathrm{GHz}}{2\ \mathrm{MHz}}}
-   =11.97 = K_{\mathrm{conv}}\;} $$
+   =\frac{1}{\sqrt{16\pi}}\sqrt{\frac{f_0}{f_{c,\max}}}
+   =0.141\sqrt{\frac{14.4\ \mathrm{GHz}}{225\ \mathrm{MHz}}}
+   =1.128\;} $$
 
 <div class="note">
   <span class="callout-t">數值演練——同一條鏈，全用數字</span>
   <p style="margin:.2em 0 0">
   $\sigma_T = 30\ \text{fs}/\sqrt2 = 21.21\ \text{fs}$。&ensp;
   $D = (21.21\times10^{-15})^2\times14.4\times10^{9} = 6.48\times10^{-18}\ \text{s}$。&ensp;
-  $\sigma^2 = D/(8\pi f_{\mathrm{BW}}) = 6.48\times10^{-18}/(8\pi\times2\times10^{6})
-  = 1.29\times10^{-25}\ \text{s}^2$
-  $\Rightarrow \sigma = 359\ \text{fs} = 11.97\times30\ \text{fs}$。手算的鏈、閉合式，以及引擎的
-  <code>PLL.sigmaVco('adpll',{})</code>，三者落在同一個數字上——而且和傳統迴路落在同一個數字上，因為
-  轉角相同。</p>
+  $\sigma^2 = D/(8\pi f_{c,\max}) = 6.48\times10^{-18}/(8\pi\times225\times10^{6})
+  = 1.15\times10^{-27}\ \text{s}^2$
+  $\Rightarrow \sigma = 33.9\ \text{fs} = 1.128\times30\ \text{fs}$。手算的鏈、閉合式，以及引擎的
+  <code>PLL.sigmaVco('adpll',{})</code>，三者落在同一個數字上——一個中段班值，因為數位 pipeline
+  latency 把轉角釘在 $225$ MHz，而非一個更快的轉角。</p>
 </div>
 
-<p>所以在固定頻寬下，全數位 PLL 對 VCO 雜訊產生<strong>無任何直接改變</strong>：它相對於傳統的比值
-正好是 $1.00$。它能贏的一切，都贏在輸入端與頻寬上——而下一節正是從這裡接手。</p>
+<p>所以在固定頻寬下，全數位 PLL 在 VCO 軸上<strong>失分</strong>：它的 $K=1.128$ 高於低延遲類比
+迴路，被數位 pipeline latency 懲罰。它能贏的一切，都贏在輸入端與頻寬上——而下一節正是從這裡接手。</p>
 
 <h2>5. 真正的回報：更乾淨的輸入把最佳頻寬往外推</h2>
 
@@ -367,9 +384,12 @@ $G_{\mathrm{ADPLL}}=30$ 也只搆到 $\approx89$ fs——仍在直接作用於 V
 <p>第 10 頁的 <a href="10-dtc-fractional-n.zh.html">DTC quantization-noise-cancellation fractional-N
 PLL</a> 在結構上就是一個加了一塊 kernel 的 ADPLL：一個 digital-to-time converter，它預測已知的
 divider-error 序列，並在 TDC 量測殘量之前於時域中把它減去。DTC 是 TDC 的對偶——time-to-digital
-變成 digital-to-time——而它自然地活在同一條數位迴路裡。那個抵消移除了 ΔΣ 的 BW 上限，並讓轉角搆到
-$\approx f_{\mathrm{REF}}/4$，這正是為何 DTC fractional-N PLL 達到 $K\approx0.564$，而樸素的 ADPLL
-坐在 $11.97$。樸素的 ADPLL 是底盤；DTC kernel 是讓它成為紀錄級 fractional-N 合成器的引擎。</p>
+變成 digital-to-time——而它自然地活在同一條數位迴路裡。兩條迴路共用相同的數位 pipeline latency
+（$L=1.50\,T_{\mathrm{ref}}$、$f_c=225$ MHz），所以在裸 VCO 軸上它們在 $K=1.128$ 處打平。DTC
+抵消所買到的是在<em>輸入</em>軸上：它移除 ΔΣ 的 BW 上限，並抵消那原本會逼出遠更窄頻寬的
+divider-modulation 雜訊，這正是為何 DTC fractional-N PLL 達到它強勁的最佳-BW 總量 $67.7$ fs，而
+樸素的 ADPLL 坐在 $123.4$ fs。樸素的 ADPLL 是底盤；DTC kernel 是讓它成為紀錄級 fractional-N
+合成器的引擎。</p>
 
 <div class="key">
   <span class="callout-t">為何「數位」值得，超越雜訊預算之外</span>
@@ -402,18 +422,19 @@ $\approx f_{\mathrm{REF}}/4$，這正是為何 DTC fractional-N PLL 達到 $K\ap
 
 <h2>8. 在十三種架構中的位置</h2>
 
-<p>在標準的<em>固定</em>比較下，主公式僅以 $f_{c,\mathrm{arch}}$ 排名，而 ADPLL 在 $K$ 階梯的頂端
-追平輸入端家族：$K=11.97$，與 conv、sspll、ospll 及 bbpll 同樣的 $f_{\mathrm{BW}}$ 轉角。完整的排序
+<p>在標準的<em>固定</em>比較下，主公式以各迴路受延遲限制之最大穩定頻寬 $f_{c,\mathrm{arch}}$ 排名，
+而 ADPLL 落在<em>中段班</em>：$K=1.128$，與 DTC fractional-N 迴路同樣的 $225$-MHz 轉角，因為兩者付
+相同的數位 pipeline-latency 稅（$L=1.50\,T_{\mathrm{ref}}$）。完整的排序，最佳（最低 $K$）在前
 （SPEC §9）：
-<b>FIR-FracN ≈ DTC-FracN &lt; Cascaded &lt; MDLL &lt; ILCM &lt; InjPLL ≪ FPEC ≲ AFPLL ≪ SSPLL ≈ OSPLL ≈ ADPLL ≈
-BangBang ≈ 傳統。</b></p>
+<b>Cascaded &lt; FPEC &lt; AFPLL &lt; 傳統 = SSPLL &lt; OSPLL &lt; FIR-FracN &lt; MDLL &lt;
+DTC-FracN = ADPLL &lt; BangBang &lt; ILCM &lt; InjPLL。</b></p>
 
 <div id="adpllK" class="chart"></div>
 <p class="figcap"><b>圖 12.4 — 固定頻寬下的 VCO 抖動比 $K$，十三種架構全覽。</b>
-來自 <code>PLL.jitterRatioTable</code> 在標準點。ADPLL（mauve）坐落在
-$11.97$ 群集中，與 conv、sspll、ospll 及 bbpll 為伍——在固定頻寬下它們全都共用傳統的 VCO 轉移函數。
-fractional-N 那一對（FIR、DTC）以 $0.564$ 並列最低，cascaded 迴路為 $0.892$，而直接作用於 VCO 的
-架構（MDLL、ILCM、注入鎖定）位於兩者之間。輸入端群集的勝出只在最佳頻寬下出現
+來自 <code>PLL.jitterRatioTable</code> 在各迴路最大穩定頻寬。ADPLL（mauve）坐落在
+中段班 $K=1.128$，與 DTC fractional-N 迴路打平——兩條數位 pipeline 共用相同的 $225$-MHz 受延遲限制
+轉角。cascaded 迴路以 $0.437$ 最低，低延遲類比迴路（FPEC、AFPLL、conv/sspll）緊隨，而重置／注入
+迴路（MDLL、ILCM、注入鎖定）坐在高端。輸入端群集的勝出只在最佳頻寬下出現
 （<a href="17-optimum-bandwidth.zh.html">第 17 頁</a>）。</p>
 <div class="readout" id="adpllKreadout">computing engine values…</div>
 
@@ -457,9 +478,10 @@ fractional-N 那一對（FIR、DTC）以 $0.564$ 並列最低，cascaded 迴路�
 <div class="key">
   <span class="callout-t">全數位 PLL 最終結論卡（SPEC §11）</span>
   <ul style="margin:.3em 0 0">
-  <li><b>固定 BW 下的 $K$：</b>$0.141\sqrt{f_0/f_{\mathrm{BW}}}\approx\mathbf{11.97}$——追平傳統
-  （標準點上 $\sigma=359$ fs）。拓樸是全數位的，但 VCO 軸機制是傳統的；ADPLL <em>並非</em>一個直接的
-  VCO 雜訊抑制器。</li>
+  <li><b>固定 BW 下的 $K$：</b>$0.141\sqrt{f_0/f_{c,\max}}\approx\mathbf{1.128}$ 於受延遲限制轉角
+  $f_c=225$ MHz（$\sigma=33.9$ fs）——中段班，與 DTC fractional-N 迴路打平且高於低延遲類比迴路，
+  因為數位 pipeline latency（$L=1.50\,T_{\mathrm{ref}}$）把穩定頻寬封頂。ADPLL <em>並非</em>一個
+  直接的 VCO 雜訊抑制器。</li>
   <li><b>最佳 BW 下的 $F$：</b>$\sqrt2(AB/G_{\mathrm{ADPLL}})^{1/4}\approx\mathbf{123.4}$ fs 於
   $f_{\mathrm{BW,opt}}\approx33.2$ MHz——輸入係數被 $G_{\mathrm{ADPLL}}=8$ 削減，勝過
   SSPLL（$132.6$ fs）；仍落在過取樣迴路（$111.5$ fs）與每一種直接作用於 VCO 的架構之後。</li>
@@ -475,13 +497,14 @@ fractional-N 那一對（FIR、DTC）以 $0.564$ 並列最低，cascaded 迴路�
   </ul>
 </div>
 
-<p style="margin-top:1.6em">所以全數位 PLL 是一場拓樸革命，但在 VCO 抑制軸上，它是一個喬裝的傳統
-迴路：在標準點 $K_{\mathrm{adpll}}=K_{\mathrm{conv}}=11.97$，固定頻寬下 $\sigma=359$ fs。它的勝出是
+<p style="margin-top:1.6em">所以全數位 PLL 是一場拓樸革命，但在 VCO 抑制軸上，它其實<em>付出</em>一道
+數位 pipeline-latency 稅：在受延遲限制之最大穩定頻寬 $f_c=225$ MHz，$K_{\mathrm{adpll}}=1.128$、
+$\sigma=33.9$ fs——中段班，與 DTC fractional-N 迴路打平。它的勝出是
 輸入端的 noise-source swap——charge-pump-current noise 出，TDC quantization noise 入——一個精細的
 TDC 把它推到 $G_{\mathrm{ADPLL}}=8$，把最佳值重新定位到 $33.2$ MHz / $123.4$ fs 並勝過 SSPLL。它
 持久的重要性是作為那個天生承載 <a href="10-dtc-fractional-n.zh.html">DTC fractional-N PLL</a> 的
 數位平台。把它與它的 VCO 軸雙生子<a href="03-conventional-pll.zh.html">傳統 PLL</a> 直接對照，看它在
-<a href="16-fixed-bandwidth.zh.html">固定頻寬</a>下（在那裡它追平 conv）以及在
+<a href="16-fixed-bandwidth.zh.html">固定頻寬</a>下（在那裡數位延遲稅把它排在 conv 之後）以及在
 <a href="17-optimum-bandwidth.zh.html">最佳頻寬</a>下（在那裡它勝過 SSPLL）被排名，在
 <a href="19-simulator.zh.html">互動式模擬器</a>中掃描它的 TDC noise-source-swap 因子與 reference
 spur，並在 <a href="20-appendix.zh.html">附錄</a>中找到每一條方程式。接下來，
@@ -660,7 +683,7 @@ spur，並在 <a href="20-appendix.zh.html">附錄</a>中找到每一條方程�
       text: rows.map(function (r) { return r.K.toFixed(r.K < 1 ? 3 : 2); }).reverse(),
       textposition: 'outside', cliponaxis: false
     }], {
-      x: { title: 'K = σ_PLL,VCO / σ_VCO,c2c   (fixed f_BW = 2 MHz)' }, y: {},
+      x: { title: 'K = σ_PLL,VCO / σ_VCO,c2c   (at each loop max stable BW)' }, y: {},
       showlegend: false, margin: { l: 180, r: 46, t: 12, b: 46 }
     });
     var ro = document.getElementById('adpllKreadout');
@@ -668,9 +691,9 @@ spur，並在 <a href="20-appendix.zh.html">附錄</a>中找到每一條方程�
       var k = PLL.kArch('adpll', {}), kc = PLL.kArch('conv', {});
       var opt = PLL.optimumBW('adpll', {});
       ro.innerHTML =
-        "<div class='r'><b>" + k.toFixed(2) + "</b><span>K_adpll (PLL.kArch), corner f_c = f_BW = " + (PLL.fcArch('adpll', {}) / 1e6).toFixed(0) + " MHz</span></div>" +
-        "<div class='r'><b>" + (PLL.sigmaVco('adpll', {}) * 1e15).toFixed(0) + " fs</b><span>σ_PLL,VCO,adpll = K·σ_c2c at σ_c2c = 30 fs — equals conv exactly</span></div>" +
-        "<div class='r'><b>" + (k / kc).toFixed(2) + "×</b><span>vs conventional (K_conv = " + kc.toFixed(2) + ") — an exact tie at fixed BW</span></div>" +
+        "<div class='r'><b>" + k.toFixed(3) + "</b><span>K_adpll (PLL.kArch), latency-limited corner f_c = " + (PLL.fcArch('adpll', {}) / 1e6).toFixed(0) + " MHz</span></div>" +
+        "<div class='r'><b>" + (PLL.sigmaVco('adpll', {}) * 1e15).toFixed(1) + " fs</b><span>σ_PLL,VCO,adpll = K·σ_c2c at σ_c2c = 30 fs — mid-pack, digital pipeline latency L = 1.50</span></div>" +
+        "<div class='r'><b>" + (k / kc).toFixed(2) + "×</b><span>vs conventional (K_conv = " + kc.toFixed(3) + ") — the digital latency tax over the low-latency analog loop</span></div>" +
         "<div class='r'><b>" + (opt.fBWopt / 1e6).toFixed(1) + " MHz / " + (opt.sigmaTotalMin * 1e15).toFixed(1) + " fs</b><span>optimum-BW point, PLL.optimumBW('adpll') — beats sspll's 132.6 fs (§8)</span></div>";
     }
   })();

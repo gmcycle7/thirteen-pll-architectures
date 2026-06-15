@@ -219,7 +219,9 @@ VCO-suppression corner 背後的穩定性上限，也是為何 <a href="07-mdll.
 <a href="08-injection-locked.zh.html">injection-locked</a> 架構能達到寬廣的雜訊 corner——靠的是<em>把
 sampled 迴路拋在身後</em>（一次 reset 或一記 injection pull，而非一個迴路）。在
 <a href="19-simulator.zh.html">模擬器</a>裡親手驅動 loop bandwidth，並在<a href="20-appendix.zh.html">附錄</a>
-裡找到每一個轉移函數。</p>
+裡找到每一個轉移函數。此處推導的取樣 delay 只是地板：<a href="23-latency-peaking.zh.html">第 23 頁</a>在其上
+添加<b>架構 latency</b>（$T_d=T_{\mathrm{ref}}(0.5+L)$），並說明 digital pipeline delay 如何把同一道牆從
+$f_{\mathrm{ref}}/3.5$ 內推至 $f_{\mathrm{ref}}/14$——使迴路峰起並排定了各架構。</p>
 
 <!-- ===== shared script stack (identical on every page) ===== -->
 <script src="vendor/plotly/plotly.min.js" charset="utf-8"></script>

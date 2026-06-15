@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Injection-locked PLL deep dive (Lee & Wang 2009 JSSC) at the canonical 14.4-GHz, N=4 point: subharmonic injection, noise shaping, lock range f_L = 90.7 MHz, Adler model, pseudo-locking, PVT tolerance, and the Monte-Carlo-verified K_inj = 1.78 model.">
+<meta name="description" content="Injection-locked PLL deep dive (Lee & Wang 2009 JSSC) at the canonical 14.4-GHz, N=4 point: subharmonic injection, noise shaping, lock range f_L = 90.7 MHz, Adler model, pseudo-locking, PVT tolerance, and the Monte-Carlo-verified K_inj = 1.777 model.">
 <link rel="icon" href="favicon.svg">
 <title>Injection-Locked PLL Deep Dive — Lee 2009 JSSC | Thirteen PLL Architectures</title>
 <link rel="stylesheet" href="vendor/katex/katex.min.css">
@@ -164,20 +164,22 @@ paper's chip-A measurement — §12).</p>
 <p><a href="03-conventional-pll.html">Page 3</a> showed the high-frequency trap: the VCO contribution
 $\sigma_{\mathrm{PLL,VCO}}=0.141\sqrt{f_0/f_{\mathrm{BW}}}\;\sigma_{\mathrm{VCO,c2c}}$ falls only as
 $f_{\mathrm{BW}}^{-1/2}$, while widening the loop admits more input-referred noise
-($\sigma_{\mathrm{in}}\propto\sqrt{f_{\mathrm{BW}}}$, multiplied by $N$) and burns stability margin
-against the $f_{\mathrm{BW}}\lesssim f_{\mathrm{ref}}/20$ limit. At our canonical point that cap is
-$180$ MHz — generously above $f_L$, so at $N=4$ stability is <em>not</em> what stops you. Input noise
+($\sigma_{\mathrm{in}}\propto\sqrt{f_{\mathrm{BW}}}$, multiplied by $N$) and burns phase margin
+against the loop's <b>latency-limited maximum stable bandwidth</b> (once-per-reference sampling plus
+architecture delay — Ch22/Ch23). For a conventional loop that wall sits at $f_{c,\mathrm{conv}}=750$ MHz
+— generously above $f_L$, so at $N=4$ stability is <em>not</em> what stops you. Input noise
 is. Injection extends the VCO-suppression corner to $f_L\gg f_{\mathrm{BW}}$ <b>without touching the
-loop</b>: no extra PFD/CP noise admitted (inside $f_L$ that noise is suppressed too), no stability
+loop</b>: no extra PFD/CP noise admitted (inside $f_L$ that noise is suppressed too), no phase
 margin spent, and the loop bandwidth stays wherever frequency tracking wants it. (Page 9's
 <a href="09-fir-fractional-n.html">FIR fractional-N PLL</a> takes the opposite route: it removes the
-ΔΣ cap so the loop itself can run at $f_{\mathrm{REF}}/4$.)</p>
+ΔΣ cap so the loop itself can run wide — though it too is ultimately latency-limited, $f_c=321$ MHz.)</p>
 
 <div class="note">
   <span class="callout-t">WORKED EXAMPLE — try to buy the same corner with bandwidth</span>
   <p style="margin:.2em 0 0">Suppose a conventional loop tried to place its corner at the injection's
-  $f_L=90.7$ MHz (legal here, since $90.7&lt;180$ MHz). The VCO residual would indeed match the
-  injection-locked PLL: $K=0.141\sqrt{14.4\times10^9/90.7\times10^6}=1.78$, i.e. $53.3$ fs. But the
+  $f_L=90.7$ MHz (legal here, since $90.7&lt;750$ MHz, conv's latency-limited maximum stable bandwidth).
+  The VCO residual would indeed match the
+  injection-locked PLL: $K=0.141\sqrt{14.4\times10^9/90.7\times10^6}=1.777$, i.e. $53.3$ fs. But the
   input-referred noise scales as $\sigma_{\mathrm{in}}=60\,\mathrm{fs}\times\sqrt{f_{\mathrm{BW}}/2\,\mathrm{MHz}}
   =60\times\sqrt{45.4}=404$ fs, so the total is $\sqrt{53.3^2+404^2}\approx408$ fs — worse than doing
   nothing clever. The engine's true conventional optimum is $f_{\mathrm{BW,opt}}=11.6$ MHz
@@ -474,23 +476,28 @@ $K_{\mathrm{inj}}$ and the discrete AR model, SPEC §3.3.)</p>
   <span class="callout-t">WORKED EXAMPLE — $K_{\mathrm{inj}}$ at the canonical point, three ways</span>
   <ul style="margin:.2em 0 0">
     <li><b>Master formula:</b> $K_{\mathrm{inj}}=0.141\sqrt{14.4\times10^9/90.7\times10^6}
-        =0.141\sqrt{159}=0.141\times12.6=\mathbf{1.78}$, so
-        $\sigma_{\mathrm{PLL,VCO,inj}}=1.78\times30=\mathbf{53.3}$ <b>fs</b>.</li>
+        =0.141\sqrt{159}=0.141\times12.6=\mathbf{1.777}$, so
+        $\sigma_{\mathrm{PLL,VCO,inj}}=1.777\times30=\mathbf{53.3}$ <b>fs</b>.</li>
     <li><b>Direct integral:</b> $\sigma^2=D/(8\pi f_L)=6.48\times10^{-18}/(8\pi\times90.7\times10^6)
         =6.48\times10^{-18}/2.28\times10^9=2.84\times10^{-27}\ \mathrm{s^2}$ →
         $\sigma=53.3$ fs. Same number — the snippet below reproduces it numerically.</li>
-    <li><b>Against conventional:</b> $K_{\mathrm{conv}}=0.141\sqrt{14.4\times10^9/2\times10^6}
-        =0.141\times84.85=11.97$ (σ = 359 fs); so the injection corner buys
-        $K_{\mathrm{inj}}/K_{\mathrm{conv}}=\mathbf{0.148}$ — a <b>6.7×</b> reduction of the VCO
-        contribution at the same loop bandwidth, the fifth-lowest of the thirteen architectures
-        (only the two fractional-N PLLs' $K=0.564$ — FIR and DTC — the cascaded PLL's $K=0.892$, and the MDLL's $K=1.00$ are lower at $N{=}4$).</li>
+    <li><b>Against conventional (at its own max stable bandwidth):</b> a conventional loop is
+        latency-limited at $f_{c,\mathrm{conv}}=750$ MHz, where
+        $K_{\mathrm{conv}}=0.141\sqrt{14.4\times10^9/750\times10^6}=0.141\times4.38=\mathbf{0.618}$
+        (σ = 18.5 fs). The injection corner $f_L=90.7$ MHz is <em>narrower</em> than that latency
+        wall, so on the pure VCO-suppression axis injection actually does <b>worse</b>:
+        $K_{\mathrm{inj}}/K_{\mathrm{conv}}=1.777/0.618=\mathbf{2.88}$. Injection sits near the
+        <em>bottom</em> of the fixed-BW VCO ranking — twelfth of thirteen, below only the ILCM
+        ($K=1.257$) — because its mechanism corner $f_L$ does not scale with how fast the loop could
+        sample. Its real win is on the optimum-BW axis (§10, Page 17), where input noise, not the
+        latency wall, sets the operating point.</li>
   </ul>
   <p style="margin:.3em 0 0">The discrete AR(1) at the same lock range gives
   $K=\sqrt{N/(2a_{\mathrm{inj}}(2-a_{\mathrm{inj}}))}=2.62$ (78.6 fs) — a fixed factor
   $2/\sqrt{2-a_{\mathrm{inj}}}=1.47$ above the continuous form. Same $\sqrt{f_0/f_L}$ scaling, O(1)
   constant apart: the documented continuous-HP vs discrete-AR gap (SPEC §3.3), verified below. The
-  site's fixed-bandwidth tables quote the continuous $K_{\mathrm{inj}}=1.78$ for all thirteen architectures
-  consistently.</p>
+  site's fixed-bandwidth tables quote the continuous $K_{\mathrm{inj}}=1.777$ for the injection-locked
+  PLL — and each architecture's $K$ evaluated at its own latency-limited maximum stable bandwidth.</p>
 </div>
 
 <pre><code>import numpy as np
@@ -505,8 +512,8 @@ var = np.trapezoid(H2*Sx, f)               # (np.trapz on NumPy &lt; 2)
 print(f"numerical : sigma = {np.sqrt(var)*1e15:.2f} fs, K = {np.sqrt(var)/sig_c2c:.3f}")
 print(f"closed    : sigma = {np.sqrt(D/(8*np.pi*fL))*1e15:.2f} fs,"
       f" K = 0.141*sqrt(f0/fL) = {np.sqrt(f0/(16*np.pi*fL)):.3f}")
-print(f"vs conventional K = {np.sqrt(f0/(16*np.pi*2e6)):.2f} at f_BW = 2 MHz")
-# prints: 53.30 fs / K = 1.777 (both), conventional K = 11.97
+print(f"vs conventional K = {np.sqrt(f0/(16*np.pi*750e6)):.3f} at its max stable BW = 750 MHz")
+# prints: 53.30 fs / K = 1.777 (both), conventional K = 0.618
 </code></pre>
 
 <div class="key">
@@ -593,14 +600,15 @@ versus the AR(1) steady state ($\sigma^2=N\sigma_T^2/(a_{\mathrm{inj}}(2-a_{\mat
 at our $a_{\mathrm{inj}}=0.158$). (4) <b>Injection locking must NOT be modeled as an ideal reset</b>:
 the soft pull leaves a residual that only approaches $\sigma_T\sqrt N=42.4$ fs as
 $a_{\mathrm{inj}}\to1$ — still 27% above the reset floor, as Fig. 8.3 and the Monte-Carlo note show.
-In the site's fixed-bandwidth $K$ table the two end up as the lowest integer-$N$ pair —
-$K_{\mathrm{mdll}}=1.00$ vs $K_{\mathrm{inj}}=1.78$ at $N{=}4$; only the two fractional-N PLLs'
-$K=0.564$ — the <a href="09-fir-fractional-n.html">FIR fractional-N PLL</a> and the
-<a href="10-dtc-fractional-n.html">DTC fractional-N PLL</a> — sit below them, because the FIR (or the DTC's
-time-domain cancellation) removes the ΔΣ cap so the loop itself can run at $f_{\mathrm{REF}}/4$ — and the ≈1.78× gap is nearly
-$N$-independent, since $K_{\mathrm{mdll}}=\tfrac12\sqrt N$ grows with $N$ directly while
-$K_{\mathrm{inj}}$ grows as $\sqrt N$ too, through the Eq.-7 shrinkage $f_L\propto1/N$: raising
-$N$ never lets the soft pull overtake the reset. The full MDLL story is <a href="07-mdll.html">Page 7</a>.</p>
+In the site's fixed-bandwidth $K$ table — where every architecture is evaluated at its own
+latency-limited maximum stable bandwidth — the MDLL sits on its reset corner at $f_{\mathrm{ref}}$
+($K_{\mathrm{mdll}}=1.00$) while injection sits on its lock-range mechanism corner $f_L=90.7$ MHz
+($K_{\mathrm{inj}}=1.777$); both are <em>mechanism</em> corners with no divider-modulation path, so
+neither benefits from how fast a loop could sample, and they land near the bottom of the ranking
+(MDLL ninth, injection twelfth of thirteen). The ≈1.78× gap between them is nearly $N$-independent,
+since $K_{\mathrm{mdll}}=\tfrac12\sqrt N$ grows with $N$ directly while $K_{\mathrm{inj}}$ grows as
+$\sqrt N$ too, through the Eq.-7 shrinkage $f_L\propto1/N$: raising $N$ never lets the soft pull
+overtake the reset. The full MDLL story is <a href="07-mdll.html">Page 7</a>.</p>
 
 <h2>10. Injection-Locked PLL vs SSPLL</h2>
 <div class="tablewrap"><table>
@@ -615,13 +623,16 @@ $N$ never lets the soft pull overtake the reset. The full MDLL story is <a href=
 <div class="note"><span class="callout-t">The four questions, answered</span>
 <ul style="margin:.3em 0 0">
 <li><b>(a) Is SSPLL's main advantage input-side noise reduction?</b> Yes. SSPLL removes divider noise
-and stops PD/CP noise being multiplied by $N^2$; at fixed bandwidth its VCO transfer — and therefore
-$K_{\mathrm{sspll}}=K_{\mathrm{conv}}=11.97$ — is unchanged (<a href="04-sspll.html">Page 4</a>).</li>
+and stops PD/CP noise being multiplied by $N^2$; its VCO transfer is identical to a conventional loop,
+so at its max stable bandwidth $K_{\mathrm{sspll}}=K_{\mathrm{conv}}=0.618$ (both latency-limited at
+750 MHz) is unchanged (<a href="04-sspll.html">Page 4</a>).</li>
 <li><b>(b) Does the injection-locked PLL act directly on VCO phase noise?</b> Yes — injection pulling
 is a restoring force on the VCO phase itself, $H_{\mathrm{VCO,inj}}=s/(s+\omega_{\mathrm{inj}})$.</li>
-<li><b>(c) At fixed bandwidth, who lowers the VCO contribution more directly?</b> The injection-locked
-PLL: $K_{\mathrm{inj}}=0.141\sqrt{f_0/f_L}=1.78$ vs $K_{\mathrm{sspll}}=11.97$ — a 6.7× gap, because
-the injection corner $f_L\gg f_{\mathrm{BW}}$ while SSPLL leaves the VCO corner at $f_{\mathrm{BW}}$.</li>
+<li><b>(c) Which one lowers the VCO contribution more on the fixed-BW axis?</b> SSPLL, narrowly:
+$K_{\mathrm{sspll}}=0.618$ at its 750-MHz latency wall vs $K_{\mathrm{inj}}=0.141\sqrt{f_0/f_L}=1.777$
+at the $f_L=90.7$-MHz lock range. Injection's mechanism corner is <em>narrower</em> than the loop's
+latency-limited wall, so on the pure VCO axis it loses — its real advantage is input-side suppression
+inside $f_L$ and the resulting optimum-BW total, not the fixed-BW VCO number.</li>
 <li><b>(d) Why do their optima differ at optimum bandwidth?</b> SSPLL re-optimizes on the
 <em>input-noise axis</em>: lower input noise moves the VCO/input crossover up, so its optimum loop
 bandwidth rises — the engine puts $f_{\mathrm{BW,opt}}=29.5$ MHz, $\sigma_{\mathrm{total,min}}=132.6$ fs
@@ -642,14 +653,16 @@ separately, totalling 59.4 fs. Two knobs, two different optimizers
 <tr><td>Penalty</td><td>injection spur, pseudo-locking, lock range, source noise</td><td>correction transient, switched-loop-filter artifact/glitch</td></tr>
 <tr><td>Mathematical model</td><td>Adler pulling (Eq. A1) + PLL loop, AR(1) residual</td><td>correction residue / switched-loop-filter model</td></tr>
 </tbody></table></div>
-<p>The decisive distinction: FPEC's correction is <b>loop-driven</b> — an internal mechanism reacts to
-a detected phase error and transiently widens the effective loop bandwidth, so its suppression corner
-$(1+\beta_{\mathrm{fpec}})f_{\mathrm{BW}}=10$ MHz is still a <em>loop</em> quantity tied to
-$f_{\mathrm{BW}}$ (<a href="06-fpec.html">Page 6</a>). The injection-locked PLL's suppression
-bandwidth is <b>not the loop bandwidth at all</b>: it is $f_L=90.7$ MHz — nine times wider here — set
-by the lock range and injection strength. The oscillator itself is being pulled by externally
-injected, reference-derived pulses, and the corner is limited by Eq. 7, not by loop stability. In $K$:
-$K_{\mathrm{fpec}}=5.35$ vs $K_{\mathrm{inj}}=1.78$ at the canonical point.</p>
+<p>The decisive distinction: FPEC's correction is <b>loop-driven</b> — an internal feedforward path
+reacts to a detected phase error and lets the loop run faster, so its suppression corner is still a
+<em>loop</em> quantity, but a very low-latency one ($L=0$): it pushes right up to its latency wall at
+$f_{c,\mathrm{fpec}}=900$ MHz (<a href="06-fpec.html">Page 6</a>). The injection-locked PLL's
+suppression bandwidth is <b>not a loop quantity at all</b>: it is the lock range $f_L=90.7$ MHz — set
+by injection strength and Eq. 7, with no divider-modulation path to sample faster. So here the
+loop-driven mechanism is the wider one: FPEC's 900-MHz wall is ≈10× past injection's 90.7-MHz lock
+range. In $K$: $K_{\mathrm{fpec}}=0.564$ vs $K_{\mathrm{inj}}=1.777$ at the canonical point — FPEC's
+low-latency loop suppresses the VCO harder on the fixed-BW axis. Injection's edge is on the
+optimum-BW total (§10), where input noise dominates.</p>
 
 <h2>12. Pseudo-locking, spurs, and deterministic jitter</h2>
 <p>What if the steady-state phase the loop demands exceeds $\phi_{\max}$ — the fully destructive case,
@@ -733,14 +746,18 @@ frequency are surveyed on <a href="18-modern-digital-landscape.html">Page 18</a>
   <li><b>Fixed-BW VCO ratio:</b> $K_{\mathrm{inj}}=\dfrac{1}{\sqrt{16\pi}}\sqrt{\dfrac{f_0}{f_L}}$
       with $f_L=\dfrac{\alpha_{\mathrm{inj}}}{2\pi}f_{\mathrm{ref}}$ (the §3.3 AR-pole mapping;
       exact-AR equivalent corner $f_L(2-\alpha_{\mathrm{inj}})/4$) —
-      <b>1.78</b> at the canonical point ($f_L=90.7$ MHz), 0.148× conventional, fifth-lowest of the thirteen
-      behind the two fractional-N PLLs' 0.564 (FIR and DTC), the cascaded PLL's 0.892, and the MDLL's 1.00 at $N{=}4$.</li>
+      <b>1.777</b> at the canonical point ($f_L=90.7$ MHz, $\sigma_{\mathrm{VCO}}=53.3$ fs). This
+      mechanism corner does not scale with how fast a loop could sample, so injection is
+      <b>twelfth of thirteen</b> on the fixed-BW VCO axis — below only the ILCM ($K=1.257$), and behind
+      the cascaded ($K=0.437$), low-latency analog (FPEC 0.564, AFPLL 0.592), plain analog
+      (conv = SSPLL 0.618, OSPLL 0.643), digital (FIR 0.944, MDLL 1.00, DTC = ADPLL 1.128,
+      BangBang 1.156) loops at $N{=}4$.</li>
   <li><b>Optimum-BW total:</b> $\sigma_{\mathrm{total,min,injPLL}} = F_{\mathrm{injPLL}}
       (\sigma_{\mathrm{VCO,c2c}},\sigma_{\mathrm{in}},\sigma_{\mathrm{inj}},f_{\mathrm{out}},
       f_{\mathrm{ref}},N,\omega_{\mathrm{inj}},\Delta\omega)$ — floored by
       $N\sigma_{\mathrm{inj}}=12$ fs and the spur, gated by $|\Delta\omega|&lt;\omega_L$; cannot be
-      reduced to $K\sigma_{\mathrm{c2c}}$. Engine: 59.4 fs — the lowest of the thirteen; even the two
-      fractional-N PLLs, the fixed-BW champions at $K=0.564$, total ≈67.5 fs (FIR) and ≈67.7 fs (DTC) here
+      reduced to $K\sigma_{\mathrm{c2c}}$. Engine: 59.4 fs — second only to the ILCM (45.9 fs) on the
+      optimum-BW axis; the two fractional-N PLLs total ≈67.5 fs (FIR) and ≈67.7 fs (DTC) here
       (<a href="17-optimum-bandwidth.html">Page 17</a>).</li>
   <li><b>Mechanism:</b> <span class="tag good">direct VCO reduction</span> (injection pulling), <em>plus</em>
       input-side suppression inside $f_L$.</li>
@@ -754,8 +771,11 @@ frequency are surveyed on <a href="18-modern-digital-landscape.html">Page 18</a>
 <p style="margin-top:1.6em">Drive every one of these effects yourself in the
 <a href="19-simulator.html">interactive simulator</a>, then see where the injection-locked PLL lands
 against the other twelve architectures at <a href="16-fixed-bandwidth.html">fixed bandwidth</a> and
-<a href="17-optimum-bandwidth.html">optimum bandwidth</a> — the fixed-BW VCO ordering is
-FIR-FracN ≈ DTC-FracN &lt; Cascaded &lt; MDLL &lt; ILCM &lt; InjPLL ≪ FPEC ≲ AFPLL ≪ SSPLL ≈ OSPLL ≈ ADPLL ≈ BangBang ≈ Conventional. Every equation
+<a href="17-optimum-bandwidth.html">optimum bandwidth</a> — the fixed-BW VCO ordering (each loop at
+its latency-limited maximum stable bandwidth) is
+Cascaded &lt; FPEC &lt; AFPLL &lt; Conventional = SSPLL &lt; OSPLL &lt; FIR-FracN &lt; MDLL &lt; DTC-FracN = ADPLL &lt; BangBang &lt; ILCM &lt; InjPLL,
+so injection sits next-to-last on this axis; on the optimum-BW total it rises to second (59.4 fs,
+behind the ILCM's 45.9 fs). Every equation
 on this page, and the full engine, is collected in the <a href="20-appendix.html">appendix</a>.</p>
 
 <!-- ===== shared script stack (identical on every page) ===== -->
