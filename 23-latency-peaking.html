@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Chapter 22 explained the sampling half of the bandwidth limit — the half-sample delay every PFD loop carries. This chapter generalises it: the total loop delay is T_d = T_ref·(0.5+L), the sampling delay PLUS architecture latency L·T_ref, and that delay is a phase lag −360°·f·T_d that grows without bound, unlike a pole's bounded 90°. The lag erodes phase margin linearly, which causes closed-loop PEAKING that rises then rails into oscillation; an analog loop (L≈0.1) and a digital loop (L≈1.5) at the SAME bandwidth behave completely differently because the digital pipeline (TDC readout + digital filter + DCO update, all clocked) costs whole reference cycles. The phase-margin wall moves in from f_ref/3.5 to ~f_ref/10–14 as latency grows; in the time domain a high-latency loop rings then diverges. The architecture map: cascaded sampling at f_int sits widest, the all-digital and DTC fractional-N loops sit narrowest — which is exactly why those loops anchor the bottom of the fixed-bandwidth VCO-suppression ranking despite their input-noise cleverness.">
+<link rel="icon" href="favicon.svg">
+<title>Why Latency Peaks the Loop — delay, phase margin, and the digital bandwidth tax | Thirteen PLL Architectures</title>
+<link rel="stylesheet" href="vendor/katex/katex.min.css">
+<link rel="stylesheet" href="css/site.css">
+</head>
+<body data-page="23">
+
+<!-- CONTENT -->
+<div class="crumb">Page 23 · delay → peaking → oscillation · why digital loops run narrow</div>
+<h1>Why Latency Peaks the Loop<br><span style="font-size:.6em;color:var(--ink-dim)">Delay is a phase lag linear in frequency: it erodes phase margin, peaks the closed loop, and sets the maximum stable bandwidth — analog vs digital</span></h1>
+<p class="subtitle"><a href="22-sampled-loop-limit.html">Page 22</a> isolated the irreducible half: every PFD
+loop samples its phase error once per reference period, a half-sample transport delay $e^{-sT_{\mathrm{ref}}/2}$
+whose excess lag $180^\circ\!\cdot\!(f_c/f_{\mathrm{ref}})$ caps a bare loop near $f_{\mathrm{ref}}/3.5$. But
+the sampling delay is only the floor. Every real loop adds <b>its own latency</b> on top — propagation through
+a charge pump and comparator in an analog loop, and, far worse, whole clocked reference cycles through a digital
+pipeline (TDC readout, digital loop filter, DCO word update). This chapter generalises the total delay to
+$T_d=T_{\mathrm{ref}}\,(0.5+L)$, where $L$ is the added architecture latency in reference periods, and shows what
+that extra delay does: it is a phase lag <em>linear and unbounded</em> in frequency, it eats phase margin,
+it makes the closed loop <b>peak</b> and then oscillate — and it is the entire reason a digital loop and an
+analog loop, designed for the <em>same</em> bandwidth, are not equally stable. The latency a loop carries sets
+its maximum stable bandwidth, hence its VCO suppression, hence where it lands in the
+<a href="16-fixed-bandwidth.html">fixed-bandwidth ranking</a>.</p>
+
+<div class="note">
+  <span class="callout-t">The one-sentence answer</span>
+  <p style="margin:.2em 0 0"><b>A loop corrects what it measured a moment ago; the longer ago, the less stable
+  it is.</b> Total loop delay $T_d=T_{\mathrm{ref}}(0.5+L)$ adds an excess phase lag $360^\circ f T_d$ that
+  grows without bound with frequency. Push the crossover up and the lag climbs linearly until the phase margin
+  is gone — the closed loop peaks, then oscillates. A bare half-sample loop ($L=0$) hits that wall at
+  $f_{\mathrm{ref}}/4$; a digital loop carrying $L\!\approx\!1.5$ reference cycles of pipeline hits it near
+  $f_{\mathrm{ref}}/14$. Same physics as <a href="22-sampled-loop-limit.html">Page 22</a>, scaled by latency.</p>
+</div>
+
+<h2>1. The loop corrects what it measured a moment ago</h2>
+<p>A feedback loop acts on a <em>past</em> measurement. <a href="22-sampled-loop-limit.html">Page 22</a> dealt
+with one unavoidable source of pastness: sampling. The phase detector compares edges only once per reference
+period and the charge is held over that period, so even an otherwise instantaneous loop already acts on a
+phase that is, on average, half a sample old — a delay $T_{\mathrm{ref}}/2$. That is the irreducible floor and
+we do not re-derive it here.</p>
+<p>Real loops add more. Between the instant the phase error exists and the instant the correction reaches the
+oscillator, signals must propagate. In an analog loop that is a charge-pump and comparator delay — a small
+fraction of a reference period. In a <b>digital</b> loop it is a <em>pipeline</em>: the time-to-digital
+converter must resolve and read out, the digital loop filter must clock the result through its arithmetic, and
+the oscillator's tuning word must be updated and settle — every stage registered to the reference clock, so the
+total can be one, two, even more whole reference cycles. We fold all of it into a single dimensionless number
+$L$, the <b>added latency in units of $T_{\mathrm{ref}}$</b>, on top of the universal half-sample. The total
+loop delay is then</p>
+$$ \boxed{\;T_d = T_{\mathrm{ref}}\left(\tfrac12 + L\right)\;},\qquad
+   L=0\;(\text{sampling only}),\quad L\!\approx\!0.1\;(\text{analog}),\quad L\!\approx\!1.5\;(\text{digital pipeline}). $$
+<p>The engine carries $L$ per architecture (<code>p.latArch</code>): $L=0$ for the feedforward
+<a href="06-fpec.html">FPEC</a>, $0.05$–$0.15$ for the analog loops (<a href="03-conventional-pll.html">conv</a>,
+<a href="04-sspll.html">SSPLL</a>, <a href="05-afpll.html">AFPLL</a>,
+<a href="11-reference-oversampling.html">oversampling</a>), and $0.9$–$1.6$ for the digital loops
+(<a href="09-fir-fractional-n.html">FIR</a> and <a href="10-dtc-fractional-n.html">DTC</a> fractional-N,
+<a href="12-adpll.html">ADPLL</a>, <a href="13-bbpll.html">bang-bang</a>). The
+<a href="14-cascaded.html">cascaded</a> loop is special: its inner stage samples at the intermediate
+frequency $f_{\mathrm{int}}=N_1 f_{\mathrm{ref}}$, so <em>its</em> $T_{\mathrm{ref}}$ is $N_1\times$ shorter and
+its delay smaller still.</p>
+
+<h2>2. Delay is a phase lag linear in frequency — that is why it is fatal</h2>
+<p>A pure transport delay $T_d$ has transfer function $e^{-j\omega T_d}$: unit gain at every frequency, and a
+phase</p>
+$$ \Delta\phi_{\mathrm{delay}}(f) = -\,\omega\,T_d = -\,360^\circ\,f\,T_d
+   = -\,180^\circ\cdot\frac{f}{f_{\mathrm{ref}}}\,(1+2L). $$
+<p>The middle form is the key: the lag is <b>linear in frequency and unbounded</b>. Double the crossover and you
+double the lag; there is no frequency at which it stops growing. Contrast a loop-filter pole $1/(1+s/\omega_p)$,
+whose phase lag <em>saturates</em> at $-90^\circ$ — and, crucially, which buys that lag only alongside
+<em>attenuation</em>: past the pole the gain rolls off, so the lag arrives where the loop has already surrendered
+authority. A delay is the opposite: <b>it adds phase with no gain penalty at all</b>. At the crossover, where
+$|L|=1$ and the loop still has full authority, the delay lag lands at full strength on the phase margin. This is
+the same argument <a href="22-sampled-loop-limit.html">Page 22</a> made for the sampling half — the
+generalisation is only the factor $(1+2L)$: every reference cycle of latency $L$ <em>doubles down</em> on the
+half-sample lag. You cannot stack poles to out-design a delay, because a delay is not a pole.</p>
+
+<div class="key">
+  <span class="callout-t">Why a delay is fatal and a pole is not — generalised</span>
+  <p style="margin:.2em 0 0">A pole gives bounded lag ($\le 90^\circ$) and pays for it with attenuation, so it is
+  manageable. A delay gives <em>unbounded</em> lag at <em>unit gain</em>. The total loop delay
+  $T_d=T_{\mathrm{ref}}(0.5+L)$ therefore subtracts $180^\circ(f_c/f_{\mathrm{ref}})(1+2L)$ from the
+  continuous-time phase margin <em>right at crossover</em>. Sampling alone ($L=0$) costs $180^\circ
+  (f_c/f_{\mathrm{ref}})$; latency multiplies it. A digital loop with $L=1.5$ pays $4\times$ the lag of the bare
+  sampled loop at the same bandwidth — the entire bandwidth penalty of going digital, in one factor.</p>
+</div>
+
+<h2>3. Lag erodes phase margin → the closed loop peaks</h2>
+<p>Excess phase lag at crossover means lost phase margin, and lost phase margin means the closed-loop response
+<b>peaks</b>: $|T(j\omega)|$ rises above unity near the crossover, a resonant bump that grows as the margin
+shrinks, until at zero margin the peak is infinite — oscillation. Hold the bandwidth fixed at $f_{\mathrm{ref}}/8$
+and add latency, and watch the peak climb:</p>
+<div id="lat23Peak" class="chart"></div>
+<p class="figcap"><b>Fig. 23.1 — closed-loop peaking vs added latency $L$, at a fixed crossover
+$f_c=f_{\mathrm{ref}}/8$.</b> From <code>PLL.peakingVsLatency({},1/8,52)</code>: the peak in $|T(j\omega)|$ (dB)
+of a loop designed for a clean $52^\circ$ continuous-time margin, as the architecture latency $L$ (in
+$T_{\mathrm{ref}}$ units, linear axis) is swept from $0$ (pure sampling) upward. With no latency the loop shows
+only the mild type-II zero-peaking; as $L$ grows the lag $180^\circ(f_c/f_{\mathrm{ref}})(1+2L)$ eats the
+margin and the peak rises — then <b>rails at the cap</b>, where the discrete-time margin reaches zero and the
+loop oscillates. The vertical marker is the instability onset; everything to its right is an unstable loop, not
+a peaky one.</p>
+
+<h2>4. Analog vs digital at the same bandwidth</h2>
+<p>The cleanest demonstration that latency — not bandwidth — is the variable: take two loops at the
+<em>identical</em> crossover $f_{\mathrm{ref}}/12$, one analog ($L=0.1$) and one digital ($L=1.5$), each designed
+for the same $52^\circ$ continuous-time margin, and overlay their closed-loop magnitudes. They could not look
+more different.</p>
+<div id="lat23Bode" class="chart"></div>
+<p class="figcap"><b>Fig. 23.2 — same bandwidth, different latency: analog vs digital closed-loop $|T(f)|$.</b>
+From <code>PLL.loopBode</code> at $f_c=f_{\mathrm{ref}}/12$. The analog loop
+(<code>loopBode({},1/12,52,0.1)</code>, $L=0.1$) is tame — the half-sample delay plus a sliver of propagation
+costs only a few degrees of margin, and $|T|$ barely peaks. The digital loop
+(<code>loopBode({},1/12,52,1.5)</code>, $L=1.5$) is the <em>same loop at the same crossover</em>, but its
+$1.5$-cycle pipeline quadruples the delay lag; the margin collapses and $|T|$ peaks by $\approx 18$ dB — a loop
+on the brink of ringing. Nothing about the bandwidth changed. Log-x frequency.</p>
+
+<h2>5. The phase-margin budget vs latency — the wall moves in</h2>
+<p><a href="22-sampled-loop-limit.html">Page 22</a>'s margin wall sat at $f_{\mathrm{ref}}/3.5$ for pure
+sampling. Add latency and the same budget — continuous margin minus delay lag — hits zero at a <em>lower</em>
+bandwidth, because the lag is steeper by $(1+2L)$. The wall marches <b>inward</b>:</p>
+<div id="lat23Margin" class="chart"></div>
+<p class="figcap"><b>Fig. 23.3 — discrete-time phase margin vs $f_c/f_{\mathrm{ref}}$, at three latencies.</b> From
+<code>PLL.loopStability</code> with $L=0$, $0.5$, $1.5$. Each line falls as
+$52^\circ-180^\circ(f_c/f_{\mathrm{ref}})(1+2L)$; where it crosses zero is the oscillation wall. Pure sampling
+($L=0$, the Page 22 line) walls at $\approx f_{\mathrm{ref}}/3.5$; half a cycle of latency ($L=0.5$) halves the
+slope's reciprocal to $\approx f_{\mathrm{ref}}/7$; a digital $L=1.5$ pulls it all the way in to
+$\approx f_{\mathrm{ref}}/14$. Latency does not change the <em>kind</em> of limit — it scales it. Linear x.</p>
+<div class="note">
+  <span class="callout-t">WORKED EXAMPLE — where each latency class walls out ($f_{\mathrm{ref}}=3.6$ GHz)</span>
+  <ul style="margin:.2em 0 0">
+    <li><b>$L=0$ (pure sampling):</b> wall at $f_{\mathrm{ref}}/3.5\approx1.03$ GHz — the bare half-sample edge
+        of Page 22, where the analog loops live near.</li>
+    <li><b>$L=0.1$ (analog conv/SSPLL):</b> lag slope $\times1.2$; max stable BW $=(52-7)/(360\,T_d)=
+        \mathbf{750}$ MHz $=f_{\mathrm{ref}}/4.8$ — and $K=0.141\sqrt{14.4/0.75}=\mathbf{0.618}$.</li>
+    <li><b>$L=0.9$ (FIR fractional-N):</b> lag slope $\times2.8$; max stable BW $=\mathbf{321}$ MHz
+        $=f_{\mathrm{ref}}/11$ — $K=0.141\sqrt{14.4/0.321}=\mathbf{0.944}$.</li>
+    <li><b>$L=1.5$ (ADPLL / DTC):</b> lag slope $\times4$; max stable BW $=\mathbf{225}$ MHz
+        $=f_{\mathrm{ref}}/16$ — $K=0.141\sqrt{14.4/0.225}=\mathbf{1.128}$, a $1.8\times$ worse VCO
+        suppression than the bare sampling wall would allow.</li>
+  </ul>
+</div>
+
+<h2>6. See it happen — ring, then diverge</h2>
+<p>The margin budget is abstract; the time domain is visceral. Drive a step into a loop at a comfortable
+$f_{\mathrm{ref}}/10$ — well inside the bare-sampling wall — and add transport latency. With no extra latency the
+loop settles cleanly; pile on a few cycles of pipeline and the <em>same bandwidth</em> tears itself apart.</p>
+<div id="lat23Step" class="chart"></div>
+<p class="figcap"><b>Fig. 23.4 — step response at $f_c=f_{\mathrm{ref}}/10$, low latency vs high latency.</b> From
+<code>PLL.loopStep</code>. With $L=0$ (<code>loopStep({},1/10,0)</code>) the sampled-and-held recursion settles
+in a few reference cycles, matching the continuous-time prediction (grey dashed). Add $L=3$ cycles of transport
+delay (<code>loopStep({},1/10,3)</code>) — the loop now corrects from a phase three cycles stale — and the
+<em>same</em> $f_{\mathrm{ref}}/10$ loop overshoots, rings, and <b>diverges</b>. The instability is entirely in
+the latency: bandwidth, gains, and loop filter are unchanged.</p>
+
+<h2>7. The architecture map — latency sets the wall</h2>
+<p>Collect every divider-feedback loop and plot its maximum stable bandwidth, coloured by latency class. The
+ordering is purely a latency ordering: the lower the loop's $L$, the wider it can run before the delay lag walls
+it out.</p>
+<div id="lat23Bars" class="chart"></div>
+<p class="figcap"><b>Fig. 23.5 — maximum stable loop bandwidth per divider-feedback architecture.</b> From
+<code>PLL.latencyTable({})</code>: $f_{c,\max}=(52^\circ-7^\circ)/(360^\circ T_d)$ with
+$T_d=T_{\mathrm{ref}}(0.5+L)$. <b>Cascaded</b> is widest at $1500$ MHz — not because it has the least $L$, but
+because its inner stage samples at $f_{\mathrm{int}}=N_1 f_{\mathrm{ref}}$, shrinking its $T_{\mathrm{ref}}$.
+The analog loops (FPEC, AFPLL, conv/SSPLL, oversampling) cluster at $0.69$–$0.90$ GHz. The <b>digital</b> loops
+— FIR ($321$ MHz), ADPLL/DTC ($225$ MHz), bang-bang ($214$ MHz) — sit at the bottom: a wide pipeline buys
+input-noise cleverness at the cost of loop bandwidth. Horizontal bars; the wider the bar, the better the VCO
+suppression that loop can reach.</p>
+
+<h2>8. Design implications — pipeline depth vs bandwidth</h2>
+<p>The latency map is a design ledger. Every clocked stage a digital loop adds — a deeper TDC, a fancier digital
+filter, an extra DCO-update register — is another fraction of $T_{\mathrm{ref}}$ of $L$, and the maximum stable
+bandwidth falls as $1/(0.5+L)$. That is why real all-digital and bang-bang PLLs either <b>run at lower loop
+bandwidth</b> than their analog cousins (accepting more VCO phase noise inside the loop, since the loop can no
+longer suppress it as far out), or spend silicon to <b>claw the latency back</b>:</p>
+<ul style="margin:.2em 0 .6em 1.1em">
+  <li><b>Shorten the pipeline:</b> single-cycle TDC readout, combinational (un-registered) loop-filter paths,
+  speculative DCO updates — every removed register is a recovered slice of bandwidth.</li>
+  <li><b>Phase prediction / feedforward:</b> estimate where the phase <em>will</em> be and apply the correction
+  early, cancelling the latency the way two-point modulation
+  (<a href="21-modulation-bandwidth.html">Page 21</a> §5) sidesteps the loop entirely. The
+  <a href="06-fpec.html">FPEC</a> ($L=0$) is the analog extreme of this idea — a feedforward correction that
+  carries <em>no</em> loop latency.</li>
+  <li><b>Cascade:</b> sample the fast inner loop at $f_{\mathrm{int}}=N_1 f_{\mathrm{ref}}$ so the same absolute
+  delay is a smaller fraction of the (shorter) period — the <a href="14-cascaded.html">cascaded</a> loop's whole
+  trick, and why it tops Fig. 23.5.</li>
+</ul>
+<p>None of these beat the limit; they reduce $L$, which moves the wall back out. The wall itself —
+$f_{c,\max}=(52^\circ-7^\circ)/(360^\circ T_d)$ — is non-negotiable.</p>
+
+<h2>9. Run it — total delay, lag, and the wall in a few lines</h2>
+<p>The latency budget behind Fig. 23.3 and Fig. 23.5, stripped to its core: total delay, the lag it costs at
+crossover, and the bandwidth where the margin runs out. Every printed number matches the engine.</p>
+<pre><code>fref, pmCT, pmDesign = 3.6e9, 52.0, 7.0      # CT margin and design-margin floor (deg)
+def wall(L):                                  # max stable f_c for added latency L (T_ref units)
+    Td = (0.5 + L) / fref                      # total loop delay = T_ref*(0.5+L)
+    fc = (pmCT - pmDesign) / (360.0 * Td)      # PM hits the floor here
+    lag = 180.0 * (1.0 + 2.0*L)                # delay lag slope: deg per (fc/fref)
+    return fc, lag
+
+for name, L in [("sampling",0.0),("analog conv",0.10),("FIR",0.90),("ADPLL/DTC",1.50)]:
+    fc, slope = wall(L)
+    K = 0.141 * (14.4e9 / fc) ** 0.5           # VCO-suppression K at that max stable BW
+    print(f"{name:11s} L={L:.2f}: f_c,max={fc/1e6:4.0f} MHz = f_ref/{fref/fc:4.1f}, "
+          f"lag {slope:3.0f} deg/(fc/fref), K={K:.3f}, sigma_VCO={K*30:4.1f} fs")
+# sampling    L=0.00: f_c,max= 900 MHz = f_ref/4.0, lag 180 deg/(fc/fref), K=0.564, sigma_VCO=16.9 fs
+# analog conv L=0.10: f_c,max= 750 MHz = f_ref/4.8, lag 216 deg/(fc/fref), K=0.618, sigma_VCO=18.5 fs
+# FIR         L=0.90: f_c,max= 321 MHz = f_ref/11.2, lag 504 deg/(fc/fref), K=0.944, sigma_VCO=28.3 fs
+# ADPLL/DTC   L=1.50: f_c,max= 225 MHz = f_ref/16.0, lag 720 deg/(fc/fref), K=1.128, sigma_VCO=33.9 fs
+</code></pre>
+<p>The lag slope is just $180^\circ(1+2L)$; the wall is where $52^\circ$ minus the lag reaches the $7^\circ$
+design floor; and $K=0.141\sqrt{f_0/f_{c,\max}}$ turns that bandwidth into the VCO-suppression number the
+<a href="16-fixed-bandwidth.html">fixed-bandwidth comparison</a> ranks on. More latency, narrower wall, larger
+$K$, worse suppression.</p>
+
+<h2>10. The core reason, in one place</h2>
+<div class="key">
+  <span class="callout-t">Final answer — why latency peaks the loop, and why it ranks the architectures</span>
+  <ul style="margin:.3em 0 0">
+  <li><b>Total loop delay is $T_d=T_{\mathrm{ref}}(0.5+L)$</b> — the universal half-sample (Page 22) plus
+      architecture latency $L$: $\approx0.1$ analog, $\approx1.5$ digital pipeline.</li>
+  <li><b>A delay is a phase lag linear and unbounded in frequency</b> — $360^\circ f T_d =
+      180^\circ(f_c/f_{\mathrm{ref}})(1+2L)$ at crossover, at unit gain. A pole's lag is bounded at $90^\circ$
+      and comes with attenuation; a delay's does not. That is why delay, not a pole, is fatal.</li>
+  <li><b>The lag eats phase margin → the closed loop peaks, then oscillates</b> — peaking rises with $L$ and
+      rails into instability (Fig. 23.1); at the <em>same</em> bandwidth an analog loop is tame and a digital
+      loop rings (Fig. 23.2); the time-domain step settles then diverges (Fig. 23.4).</li>
+  <li><b>The wall moves in with latency</b> — from $f_{\mathrm{ref}}/3.5$ ($L=0$) to $\approx f_{\mathrm{ref}}/14$
+      ($L=1.5$). The maximum stable bandwidth is $f_{c,\max}=(52^\circ-7^\circ)/(360^\circ T_d)$.</li>
+  <li><b>This sets the fixed-BW VCO ranking:</b> max stable bandwidth $\Rightarrow$ VCO suppression
+      $K=0.141\sqrt{f_0/f_{c,\max}}$. Cascaded wins ($K=0.437$, samples fastest); the all-digital
+      (<a href="12-adpll.html">Ch 12</a>/<a href="13-bbpll.html">13</a>) and DTC fractional-N
+      (<a href="10-dtc-fractional-n.html">Ch 10</a>) loops anchor the bottom ($K\!\ge\!1.13$) — a
+      <b>pipeline-latency tax</b> their input-noise cleverness cannot pay off on the VCO axis.</li>
+  </ul>
+</div>
+
+<p style="margin-top:1.6em">This chapter completes the bandwidth story <a href="22-sampled-loop-limit.html">Page 22</a>
+opened: sampling sets the floor, latency scales it, and together they fix the maximum stable bandwidth behind
+every VCO-suppression corner on <a href="16-fixed-bandwidth.html">Page 16</a> and every loop/modulation
+ceiling on <a href="21-modulation-bandwidth.html">Page 21</a>. It is why the
+<a href="07-mdll.html">MDLL</a>, <a href="08-injection-locked.html">injection-locked</a> and
+<a href="15-ilcm.html">calibrated-ILCM</a> loops reach wide noise corners by <em>leaving the sampled, latent
+loop behind</em> — a reset or an injection pull carries no pipeline. Drive the loop bandwidth yourself in the
+<a href="19-simulator.html">simulator</a>, and find every transfer function in the
+<a href="20-appendix.html">appendix</a>.</p>
+
+<div class="paper">
+  <span class="callout-t">References</span>
+  F. M. Gardner, "Charge-Pump Phase-Lock Loops," <em>IEEE Transactions on Communications</em>, vol. 28,
+  no. 11, pp. 1849–1858, Nov. 1980 — the sampled charge-pump stability bound generalised here, and the
+  $f_c\lesssim f_{\mathrm{ref}}/10$ guideline (see <a href="22-sampled-loop-limit.html">Page 22</a> §6 for
+  the sampling-only derivation this chapter extends to architecture latency).
+</div>
+
+<!-- ===== shared script stack (identical on every page) ===== -->
+<script src="vendor/plotly/plotly.min.js" charset="utf-8"></script>
+<script defer src="vendor/katex/katex.min.js"></script>
+<script defer src="vendor/katex/contrib/auto-render.min.js"></script>
+<script src="js/pll-core.js"></script>
+<script src="js/charts.js"></script>
+<script src="js/nav.js"></script>
+<script defer src="js/katex-setup.js"></script>
+<!-- PAGE SCRIPT -->
+<script>
+/* page-specific chart drawing. Runs after nav.js has restructured the body.
+   Chart divs keep their ids. Use PLL.* (engine) + PLLCharts.* (theme).
+   All numeric labels are COMPUTED from the engine so they can never drift. */
+(function () {
+  var C = PLL.COLORS, P = PLL.defaults;
+
+  // Fig 23.1 — closed-loop peaking vs added latency L, at fixed fc = f_ref/8
+  (function () {
+    var pk = PLL.peakingVsLatency({}, 1 / 8, 52);
+    // onset of instability: first L where the peak rails at the cap
+    var onset = null, i;
+    for (i = 0; i < pk.peak.length; i++) { if (pk.peak[i] >= pk.cap - 1e-6) { onset = pk.L[i]; break; } }
+    var traces = [{ x: pk.L, y: pk.peak, name: 'closed-loop peak |T| (f_c = f_ref/8)', mode: 'lines',
+      line: { color: C.ilcm, width: 2.6 } }];
+    var shapes = [{ type: 'line', x0: 0, x1: 2.5, y0: 0, y1: 0, line: { color: PLLCharts.DIM, width: 1, dash: 'dot' } }];
+    var anns = [];
+    if (onset !== null) {
+      shapes.push(PLLCharts.vline(onset, C.injpll, 'dash'));
+      anns.push(PLLCharts.ann(onset, 0.5, '  oscillates (PM=0) at L≈' + onset.toFixed(2), C.injpll));
+    }
+    PLLCharts.plot('lat23Peak', traces, {
+      x: { title: 'added latency  L  (T_ref units)' },
+      y: { title: 'closed-loop peaking  |T|_max  (dB)', range: [-2, pk.cap + 2] },
+      legendH: true, shapes: shapes, annotations: anns
+    });
+  })();
+
+  // Fig 23.2 — analog (L=0.1) vs digital (L=1.5) at the SAME bandwidth f_ref/12
+  (function () {
+    var bA = PLL.loopBode({}, 1 / 12, 52, 0.1), bD = PLL.loopBode({}, 1 / 12, 52, 1.5);
+    var pkA = Math.max.apply(null, bA.dtMag), pkD = Math.max.apply(null, bD.dtMag);
+    PLLCharts.plot('lat23Bode', [
+      { x: bA.f, y: bA.dtMag, name: 'analog  L=0.1  (peak ' + pkA.toFixed(1) + ' dB)', mode: 'lines',
+        line: { color: C.conv, width: 2.4 } },
+      { x: bD.f, y: bD.dtMag, name: 'digital  L=1.5  (peak ' + pkD.toFixed(1) + ' dB)', mode: 'lines',
+        line: { color: C.adpll, width: 2.8 } }
+    ], {
+      x: { type: 'log', title: 'frequency (Hz)' },
+      y: { title: '|T(f)|  (dB)', range: [-25, 22] }, legendH: true,
+      shapes: [PLLCharts.vline(bA.fc, PLLCharts.DIM, 'dot')],
+      annotations: [PLLCharts.ann(bA.fc, 0.04, ' f_c = f_ref/12', PLLCharts.DIM)]
+    });
+  })();
+
+  // Fig 23.3 — phase-margin wall at three latencies; the wall marches in
+  (function () {
+    var Ls = [0, 0.5, 1.5], cols = [C.conv, C.ospll, C.adpll], traces = [], marks = [], i;
+    Ls.forEach(function (L, k) {
+      var st = PLL.loopStability({}, 52, L);
+      traces.push({ x: st.ratio, y: st.pmDT,
+        name: 'L=' + L + '  → wall f_ref/' + (1 / st.rZero).toFixed(1),
+        mode: 'lines', line: { color: cols[k], width: 2.4 } });
+      marks.push({ x: st.rZero, r: (1 / st.rZero).toFixed(1), c: cols[k] });
+    });
+    var st0 = PLL.loopStability({}, 52, 0);
+    traces.push({ x: st0.ratio, y: st0.pmCT, name: 'continuous-time (52°, never sees delay)',
+      mode: 'lines', line: { color: PLLCharts.DIM, width: 1.8, dash: 'dash' } });
+    traces.push({ x: marks.map(function (m) { return m.x; }), y: marks.map(function () { return 0; }),
+      mode: 'markers', name: 'oscillation wall (PM=0)', showlegend: false,
+      marker: { color: C.injpll, size: 10, symbol: 'x' } });
+    PLLCharts.plot('lat23Margin', traces, {
+      x: { title: 'loop bandwidth  f_c / f_ref' },
+      y: { title: 'phase margin (degrees)', range: [-30, 62] }, legendH: true,
+      shapes: [{ type: 'line', x0: 0, x1: 0.6, y0: 0, y1: 0, line: { color: PLLCharts.DIM, width: 1, dash: 'dot' } }]
+    });
+  })();
+
+  // Fig 23.4 — step response: low latency settles vs high latency diverges, same BW
+  (function () {
+    var s0 = PLL.loopStep({}, 1 / 10, 0), s3 = PLL.loopStep({}, 1 / 10, 3);
+    PLLCharts.plot('lat23Step', [
+      { x: s0.n, y: s0.dt, name: 'L=0 — settles (f_ref/10)', mode: 'lines',
+        line: { color: C.conv, width: 2.4 } },
+      { x: s3.n, y: s3.dt, name: 'L=3 — diverges (same f_ref/10)', mode: 'lines',
+        line: { color: C.injpll, width: 2.6 } },
+      { x: s0.n, y: s0.ct, name: 'CT model prediction', mode: 'lines',
+        line: { color: PLLCharts.DIM, width: 1.6, dash: 'dash' } }
+    ], {
+      x: { title: 'reference cycles  (n × T_ref)' },
+      y: { title: 'normalized output  (step → 1)', range: [-1.4, 3.1] }, legendH: true,
+      shapes: [{ type: 'line', x0: 0, x1: 69, y0: 1, y1: 1, line: { color: PLLCharts.DIM, width: 1, dash: 'dot' } }]
+    });
+  })();
+
+  // Fig 23.5 — max stable BW per divider loop, coloured by latency class (horizontal bars)
+  (function () {
+    var rows = PLL.latencyTable({}).slice().sort(function (a, b) { return a.fc - b.fc; });
+    var y = rows.map(function (r) { return (PLL.LABELS[r.arch] || r.arch); });
+    var x = rows.map(function (r) { return r.fc / 1e6; });
+    var cols = rows.map(function (r) { return C[r.arch] || PLLCharts.DIM; });
+    var txt = rows.map(function (r) { return (r.fc / 1e6).toFixed(0) + ' MHz · L=' + r.L; });
+    PLLCharts.plot('lat23Bars', [{
+      x: x, y: y, type: 'bar', orientation: 'h', text: txt, textposition: 'auto',
+      marker: { color: cols, line: { color: PLLCharts.LINE, width: 1 } }, showlegend: false
+    }], {
+      x: { title: 'maximum stable loop bandwidth  f_c,max  (MHz)' },
+      y: {}, margin: { l: 168, r: 18, t: 30, b: 52 }
+    });
+  })();
+})();
+</script>
+</body>
+</html>

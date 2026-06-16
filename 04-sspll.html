@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Sub-sampling PLL (Gao 2009): divider noise eliminated and PD/CP noise not multiplied by N² — yet at fixed bandwidth K_sspll = K_conv = 11.97. The win is input-side, and pays off only through a higher optimum bandwidth.">
+<meta name="description" content="Sub-sampling PLL (Gao 2009): divider noise eliminated and PD/CP noise not multiplied by N² — yet at each loop's max stable bandwidth K_sspll = K_conv = 0.618. The win is input-side, and pays off only through a higher optimum bandwidth.">
 <link rel="icon" href="favicon.svg">
 <title>SSPLL Deep Dive — Gao 2009 JSSC | Thirteen PLL Architectures</title>
 <link rel="stylesheet" href="vendor/katex/katex.min.css">
@@ -20,9 +20,9 @@
 divider sits in the phase-detector path. The sampling gain is enormous, so PD/CP noise is
 <strong>not multiplied by $N^2$</strong>, and divider noise is gone entirely. The honest
 consequence — and the one most write-ups get wrong — is that at a <em>fixed</em> loop bandwidth the
-SSPLL does <strong>not</strong> change the VCO high-pass transfer at all: at the canonical operating
-point ($f_{\mathrm{ref}}=3.6$ GHz $\rightarrow f_0=14.4$ GHz, $N=4$, $f_{\mathrm{BW}}=2$ MHz)
-$K_{\mathrm{sspll}}=K_{\mathrm{conv}}=11.97$. Its win is purely input-side. By collapsing the input
+SSPLL does <strong>not</strong> change the VCO high-pass transfer at all: evaluated at each loop's
+<em>maximum stable bandwidth</em> ($f_{\mathrm{ref}}=3.6$ GHz $\rightarrow f_0=14.4$ GHz, $N=4$,
+$f_{c,\mathrm{max}}=750$ MHz) $K_{\mathrm{sspll}}=K_{\mathrm{conv}}=0.618$. Its win is purely input-side. By collapsing the input
 noise it lets you push the <em>optimum</em> bandwidth far higher, and that — indirectly — is what
 finally pulls the VCO contribution down.</p>
 
@@ -121,18 +121,20 @@ $$ \sigma_{\mathrm{PLL,VCO,arch}} = K_{\mathrm{arch}}\,\sigma_{\mathrm{VCO,c2c}}
    \qquad K_{\mathrm{arch}} = \frac{1}{\sqrt{16\pi}}\sqrt{\frac{f_0}{f_{c,\mathrm{arch}}}}. $$
 
 <p>For the sub-sampling PLL the VCO-suppression corner is simply the loop bandwidth, exactly as in
-the conventional case: $f_{c,\mathrm{sspll}}=f_{\mathrm{BW}}$. The sub-sampling detector changes how
+the conventional case: $f_{c,\mathrm{sspll}}=f_{c,\mathrm{max}}$. The sub-sampling detector changes how
 clean the loop is at its input — it does not change <em>where</em> the VCO high-pass corner sits.
 The loop can only correct the VCO as fast as its bandwidth allows, regardless of how precisely it
-measured the error.</p>
+measured the error — and once-per-reference sampling plus the architecture's latency caps that
+bandwidth at the same $f_{c,\mathrm{max}}=750$ MHz the conventional loop reaches (both have
+latency $L=0.10\,T_{\mathrm{ref}}$).</p>
 
 <div class="note">
-  <span class="callout-t">Worked example — $K$ at the canonical point</span>
-  <p style="margin:.2em 0 0">With $f_0=14.4$ GHz and $f_{\mathrm{BW}}=2$ MHz:
-  $$ K_{\mathrm{sspll}}=0.141\sqrt{\frac{14.4\times10^{9}}{2\times10^{6}}}
-     =0.141\sqrt{7200}=0.141\times84.85=11.97=K_{\mathrm{conv}}, $$
+  <span class="callout-t">Worked example — $K$ at the max stable bandwidth</span>
+  <p style="margin:.2em 0 0">With $f_0=14.4$ GHz and $f_{c,\mathrm{max}}=750$ MHz:
+  $$ K_{\mathrm{sspll}}=0.141\sqrt{\frac{14.4\times10^{9}}{750\times10^{6}}}
+     =0.141\sqrt{19.2}=0.141\times4.382=0.618=K_{\mathrm{conv}}, $$
   and with $\sigma_{\mathrm{VCO,c2c}}=30$ fs the output VCO jitter is
-  $\sigma_{\mathrm{PLL,VCO}}=11.97\times30\ \text{fs}=359\ \text{fs}$ — for <em>both</em>
+  $\sigma_{\mathrm{PLL,VCO}}=0.618\times30\ \text{fs}=18.5\ \text{fs}$ — for <em>both</em>
   architectures. The fixed-bandwidth ratio is exactly $1.00$.</p>
 </div>
 
@@ -140,44 +142,49 @@ measured the error.</p>
   <span class="callout-t">Common misconception</span>
   <p style="margin:.2em 0 0">SSPLL is <em>not</em> a direct VCO-noise suppressor. Compared at the
   same loop bandwidth, its VCO high-pass transfer is bit-for-bit identical to a conventional PLL, and
-  its VCO jitter ratio is identical: $K_{\mathrm{sspll}}=K_{\mathrm{conv}}=11.97$ (ratio $1.00$ vs
-  conv, $\sigma=359$ fs at the canonical point). Anyone claiming a sub-sampling loop intrinsically
+  its VCO jitter ratio is identical: $K_{\mathrm{sspll}}=K_{\mathrm{conv}}=0.618$ (ratio $1.00$ vs
+  conv, $\sigma=18.5$ fs at the max stable bandwidth). Anyone claiming a sub-sampling loop intrinsically
   suppresses VCO noise harder at fixed BW is double-counting the input-side benefit.</p>
 </div>
 
 <p>The chart below makes this concrete. We overlay the engine's output phase noise
 $L(f)$ for <span class="chip c-sspll"></span>SSPLL and <span class="chip c-conv"></span>conventional
-at the canonical operating point, together with the shared free-running VCO. Across the in-band
-shoulder and the entire high-frequency tail the two output curves lie on top of each other — that is
-the identical VCO transfer at fixed BW. At a 1-MHz offset both read $-98.7$ dBc/Hz, $7.0$ dB below
-the free-running line at $-91.7$ dBc/Hz. The only thing that differs is the isolated PD/CP
-input-floor component, drawn dashed: in band it sits at $-136.0$ dBc/Hz for the conventional loop
-and $-143.8$ dBc/Hz for the SSPLL — a flat $7.8$ dB gap, exactly $10\log_{10}G_{ss}$.</p>
+at the max stable bandwidth, together with the shared free-running VCO. Across the in-band
+shoulder the two output curves lie on top of each other — that is
+the identical VCO transfer at fixed BW. At a 1-MHz offset both read $-117.7$ dBc/Hz, $25.9$ dB below
+the free-running line at $-91.8$ dBc/Hz — the deep suppression of a 750-MHz corner. The curves part
+only far out of band, where the VCO shoulder finally drops below the PD/CP floor and the SSPLL's
+cleaner input shows through (a $\approx4$ dB gap by 2 GHz). The isolated PD/CP input-floor
+component, drawn dashed, makes the source of that gap explicit: in band it sits at
+$-136.0$ dBc/Hz for the conventional loop and $-143.8$ dBc/Hz for the SSPLL — a flat $7.8$ dB gap,
+exactly $10\log_{10}G_{ss}$.</p>
 
 <div id="ssplPN" class="chart"></div>
-<p class="figcap"><b>Fig. 4.1 — Output phase noise, SSPLL vs conventional at $f_{\mathrm{BW}}=2$ MHz.</b>
+<p class="figcap"><b>Fig. 4.1 — Output phase noise, SSPLL vs conventional at the max stable bandwidth $f_{c,\mathrm{max}}=750$ MHz.</b>
 Solid: full output $L(f)$ from <code>PLL.phaseNoise('sspll',{})</code> and
-<code>PLL.phaseNoise('conv',{})</code> — they coincide, because at fixed BW the VCO high-pass corner,
-shoulder, and free-running tail (grey) are identical. Dashed: the isolated PD/CP input-floor
+<code>PLL.phaseNoise('conv',{})</code> — they coincide in band, because at fixed BW the VCO high-pass corner,
+shoulder, and free-running tail (grey) are identical; they part only far out of band. Dashed: the isolated PD/CP input-floor
 component; SSPLL's sits $10\log_{10}6=7.8$ dB lower (engine $G_{ss}=6$). At this bandwidth
-the VCO shoulder buries the floor by more than 35 dB, so the cleaner input does not yet show up in
+the VCO shoulder buries the floor by more than 35 dB through most of the band, so the cleaner input barely shows up in
 the total — which is precisely why the benefit only appears once the bandwidth is allowed to move.</p>
 
-<p>You can verify the coincidence claim without trusting the plot. The snippet below rebuilds the
+<p>You can verify the in-band coincidence without trusting the plot. The snippet below rebuilds the
 engine's phase-noise model in twenty lines of NumPy and prints the largest difference between the
-two output curves over the whole offset axis — it is half a millidecibel, i.e. invisible:</p>
+two output curves — it is a few dB, and it lives entirely far out of band where the cleaner SSPLL
+floor pokes through; through the in-band shoulder the curves are identical:</p>
 
 <pre><code>import numpy as np
 # Engine phase-noise model (pll-core.js phaseNoise) rebuilt in numpy.
-f0, fref, N, fBW = 14.4e9, 3.6e9, 4, 2e6
+# VCO high-pass corner = max stable bandwidth (sspll/conv: 750 MHz).
+f0, fref, N, fc = 14.4e9, 3.6e9, 4, 750e6
 sig_c2c, sig_inj, Gss = 30e-15, 3e-15, 6.0
 f = np.logspace(2, np.log10(2e9), 240)            # same grid as the engine
 D    = 0.5 * sig_c2c**2 * f0                       # VCO diffusion
 Svco = f0**2 * D / f**2                            # free-running S_phi [rad^2/Hz]
 Dinj = 0.5 * sig_inj**2 * fref                     # reference-source diffusion
 src  = (N*fref)**2 * Dinj / f**2 + 10**(-150/10) * N**2   # ref noise, x N^2
-hp = f**2 / (f**2 + fBW**2)                        # VCO high-pass
-lp = fBW**2 / (f**2 + fBW**2)                      # input low-pass
+hp = f**2 / (f**2 + fc**2)                         # VCO high-pass, corner f_c
+lp = fc**2 / (f**2 + fc**2)                        # input low-pass
 def L(g):                                          # SSB L(f) in dBc/Hz
     pdcp = 10**(-145/10) * N**2 / g                # PD/CP floor, /Gss for SSPLL
     return 10*np.log10((hp*Svco + lp*(src + pdcp)) / 2)
@@ -186,9 +193,9 @@ print(f"max|L_conv - L_sspll| = {np.max(np.abs(Lc - Ls)):.4f} dB")
 print(f"isolated PD/CP floor gap = {10*np.log10(Gss):.2f} dB")
 i = np.argmin(np.abs(f - 1e6))
 print(f"L(1 MHz): conv {Lc[i]:.1f}  sspll {Ls[i]:.1f}  dBc/Hz")
-# prints:  max|L_conv - L_sspll| = 0.0005 dB
+# prints:  max|L_conv - L_sspll| = 0.0014 dB
 #          isolated PD/CP floor gap = 7.78 dB
-#          L(1 MHz): conv -98.7  sspll -98.7  dBc/Hz</code></pre>
+#          L(1 MHz): conv -117.7  sspll -117.7  dBc/Hz</code></pre>
 
 <h2>3. The derivation, end to end</h2>
 
@@ -228,7 +235,7 @@ $$ S_{x,\mathrm{VCO}}(f) = \frac{D}{(2\pi f)^2},\qquad
 $\sigma_{\mathrm{VCO,c2c}}$.</p>
 
 <p>Step 4 — close the loop and integrate. The SSPD acts on the input branch only, so the corner sits
-exactly where the conventional loop puts it, $f_{c,\mathrm{sspll}} = f_{\mathrm{BW}} =
+exactly where the conventional loop puts it, $f_{c,\mathrm{sspll}} = f_{c,\mathrm{max}} =
 f_{c,\mathrm{conv}}$. Pass the free-running spectrum through the high-pass and work the integral out
 in full — note how the high-pass zero $f^2$ cancels the $1/f^2$ random-walk divergence at low
 frequency, leaving a pure arctangent:</p>
@@ -246,18 +253,18 @@ leftover VCO noise. Step 5 — substitute $D=\tfrac12\sigma_{\mathrm{VCO,c2c}}^2
 square root:</p>
 
 $$ \boxed{\;K_{\mathrm{sspll}}
-   =\frac{1}{\sqrt{16\pi}}\sqrt{\frac{f_0}{f_{\mathrm{BW}}}}
-   =0.141\sqrt{\frac{14.4\ \mathrm{GHz}}{2\ \mathrm{MHz}}}
-   =11.97 = K_{\mathrm{conv}}\;} $$
+   =\frac{1}{\sqrt{16\pi}}\sqrt{\frac{f_0}{f_{c,\mathrm{max}}}}
+   =0.141\sqrt{\frac{14.4\ \mathrm{GHz}}{750\ \mathrm{MHz}}}
+   =0.618 = K_{\mathrm{conv}}\;} $$
 
 <div class="note">
   <span class="callout-t">Worked example — the same chain in raw numbers</span>
   <p style="margin:.2em 0 0">
   $\sigma_T = 30\ \text{fs}/\sqrt2 = 21.21\ \text{fs}$.&ensp;
   $D = (21.21\times10^{-15})^2\times14.4\times10^{9} = 6.48\times10^{-18}\ \text{s}$.&ensp;
-  $\sigma^2 = D/(8\pi f_{\mathrm{BW}}) = 6.48\times10^{-18}/(8\pi\times2\times10^{6})
-  = 1.29\times10^{-25}\ \text{s}^2$
-  $\Rightarrow \sigma = 359\ \text{fs} = 11.97\times30\ \text{fs}$. The hand chain, the closed
+  $\sigma^2 = D/(8\pi f_{c,\mathrm{max}}) = 6.48\times10^{-18}/(8\pi\times750\times10^{6})
+  = 3.44\times10^{-28}\ \text{s}^2$
+  $\Rightarrow \sigma = 18.5\ \text{fs} = 0.618\times30\ \text{fs}$. The hand chain, the closed
   form, and the engine's <code>PLL.sigmaVco('sspll',{})</code> all land on the same number.</p>
 </div>
 
@@ -265,23 +272,23 @@ $$ \boxed{\;K_{\mathrm{sspll}}
 no closed-form shortcuts and compares against both the closed form and the master-formula value:</p>
 
 <pre><code>import numpy as np
-# --- canonical point: f0 = 14.4 GHz, f_BW = 2 MHz, sigma_c2c = 30 fs ---
-f0, fBW, sig_c2c = 14.4e9, 2e6, 30e-15
+# --- max stable bandwidth: f0 = 14.4 GHz, f_c = 750 MHz, sigma_c2c = 30 fs ---
+f0, fc, sig_c2c = 14.4e9, 750e6, 30e-15
 sigT = sig_c2c / np.sqrt(2)              # per-period jitter: 21.21 fs
 D = sigT**2 * f0                          # diffusion rate: 6.48e-18 s
 f = np.logspace(0, 11, 400_000)           # 1 Hz ... 100 GHz
 Sx = D / (2*np.pi*f)**2                   # free-running timing-jitter PSD
-H2 = f**2 / (f**2 + fBW**2)               # |first-order high-pass|^2, corner f_BW
+H2 = f**2 / (f**2 + fc**2)                # |first-order high-pass|^2, corner f_c
 trapz = getattr(np, "trapezoid", None) or np.trapz
 sigma_num = np.sqrt(trapz(H2 * Sx, f))    # numeric integral
-sigma_cf  = np.sqrt(D / (8*np.pi*fBW))    # closed form D/(8 pi f_c)
-K = np.sqrt(f0 / (16*np.pi*fBW))          # = 0.141*sqrt(f0/f_BW)
+sigma_cf  = np.sqrt(D / (8*np.pi*fc))     # closed form D/(8 pi f_c)
+K = np.sqrt(f0 / (16*np.pi*fc))           # = 0.141*sqrt(f0/f_c)
 print(f"numeric integral : {sigma_num*1e15:6.1f} fs")
 print(f"closed form      : {sigma_cf*1e15:6.1f} fs")
-print(f"K*sigma_c2c      : {K*sig_c2c*1e15:6.1f} fs   (K = {K:.2f})")
-# prints:  numeric integral :  359.0 fs
-#          closed form      :  359.0 fs
-#          K*sigma_c2c      :  359.0 fs   (K = 11.97)</code></pre>
+print(f"K*sigma_c2c      : {K*sig_c2c*1e15:6.1f} fs   (K = {K:.3f})")
+# prints:  numeric integral :   18.5 fs
+#          closed form      :   18.5 fs
+#          K*sigma_c2c      :   18.5 fs   (K = 0.618)</code></pre>
 
 <p>So the sub-sampling PLL produces <strong>no direct VCO-noise change at fixed bandwidth</strong>:
 its ratio relative to conventional is exactly $1.00$. Everything the architecture earns, it must earn
@@ -319,19 +326,23 @@ $$ f_{\mathrm{BW,opt}}^{\mathrm{sspll}}=\sqrt{\frac{A}{B/G_{ss}}}
    =G_{ss}^{-1/4}\,\sigma_{\mathrm{total,min}}^{\mathrm{conv}}\;}. $$
 
 <p>This is the SSPLL's whole trade in one line: a cleaner input branch lowers $B$, which raises the
-optimum bandwidth and, at fixed BW, leaves the VCO transfer untouched at $K=11.97$. SSPLL is the
-prototype of a now five-strong input-side "11.97 family" — all of conventional, SSPLL, the
+optimum bandwidth and, at fixed BW, leaves the VCO transfer untouched. SSPLL is the
+prototype of the input-side family — conventional, SSPLL, the
 <a href="11-reference-oversampling.html">reference-oversampling PLL (Page&nbsp;11)</a>, the
 <a href="12-adpll.html">all-digital PLL (Page&nbsp;12)</a>, and the
-<a href="13-bbpll.html">bang-bang PLL (Page&nbsp;13)</a> leave $K=11.97$ at fixed BW and win only by
-lowering $B$. The reference-oversampling PLL is the same input-side family taken one step further:
+<a href="13-bbpll.html">bang-bang PLL (Page&nbsp;13)</a> — all of which leave the VCO high-pass
+untouched at fixed BW and win only by lowering $B$. They no longer share a single $K$, however: each
+loop's max stable bandwidth is set by its own latency, so the conventional and SSPLL loops (both
+$L=0.10\,T_{\mathrm{ref}}$, $f_{c,\mathrm{max}}=750$ MHz) tie at $K=0.618$, while the digital members
+pay a pipeline-latency tax that pushes their corners lower and their $K$ higher (ADPLL/bang-bang
+$\approx1.13$). The reference-oversampling PLL is the same input-side family taken one step further:
 rather than sampling the phase detector once per reference period, it <em>oversamples</em> it — many
 phase samples per reference period — averaging the input noise down by a larger factor
 ($G_{\mathrm{os}}=12$ vs $G_{ss}=6$) and, because the loop is updated faster than the reference,
-lifting the bandwidth ceiling from $f_{\mathrm{ref}}/20$ toward $f_{\mathrm{ref}}/8$ as well. The
+lifting the bandwidth ceiling as well. The
 <a href="12-adpll.html">ADPLL (Page&nbsp;12)</a> is SSPLL's <em>digital</em> cousin: a low-noise TDC
 replaces the sub-sampling phase detector as the quiet detector, so it too cleans the input branch
-without bending the VCO transfer. Both moves are purely input-side and leave $K=11.97$ at fixed BW;
+without bending the VCO transfer. Both moves are purely input-side;
 their payoff is a stronger $G$ and a higher BW ceiling, so the oversampling loop reaches $111$ fs and
 the ADPLL $123$ fs at their optima — both now beating the SSPLL's $132.6$ fs among the input-side
 loops.</p>
@@ -353,13 +364,14 @@ loops.</p>
 </div>
 
 <div class="note">
-  <span class="callout-t">A numerical coincidence, defused</span>
-  <p style="margin:.2em 0 0">The conventional optimum bandwidth ($11.97$ MHz) and the dimensionless
-  $K_{\mathrm{conv}}$ ($11.97$) print the same digits. That is an accident of the operating point:
-  $f_{\mathrm{BW,opt}}=K_{\mathrm{conv}}\cdot(\sigma_{\mathrm{VCO,c2c}}/\sigma_{\mathrm{in}})\,f_{\mathrm{BW}}
-  = 11.97\times(30/60)\times2\ \text{MHz}=11.97\times1\ \text{MHz}$ — the factor
-  $(\sigma_{\mathrm{VCO,c2c}}/\sigma_{\mathrm{in}})f_{\mathrm{BW}}$ happens to equal exactly
-  $1$ MHz. Different quantities, different units.</p>
+  <span class="callout-t">Two different bandwidths, kept straight</span>
+  <p style="margin:.2em 0 0">Do not confuse the two bandwidths in play. The
+  <em>max stable bandwidth</em> $f_{c,\mathrm{max}}=750$ MHz is a latency-limited ceiling; it sets the
+  fixed-BW VCO-suppression number $K_{\mathrm{conv}}=K_{\mathrm{sspll}}=0.618$. The <em>optimum
+  bandwidth</em> $f_{\mathrm{BW,opt}}=\sqrt{A/B}=11.97$ MHz is a noise-trade sweet spot far below that
+  ceiling, set entirely by input noise — and it is where the realistic operating point actually lives.
+  The $K=0.618$ ratio is a best-case VCO figure at the stability wall; the few-MHz optimum is what you
+  build to. Different quantities, different bandwidths.</p>
 </div>
 
 <p>Note also that the classical stability cap $f_{\mathrm{BW}}\le f_{\mathrm{ref}}/20$ sits at
@@ -458,9 +470,9 @@ operation, so it folds noise and tones, and the loop needs help to acquire in th
 <thead><tr><th>Property</th><th>Conventional PLL</th><th>Sub-Sampling PLL</th></tr></thead>
 <tbody>
 <tr><td>VCO jitter ratio at fixed BW, $K$</td>
-    <td>$0.141\sqrt{f_0/f_{\mathrm{BW}}}\approx$ <b>11.97</b></td>
-    <td>same transfer $\approx$ <b>11.97</b> &nbsp;<span class="tag mid">no change</span></td></tr>
-<tr><td>VCO corner $f_{c,\mathrm{arch}}$</td><td>$f_{\mathrm{BW}}$</td><td>$f_{\mathrm{BW}}$ (identical)</td></tr>
+    <td>$0.141\sqrt{f_0/f_{c,\mathrm{max}}}\approx$ <b>0.618</b></td>
+    <td>same transfer $\approx$ <b>0.618</b> &nbsp;<span class="tag mid">no change</span></td></tr>
+<tr><td>VCO corner $f_{c,\mathrm{arch}}$</td><td>$f_{c,\mathrm{max}}=750$ MHz</td><td>$f_{c,\mathrm{max}}=750$ MHz (identical)</td></tr>
 <tr><td>Divider in PD path</td><td>yes (adds noise)</td><td><b>none</b> — eliminated <span class="tag good">win</span></td></tr>
 <tr><td>PD/CP in-band noise scaling</td><td>$\times N^2$ ($+12.0$ dB at $N{=}4$)</td><td><b>not</b> $\times N^2$ <span class="tag good">win</span></td></tr>
 <tr><td>Optimum-BW form $F_{\mathrm{arch}}$</td><td>$\sqrt2(AB)^{1/4}$</td><td>$\sqrt2(AB/G_{ss})^{1/4}$</td></tr>
@@ -500,21 +512,26 @@ often confused with the <a href="08-injection-locked.html">subharmonically injec
 Page&nbsp;8</a>. They are opposites in mechanism. The sub-sampling detector uses the reference edge to
 <em>measure</em> the VCO phase: the sample is a passive observation, turned into a correction only
 through the charge pump and loop filter, so the VCO trajectory between corrections is untouched and
-the VCO high-pass corner stays at $f_{\mathrm{BW}}$. The injection-locked PLL uses the reference pulse
+the VCO high-pass corner sits at the loop's max stable bandwidth $f_{c,\mathrm{max}}=750$ MHz. The
+injection-locked PLL uses the reference pulse
 to <em>pull</em> the oscillator: the injection event itself displaces the VCO phase, acting as a
-restoring force with corner $f_L\gg f_{\mathrm{BW}}$ that suppresses VCO noise directly.</p>
+restoring force with corner $f_L=90.7$ MHz that suppresses VCO noise directly — note that here the
+sub-sampling loop's corner actually sits <em>higher</em> than the injection lock range.</p>
 
 <div class="note">
   <span class="callout-t">Worked example — what pulling is worth at this operating point</span>
-  <p style="margin:.2em 0 0">At the canonical point the lock range from Eq. 7
-  ($Q=10$, $I_{\mathrm{inj}}/I_{\mathrm{osc}}=0.5$, $N=4$) is $f_L=90.7$ MHz — about
-  $45\times$ the 2-MHz loop bandwidth. So
+  <p style="margin:.2em 0 0">At the canonical point the injection lock range from Eq. 7
+  ($Q=10$, $I_{\mathrm{inj}}/I_{\mathrm{osc}}=0.5$, $N=4$) is $f_L=90.7$ MHz, which sets the
+  injection loop's VCO-correction corner. So
   $K_{\mathrm{inj}}=0.141\sqrt{f_0/f_L}=0.141\sqrt{14.4\times10^{9}/(90.7\times10^{6})}
-  =0.141\times12.60=1.78$, i.e. $\sigma=53.3$ fs — against the SSPLL's
-  $K=11.97$ and $359$ fs at the same fixed bandwidth. That is a $6.7\times$ gap in $K$, and the
-  MDLL's hard reset does even better, $K=\tfrac12\sqrt N=1.00$ ($30$ fs). At our low canonical
-  $N=4$ the discrete-correction architectures are at their strongest, because Eq. 7's lock range
-  scales as $1/N$.</p>
+  =0.141\times12.60=1.78$, i.e. $\sigma=53.3$ fs. The twist under the latency-limited model: the
+  SSPLL's <em>own</em> corner is its max stable bandwidth $f_{c,\mathrm{max}}=750$ MHz — far
+  <em>above</em> the $90.7$ MHz injection lock range — so its fixed-BW figure is actually the
+  <em>lower</em> one, $K=0.618$ and $\sigma=18.5$ fs. That is a $2.9\times$ gap in $K$ the other way:
+  the low-latency once-per-reference loop corrects the VCO over a wider band than the injection pull
+  reaches. The MDLL's hard reset, with its own reset-rate corner, lands at $K=\tfrac12\sqrt N=1.00$
+  ($30$ fs). At our low canonical $N=4$ the injection lock range is at its largest (Eq. 7 scales as
+  $1/N$), yet even so it cannot match the bandwidth the sub-sampling loop reaches.</p>
 </div>
 
 <div class="tablewrap">
@@ -522,8 +539,8 @@ restoring force with corner $f_L\gg f_{\mathrm{BW}}$ that suppresses VCO noise d
 <thead><tr><th>Item</th><th><span class="chip c-sspll"></span>SSPLL</th><th><span class="chip c-injpll"></span>Injection-Locked PLL</th></tr></thead>
 <tbody>
 <tr><td>What the reference edge does to the VCO</td><td><b>measures</b> its phase (passive sample)</td><td><b>pulls</b> its phase (active displacement)</td></tr>
-<tr><td>VCO-noise effect</td><td>none at fixed BW — corner stays $f_{\mathrm{BW}}$</td><td>direct suppression up to $f_L=90.7$ MHz $\approx45\,f_{\mathrm{BW}}$</td></tr>
-<tr><td>$K$ at the canonical point</td><td>$11.97$ (rel $1.00$)</td><td>$1.78$ (rel $0.148$)</td></tr>
+<tr><td>VCO-noise effect</td><td>none beyond the loop — corner stays $f_{c,\mathrm{max}}=750$ MHz</td><td>direct suppression up to $f_L=90.7$ MHz</td></tr>
+<tr><td>$K$ at the max stable BW</td><td>$0.618$ (rel $1.00$)</td><td>$1.78$ (rel $2.88$)</td></tr>
 <tr><td>Main benefit</td><td>input-side: no divider noise, no $N^2$ on PD/CP</td><td>VCO-side: injection pulling truncates phase wander</td></tr>
 <tr><td>Failure modes it adds</td><td>sampling/aliasing spur, dead-zone, FLL hand-off</td><td>lock range, pseudo-locking, PVT sensitivity, injection spur</td></tr>
 </tbody>
@@ -541,8 +558,8 @@ Section&nbsp;4.</p>
 <div class="key">
   <span class="callout-t">SSPLL final-answer card</span>
   <p style="margin:.2em 0 0">
-  <b>$K$ at fixed BW:</b> $0.141\sqrt{f_0/f_{\mathrm{BW}}}\approx11.97$ — same as conventional
-  ($\sigma=359$ fs at the canonical point).<br>
+  <b>$K$ at fixed BW:</b> $0.141\sqrt{f_0/f_{c,\mathrm{max}}}\approx0.618$ — same as conventional
+  ($\sigma=18.5$ fs at the max stable bandwidth $f_{c,\mathrm{max}}=750$ MHz).<br>
   <b>$F$ at optimum BW:</b> $\sqrt2(AB/G_{ss})^{1/4}$ — input coefficient cut by
   $G_{ss}=6$ ($132.6$ fs vs conventional $207.6$ fs).<br>
   <b>Mechanism:</b> input-side noise reduction only (no $N^2$ on PD/CP, no divider noise) $\Rightarrow$
@@ -554,8 +571,8 @@ Section&nbsp;4.</p>
 </div>
 
 <p>So the sub-sampling PLL is the canonical "make the input clean, then spend the cleanliness on
-bandwidth" architecture. It does not bend the VCO high-pass at fixed bandwidth — at the canonical
-point $K_{\mathrm{sspll}}=K_{\mathrm{conv}}=11.97$ — but by removing the divider and stripping the
+bandwidth" architecture. It does not bend the VCO high-pass at fixed bandwidth — at the max stable
+bandwidth $K_{\mathrm{sspll}}=K_{\mathrm{conv}}=0.618$ — but by removing the divider and stripping the
 $N^2$ off the PD/CP floor it cuts $\sigma_{\mathrm{in}}$ hard enough to relocate the optimum: roughly
 $2.45\times$ more bandwidth and $0.639\times$ the minimum total jitter
 ($207.6\ \text{fs}\to132.6\ \text{fs}$) — enough, at this operating point, to lead the four
@@ -567,16 +584,18 @@ the ΔΣ cap so the loop itself can run at $f_{\mathrm{REF}}/4$; SSPLL is the cl
 understanding the input side.</p>
 
 <div class="note"><span class="callout-t">Where this row lands in the shoot-outs</span>
-SSPLL's line in the thirteen-architecture comparisons: ratio $1.00$ vs conventional ($K=11.97$,
-$\sigma=359$ fs) in the <a href="16-fixed-bandwidth.html">fixed-bandwidth comparison (Page&nbsp;15)</a>,
+SSPLL's line in the thirteen-architecture comparisons: ratio $1.00$ vs conventional ($K=0.618$,
+$\sigma=18.5$ fs) in the <a href="16-fixed-bandwidth.html">fixed-bandwidth comparison (Page&nbsp;15)</a>,
 and $F_{\mathrm{sspll}}=\sqrt2(AB/G_{ss})^{1/4}=132.6$ fs in the
 <a href="17-optimum-bandwidth.html">optimum-bandwidth comparison (Page&nbsp;16)</a>. The full
-fixed-BW VCO ranking is
-<b>FIR-FracN ≈ DTC-FracN &lt; Cascaded &lt; MDLL &lt; ILCM &lt; InjPLL ≪ FPEC ≲ AFPLL ≪ SSPLL ≈ OSPLL ≈ ADPLL ≈ BangBang ≈ Conventional</b> —
-conventional, SSPLL, the <a href="11-reference-oversampling.html">reference-oversampling PLL
-(Page&nbsp;11)</a>, the <a href="12-adpll.html">ADPLL (Page&nbsp;12)</a>, and the
-<a href="13-bbpll.html">bang-bang PLL (Page&nbsp;13)</a> all tie at $K=11.97$ because all five are
-input-side architectures that leave the VCO high-pass untouched at fixed BW. Every equation and the
+fixed-BW VCO ranking (each loop at its own max stable bandwidth) is
+<b>Cascaded &lt; FPEC &lt; AFPLL &lt; Conventional = SSPLL &lt; OSPLL &lt; FIR-FracN &lt; MDLL &lt; DTC-FracN = ADPLL &lt; BangBang &lt; ILCM &lt; InjPLL</b> —
+conventional and SSPLL tie at $K=0.618$ because they share the same latency
+($L=0.10\,T_{\mathrm{ref}}$) and so reach the same $750$ MHz max stable bandwidth; the other
+input-side loops (<a href="11-reference-oversampling.html">reference-oversampling PLL
+(Page&nbsp;11)</a>, <a href="12-adpll.html">ADPLL (Page&nbsp;12)</a>,
+<a href="13-bbpll.html">bang-bang PLL (Page&nbsp;13)</a>) leave the VCO high-pass untouched too but
+sit at their own latency-set corners. Every equation and the
 full engine are collected in the <a href="20-appendix.html">appendix (Page&nbsp;19)</a>.</div>
 
 <!-- ===== shared script stack (identical on every page) ===== -->
@@ -593,8 +612,8 @@ full engine are collected in the <a href="20-appendix.html">appendix (Page&nbsp;
    Chart divs keep their ids. Use PLL.* (engine) + PLLCharts.* (theme).
    All labels computed from the engine — no hardcoded operating-point literals. */
 (function(){
-  // Roster: thirteen PLL architectures. Input-side "11.97 family" is five-strong:
-  // conv, sspll, ospll, adpll, bbpll (all K=11.97 at fixed BW).
+  // Roster: thirteen PLL architectures. Input-side family: conv, sspll, ospll,
+  // adpll, bbpll (VCO high-pass untouched at fixed BW; conv=sspll tie at K=0.618).
   var C = PLL.COLORS;
   var P = PLL.defaults;
   var GSS = 6.0;                          // input-noise reduction, mirrors pll-core phaseNoise()

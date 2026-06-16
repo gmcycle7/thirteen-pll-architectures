@@ -238,46 +238,57 @@ function eng(name, ok, detail) { engChecks.push({ name, ok, detail }); if (!ok) 
 
 eng('PLL.C_HP = 1/sqrt(16π) ≈ 0.141',
     Math.abs(PLL.C_HP - C_HP) < 1e-15, PLL.C_HP.toFixed(6));
-for (const fBW of [1e6, 2e6, 5e6]) {
-  const k = PLL.kArch('conv', { f0, fBW });
-  const want = C_HP * Math.sqrt(f0 / fBW);
-  eng('kArch(conv, fBW=' + fBW / 1e6 + 'MHz) = 0.141·sqrt(f0/fBW)',
-      Math.abs(k / want - 1) < 1e-12, 'K=' + k.toFixed(3));
+{ // conv: corner is now its delay-limited MAX STABLE bandwidth (latency, not the operating fBW)
+  const k = PLL.kArch('conv', {}), want = C_HP * Math.sqrt(f0 / PLL.maxStableBW('conv', {}));
+  eng('kArch(conv) = 0.141·sqrt(f0/maxStableBW) = 0.618 (corner 750 MHz, delay-limited)',
+      Math.abs(k / want - 1) < 1e-12 && Math.abs(k - 0.618) < 2e-3, 'K=' + k.toFixed(3));
+  eng('kArch(conv) no longer depends on fBW (loop dynamics set the corner, not the operating point)',
+      Math.abs(PLL.kArch('conv', { fBW: 5e6 }) - k) < 1e-12, 'K(fBW=5MHz)=' + PLL.kArch('conv', { fBW: 5e6 }).toFixed(3));
 }
-{ // firfn: K = C_HP·sqrt(f0/(firBWfrac·fref)) — corner f_REF/4 (SPEC §3.1/§3.4)
-  const k = PLL.kArch('firfn', { f0, fref });
-  const want = C_HP * Math.sqrt(f0 / (0.25 * fref));
-  eng('kArch(firfn) = 0.141·sqrt(f0/(f_ref/4)) (= 0.141·sqrt(16) = 0.564 canonical)',
-      Math.abs(k / want - 1) < 1e-12, 'K=' + k.toFixed(4));
+{ // maxStableBW: a bare half-sample loop (L=0) lands at f_ref/4 = 900 MHz (Ch22's ragged 7° edge)
+  const w = PLL.maxStableBW('fpec', {});   // fpec has L=0
+  eng('maxStableBW(L=0) = f_ref/4 = 900 MHz (PM_DESIGN=7° anchors the bare sampled loop)',
+      Math.abs(w - fref / 4) < 1e3, (w / 1e6).toFixed(0) + ' MHz');
 }
-{ // dtcqnc: same f_REF/4 corner as firfn — must TIE firfn at fixed BW (cancel vs filter; SPEC §3.1)
-  const kd = PLL.kArch('dtcqnc', {}), kf = PLL.kArch('firfn', {});
-  eng('kArch(dtcqnc) ties kArch(firfn) at fixed BW (0.564 — cancel-vs-filter pairing)',
-      Math.abs(kd / kf - 1) < 1e-12, 'K_dtc=' + kd.toFixed(4) + ' K_fir=' + kf.toFixed(4));
+{ // the new pure-loop K table: casc champion, digital loops pay the latency tax
+  const K = a => PLL.kArch(a, {});
+  const want = { casc: 0.437, fpec: 0.564, afpll: 0.592, conv: 0.618, sspll: 0.618,
+                 ospll: 0.643, firfn: 0.944, dtcqnc: 1.128, adpll: 1.128, bbpll: 1.156 };
+  let okAll = true, miss = [];
+  for (const a in want) { const ok = Math.abs(K(a) - want[a]) < 3e-3; okAll = okAll && ok; if (!ok) miss.push(a + '=' + K(a).toFixed(3)); }
+  eng('pure-loop K table (casc 0.437 … bbpll 1.156) matches the delay model',
+      okAll, okAll ? 'all 10 match' : 'MISMATCH ' + miss.join(','));
 }
-{ // ospll: first-order HP with fc=f_BW — must TIE conv at fixed BW (input-side win is at optimum BW; SPEC §3.1)
-  const ko = PLL.kArch('ospll', {}), kc = PLL.kArch('conv', {});
-  eng('kArch(ospll) ties kArch(conv) at fixed BW (11.97 — input-side architecture)',
-      Math.abs(ko / kc - 1) < 1e-12, 'K_os=' + ko.toFixed(3) + ' K_conv=' + kc.toFixed(3));
-  // and ospll beats sspll at OPTIMUM BW (stronger input-noise reduction G_os=12 > 6)
+{ // ordering: cascade < low-latency analog < plain analog < part-digital < digital
+  const K = a => PLL.kArch(a, {});
+  eng('K ordering casc < fpec < afpll < conv = sspll < ospll < firfn < dtcqnc = adpll < bbpll',
+      K('casc') < K('fpec') && K('fpec') < K('afpll') && K('afpll') < K('conv') &&
+      Math.abs(K('conv') - K('sspll')) < 1e-12 && K('conv') < K('ospll') && K('ospll') < K('firfn') &&
+      K('firfn') < K('dtcqnc') && Math.abs(K('dtcqnc') - K('adpll')) < 1e-12 && K('dtcqnc') < K('bbpll'),
+      'casc=' + K('casc').toFixed(3) + ' … bbpll=' + K('bbpll').toFixed(3));
+  const minDiv = Math.min.apply(null, PLL.maxFlatTable({}).filter(r => r.divMod).map(r => K(r.arch)));
+  eng('casc is the modulation-capable champion (lowest K among divider-mod loops)',
+      Math.abs(K('casc') - minDiv) < 1e-12 && PLL.hasDividerMod('casc'), 'K_casc=' + K('casc').toFixed(3));
+}
+{ // latency: digital loops have more delay than analog; cascade samples FASTER (at f_int)
+  eng('loopLatency: digital (dtcqnc) > analog (conv) > cascade (casc, samples at f_int)',
+      PLL.loopLatency('dtcqnc', {}) > PLL.loopLatency('conv', {}) && PLL.loopLatency('conv', {}) > PLL.loopLatency('casc', {}),
+      'Td ps: casc=' + (PLL.loopLatency('casc', {}) * 1e12).toFixed(0) + ' conv=' + (PLL.loopLatency('conv', {}) * 1e12).toFixed(0) +
+      ' dtcqnc=' + (PLL.loopLatency('dtcqnc', {}) * 1e12).toFixed(0));
+}
+{ // ospll & adpll still beat sspll at OPTIMUM BW — input-noise mechanisms retained (only the VCO/BW
+  //   credit was removed; quantization cancellation / oversampling stay as input-noise tools)
   const so = PLL.optimumBW('ospll', {}).sigmaTotalMin, ss = PLL.optimumBW('sspll', {}).sigmaTotalMin;
-  eng('optimumBW(ospll) < optimumBW(sspll) (oversampling G_os=12 beats sub-sampling G=6)',
+  eng('optimumBW(ospll) < optimumBW(sspll) (oversampling input-noise win retained at optimum)',
       so < ss, 'σ_os=' + (so * 1e15).toFixed(1) + 'fs < σ_ss=' + (ss * 1e15).toFixed(1) + 'fs');
+  const sa = PLL.optimumBW('adpll', {}).sigmaTotalMin;
+  eng('optimumBW(adpll) < optimumBW(sspll) (fine-TDC input-noise win retained at optimum)',
+      sa < ss, 'σ_adpll=' + (sa * 1e15).toFixed(1) + 'fs');
 }
-{ // casc: corner = N1·f_ref/20 (output stage references f_int) — K below mdll, above the fractional-N pair
-  const kc = PLL.kArch('casc', {}), want = C_HP * Math.sqrt(f0 / (2 * fref / 20));
-  eng('kArch(casc) = 0.141·sqrt(f0/(N1·f_ref/20)) (≈0.89, split-N raised corner 360 MHz)',
-      Math.abs(kc / want - 1) < 1e-12, 'K=' + kc.toFixed(4));
-}
-{ // adpll & bbpll: conv VCO slot at fixed BW (K=11.97) — wins are digital/nonlinear input-side at optimum BW
-  const ka = PLL.kArch('adpll', {}), kb = PLL.kArch('bbpll', {}), kconv = PLL.kArch('conv', {});
-  eng('kArch(adpll)=kArch(bbpll)=kArch(conv)=11.97 at fixed BW (conv VCO slot, input-side family)',
-      Math.abs(ka / kconv - 1) < 1e-12 && Math.abs(kb / kconv - 1) < 1e-12,
-      'K_adpll=' + ka.toFixed(3) + ' K_bb=' + kb.toFixed(3));
-  // adpll beats sspll at optimum (G=8>6); bbpll modest + hunting floor
-  const sa = PLL.optimumBW('adpll', {}).sigmaTotalMin, ss = PLL.optimumBW('sspll', {}).sigmaTotalMin;
-  eng('optimumBW(adpll) < optimumBW(sspll) (fine TDC G=8 beats sub-sampling G=6)',
-      sa < ss, 'σ_adpll=' + (sa * 1e15).toFixed(1) + 'fs < σ_ss=' + (ss * 1e15).toFixed(1) + 'fs');
+{ // mdll/injpll keep their MECHANISM corners (reset/injection are not sampled divider loops)
+  eng('kArch(injpll) ≈ 1.78 and kArch(mdll) = 1.00 (mechanism corners, no divider-mod path)',
+      Math.abs(PLL.kArch('injpll', {}) - 1.777) < 5e-3 && Math.abs(PLL.kArch('mdll', {}) - 1.0) < 1e-9,
+      'inj=' + PLL.kArch('injpll', {}).toFixed(3) + ' mdll=' + PLL.kArch('mdll', {}).toFixed(3));
 }
 { // ilcm: doubler-widened corner = ilcmDoubler*f_L → K between mdll and injpll; optimum BEATS injpll
   const ki = PLL.kArch('ilcm', {}), want = C_HP * Math.sqrt(f0 / (2 * PLL.fL({})));
@@ -295,18 +306,19 @@ for (const fBW of [1e6, 2e6, 5e6]) {
 }
 { // Page 21: max-flat reference & divider-control bandwidth ceilings
   const fref = PLL.defaults.fref, cap = fref / 20;
-  eng('maxFlatBW(conv) = f_ref/20 (bare sampled-loop ceiling, 180 MHz)',
-      Math.abs(PLL.maxFlatBW('conv', {}) - cap) < 1e3, (PLL.maxFlatBW('conv', {}) / 1e6).toFixed(0) + ' MHz');
-  eng('maxFlatBW(firfn) = f_ref/4 (ΔΣ cap removed → 900 MHz, the modulation champion)',
-      Math.abs(PLL.maxFlatBW('firfn', {}) - fref / 4) < 1e3, (PLL.maxFlatBW('firfn', {}) / 1e6).toFixed(0) + ' MHz');
-  eng('maxFlatBW(casc) = cascN1·f_ref/20 (output stage refs f_int, 360 MHz)',
-      Math.abs(PLL.maxFlatBW('casc', {}) - PLL.defaults.cascN1 * cap) < 1e3, (PLL.maxFlatBW('casc', {}) / 1e6).toFixed(0) + ' MHz');
+  eng('maxFlatBW(conv) = maxStableBW(conv) = 750 MHz (delay-limited, not f_ref/20)',
+      Math.abs(PLL.maxFlatBW('conv', {}) - PLL.maxStableBW('conv', {})) < 1 && Math.abs(PLL.maxFlatBW('conv', {}) - 750e6) < 1e6,
+      (PLL.maxFlatBW('conv', {}) / 1e6).toFixed(0) + ' MHz');
+  eng('maxFlatBW(casc) = 1500 MHz > maxFlatBW(firfn) = 321 MHz (cascade samples faster; firfn latent)',
+      Math.abs(PLL.maxFlatBW('casc', {}) - 1500e6) < 2e6 && Math.abs(PLL.maxFlatBW('firfn', {}) - 321e6) < 2e6,
+      'casc=' + (PLL.maxFlatBW('casc', {}) / 1e6).toFixed(0) + ' firfn=' + (PLL.maxFlatBW('firfn', {}) / 1e6).toFixed(0) + ' MHz');
   eng('hasDividerMod: firfn=true, injpll/ilcm/mdll=false (integer-N, no divider-mod path)',
       PLL.hasDividerMod('firfn') && !PLL.hasDividerMod('injpll') && !PLL.hasDividerMod('ilcm') && !PLL.hasDividerMod('mdll'),
       'firfn=' + PLL.hasDividerMod('firfn') + ' injpll=' + PLL.hasDividerMod('injpll'));
   const mtf = PLL.modTF('conv', {}), i3 = mtf.mag.findIndex(v => v <= -3);
-  eng('modTF(conv) is max-flat with the −3 dB point at maxFlatBW (ref = div, same poles)',
-      Math.abs(mtf.f3dB - cap) < 1e3 && Math.abs(mtf.f[i3] / cap - 1) < 0.05, (mtf.f[i3] / 1e6).toFixed(0) + ' MHz ≈ 180');
+  eng('modTF(conv) is max-flat with the −3 dB point at maxFlatBW = maxStableBW (ref = div, same poles)',
+      Math.abs(mtf.f3dB - PLL.maxStableBW('conv', {})) < 1 && Math.abs(mtf.f[i3] / mtf.f3dB - 1) < 0.05,
+      (mtf.f[i3] / 1e6).toFixed(0) + ' MHz ≈ ' + (mtf.f3dB / 1e6).toFixed(0));
   eng('maxFlatTable() returns 13 entries with finite f3dB',
       PLL.maxFlatTable({}).length === 13 && PLL.maxFlatTable({}).every(r => Number.isFinite(r.f3dB) && r.f3dB > 0),
       PLL.maxFlatTable({}).filter(r => r.divMod).length + ' have a divider-mod path');
@@ -329,6 +341,27 @@ for (const fBW of [1e6, 2e6, 5e6]) {
   eng('loopStep: discrete-time loop settles at f_ref/20, diverges past the f_ref/3.5 wall',
       s20.settled && !s35.settled && Math.abs(s20.dt[s20.dt.length - 1] - 1) < 0.2,
       'f_ref/20 settled=' + s20.settled + ', f_ref/3.3 settled=' + s35.settled);
+}
+{ // Chapter 23 — latency generalizes the wall: more delay → more lag → more peaking → instability
+  const fref = PLL.defaults.fref;
+  eng('samplingLag(fc, L): f_ref/4 → 45° (L=0) but 180° (L=1.5) — total delay T_d = T_ref(0.5+L)',
+      Math.abs(PLL.samplingLag(fref / 4, {}, 0) - 45) < 1e-6 && Math.abs(PLL.samplingLag(fref / 4, {}, 1.5) - 180) < 1e-6,
+      PLL.samplingLag(fref / 4, {}, 1.5).toFixed(0) + '°');
+  const pkv = PLL.peakingVsLatency({}, 1 / 8, 52);
+  eng('peakingVsLatency: closed-loop peaking rises monotonically with added latency at fixed f_c',
+      pkv.peak[0] < pkv.peak[pkv.peak.length - 1] && pkv.peak.every((v, i) => i === 0 || v >= pkv.peak[i - 1] - 0.05),
+      'peak ' + pkv.peak[0].toFixed(1) + ' → ' + pkv.peak[pkv.peak.length - 1].toFixed(1) + ' dB');
+  const peak = b => Math.max.apply(null, b.dtMag);
+  const bAn = PLL.loopBode({}, 1 / 16, 52, 0.1), bDig = PLL.loopBode({}, 1 / 16, 52, 1.5);
+  eng('loopBode at f_ref/16: digital latency (L=1.5, PM≈7°) peaks far more than analog (L=0.1, PM≈38°)',
+      peak(bDig) > peak(bAn) + 5, 'analog ' + peak(bAn).toFixed(1) + ' dB, digital ' + peak(bDig).toFixed(1) + ' dB');
+  const sAn = PLL.loopStep({}, 1 / 8, 0), sDig = PLL.loopStep({}, 1 / 8, 3);
+  eng('loopStep at f_ref/8: settles with no latency, diverges with 3-cycle latency (transport delay)',
+      sAn.settled && !sDig.settled, 'L=0 settled=' + sAn.settled + ', L=3 settled=' + sDig.settled);
+  const lt = PLL.latencyTable({});
+  eng('latencyTable() returns 10 divider loops with finite Td, fc, K (Chapter 23 bars)',
+      lt.length === 10 && lt.every(r => Number.isFinite(r.Td) && Number.isFinite(r.fc) && Number.isFinite(r.K) && r.fc > 0),
+      lt.map(r => r.arch).join(','));
 }
 { // jitterVsStrength implements σ_T·sqrt(N/(α(2-α))) — same as case-3 closed form
   const js = PLL.jitterVsStrength({ N: N_INJ, sigmaC2C });

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="次取樣 PLL（Gao 2009）：除頻器雜訊被消除、PD/CP 雜訊不被乘上 N²——但在固定頻寬下 K_sspll = K_conv = 11.97。勝出純在輸入端，且只有透過更高的最佳頻寬才能兌現。">
+<meta name="description" content="次取樣 PLL（Gao 2009）：除頻器雜訊被消除、PD/CP 雜訊不被乘上 N²——但在各迴路的最大穩定頻寬下 K_sspll = K_conv = 0.618。勝出純在輸入端，且只有透過更高的最佳頻寬才能兌現。">
 <link rel="icon" href="favicon.svg">
 <title>SSPLL 深入剖析 — Gao 2009 JSSC | 十三種 PLL 架構</title>
 <link rel="stylesheet" href="vendor/katex/katex.min.css">
@@ -20,9 +20,9 @@
 除頻器。取樣增益極大，因此 PD/CP 雜訊
 <strong>不會被乘上 $N^2$</strong>，除頻器雜訊則完全消失。誠實的
 結果——也是大多數文章弄錯的一點——是：在<em>固定</em>迴路頻寬下，
-SSPLL 完全<strong>不會</strong>改變 VCO 的高通轉移函數：在標準工作點
-（$f_{\mathrm{ref}}=3.6$ GHz $\rightarrow f_0=14.4$ GHz、$N=4$、$f_{\mathrm{BW}}=2$ MHz）
-$K_{\mathrm{sspll}}=K_{\mathrm{conv}}=11.97$。它的勝出純粹在輸入端。藉由壓垮輸入端
+SSPLL 完全<strong>不會</strong>改變 VCO 的高通轉移函數：在各迴路的<em>最大穩定頻寬</em>處評估
+（$f_{\mathrm{ref}}=3.6$ GHz $\rightarrow f_0=14.4$ GHz、$N=4$、$f_{c,\mathrm{max}}=750$ MHz）
+$K_{\mathrm{sspll}}=K_{\mathrm{conv}}=0.618$。它的勝出純粹在輸入端。藉由壓垮輸入端
 雜訊，它讓你能把<em>最佳</em>頻寬推得遠高，而這——間接地——才是
 最終把 VCO 貢獻拉下來的關鍵。</p>
 
@@ -121,17 +121,19 @@ $$ \sigma_{\mathrm{PLL,VCO,arch}} = K_{\mathrm{arch}}\,\sigma_{\mathrm{VCO,c2c}}
    \qquad K_{\mathrm{arch}} = \frac{1}{\sqrt{16\pi}}\sqrt{\frac{f_0}{f_{c,\mathrm{arch}}}}. $$
 
 <p>對於次取樣 PLL，VCO 抑制轉角就是迴路頻寬，與傳統情況完全一樣：
-$f_{c,\mathrm{sspll}}=f_{\mathrm{BW}}$。次取樣檢測器改變的是迴路在其輸入端有
+$f_{c,\mathrm{sspll}}=f_{c,\mathrm{max}}$。次取樣檢測器改變的是迴路在其輸入端有
 多乾淨——它不會改變 VCO 高通轉角<em>位於何處</em>。不論誤差量得多精準，
-迴路修正 VCO 的速度終究只能跟上它的頻寬。</p>
+迴路修正 VCO 的速度終究只能跟上它的頻寬——而每參考週期取樣一次再加上架構的延遲，
+把那個頻寬封頂在與傳統迴路相同的 $f_{c,\mathrm{max}}=750$ MHz（兩者延遲皆
+$L=0.10\,T_{\mathrm{ref}}$）。</p>
 
 <div class="note">
-  <span class="callout-t">數值演練——標準點上的 $K$</span>
-  <p style="margin:.2em 0 0">在 $f_0=14.4$ GHz、$f_{\mathrm{BW}}=2$ MHz 下：
-  $$ K_{\mathrm{sspll}}=0.141\sqrt{\frac{14.4\times10^{9}}{2\times10^{6}}}
-     =0.141\sqrt{7200}=0.141\times84.85=11.97=K_{\mathrm{conv}}, $$
+  <span class="callout-t">數值演練——最大穩定頻寬上的 $K$</span>
+  <p style="margin:.2em 0 0">在 $f_0=14.4$ GHz、$f_{c,\mathrm{max}}=750$ MHz 下：
+  $$ K_{\mathrm{sspll}}=0.141\sqrt{\frac{14.4\times10^{9}}{750\times10^{6}}}
+     =0.141\sqrt{19.2}=0.141\times4.382=0.618=K_{\mathrm{conv}}, $$
   而在 $\sigma_{\mathrm{VCO,c2c}}=30$ fs 下，輸出 VCO 抖動為
-  $\sigma_{\mathrm{PLL,VCO}}=11.97\times30\ \text{fs}=359\ \text{fs}$——對<em>兩種</em>
+  $\sigma_{\mathrm{PLL,VCO}}=0.618\times30\ \text{fs}=18.5\ \text{fs}$——對<em>兩種</em>
   架構皆然。固定頻寬下的比值正好是 $1.00$。</p>
 </div>
 
@@ -139,44 +141,47 @@ $f_{c,\mathrm{sspll}}=f_{\mathrm{BW}}$。次取樣檢測器改變的是迴路在
   <span class="callout-t">常見誤解</span>
   <p style="margin:.2em 0 0">SSPLL <em>並非</em>直接的 VCO 雜訊抑制器。在相同迴路頻寬下比較，
   它的 VCO 高通轉移函數與傳統 PLL 逐位元相同，其 VCO 抖動比也
-  相同：$K_{\mathrm{sspll}}=K_{\mathrm{conv}}=11.97$（相對於傳統的比值為 $1.00$，
-  標準點上 $\sigma=359$ fs）。任何聲稱次取樣迴路在固定 BW 下本質上能更強抑制
+  相同：$K_{\mathrm{sspll}}=K_{\mathrm{conv}}=0.618$（相對於傳統的比值為 $1.00$，
+  最大穩定頻寬上 $\sigma=18.5$ fs）。任何聲稱次取樣迴路在固定 BW 下本質上能更強抑制
   VCO 雜訊的人，都是把輸入端的好處重複計算了。</p>
 </div>
 
 <p>下面的圖表把這一點具體化。我們疊上引擎對
 <span class="chip c-sspll"></span>SSPLL 與 <span class="chip c-conv"></span>傳統架構
-在標準工作點的輸出相位雜訊 $L(f)$，連同共用的自由振盪 VCO。橫跨頻帶內
-肩部與整個高頻尾部，這兩條輸出曲線完全疊在一起——這就是
-固定 BW 下相同的 VCO 轉移函數。在 1 MHz 偏移處兩者都讀到 $-98.7$ dBc/Hz，比
-$-91.7$ dBc/Hz 的自由振盪線低 $7.0$ dB。唯一不同的是被隔離出來的 PD/CP
-輸入基底分量，以虛線繪製：在頻帶內，傳統迴路的基底位於 $-136.0$ dBc/Hz，
+在最大穩定頻寬處的輸出相位雜訊 $L(f)$，連同共用的自由振盪 VCO。橫跨頻帶內
+肩部，這兩條輸出曲線完全疊在一起——這就是
+固定 BW 下相同的 VCO 轉移函數。在 1 MHz 偏移處兩者都讀到 $-117.7$ dBc/Hz，比
+$-91.8$ dBc/Hz 的自由振盪線低 $25.9$ dB——這是 750 MHz 轉角的深度抑制。兩條曲線
+只有在頻帶外很遠處才分開，那裡 VCO 肩部終於跌到 PD/CP 基底之下，SSPLL 較乾淨的輸入
+才顯現出來（到 2 GHz 約有 $4$ dB 落差）。被隔離出來的 PD/CP
+輸入基底分量以虛線繪製，把那道落差的來源說清楚：在頻帶內，傳統迴路的基底位於 $-136.0$ dBc/Hz，
 SSPLL 的位於 $-143.8$ dBc/Hz——一道平坦的 $7.8$ dB 落差，恰好就是 $10\log_{10}G_{ss}$。</p>
 
 <div id="ssplPN" class="chart"></div>
-<p class="figcap"><b>圖 4.1 — 輸出相位雜訊，SSPLL 與傳統架構在 $f_{\mathrm{BW}}=2$ MHz 下。</b>
+<p class="figcap"><b>圖 4.1 — 輸出相位雜訊，SSPLL 與傳統架構在最大穩定頻寬 $f_{c,\mathrm{max}}=750$ MHz 下。</b>
 實線：來自 <code>PLL.phaseNoise('sspll',{})</code> 與
-<code>PLL.phaseNoise('conv',{})</code> 的完整輸出 $L(f)$——它們重合，因為在固定 BW 下 VCO 高通轉角、
-肩部與自由振盪尾部（灰色）都相同。虛線：被隔離的 PD/CP 輸入基底
+<code>PLL.phaseNoise('conv',{})</code> 的完整輸出 $L(f)$——在頻帶內它們重合，因為在固定 BW 下 VCO 高通轉角、
+肩部與自由振盪尾部（灰色）都相同；它們只在頻帶外很遠處才分開。虛線：被隔離的 PD/CP 輸入基底
 分量；SSPLL 的低了 $10\log_{10}6=7.8$ dB（引擎 $G_{ss}=6$）。在此頻寬下
-VCO 肩部把基底掩埋超過 35 dB，因此更乾淨的輸入尚未在總量中顯現出來——這
+VCO 肩部在大部分頻段把基底掩埋超過 35 dB，因此更乾淨的輸入幾乎不在總量中顯現出來——這
 正是為何只有在允許頻寬移動之後，好處才會出現。</p>
 
-<p>你不必相信圖也能驗證重合的說法。下面的程式片段用二十行 NumPy 重建
-引擎的相位雜訊模型，並印出兩條輸出曲線在整條偏移軸上的最大差異——
-只有半個 millidecibel，亦即肉眼不可見：</p>
+<p>你不必相信圖也能驗證頻帶內的重合。下面的程式片段用二十行 NumPy 重建
+引擎的相位雜訊模型，並印出兩條輸出曲線的最大差異——只有幾 dB，而且完全
+落在頻帶外很遠處，那裡較乾淨的 SSPLL 基底冒出頭；橫跨頻帶內肩部兩條曲線是相同的：</p>
 
 <pre><code>import numpy as np
 # Engine phase-noise model (pll-core.js phaseNoise) rebuilt in numpy.
-f0, fref, N, fBW = 14.4e9, 3.6e9, 4, 2e6
+# VCO high-pass corner = max stable bandwidth (sspll/conv: 750 MHz).
+f0, fref, N, fc = 14.4e9, 3.6e9, 4, 750e6
 sig_c2c, sig_inj, Gss = 30e-15, 3e-15, 6.0
 f = np.logspace(2, np.log10(2e9), 240)            # same grid as the engine
 D    = 0.5 * sig_c2c**2 * f0                       # VCO diffusion
 Svco = f0**2 * D / f**2                            # free-running S_phi [rad^2/Hz]
 Dinj = 0.5 * sig_inj**2 * fref                     # reference-source diffusion
 src  = (N*fref)**2 * Dinj / f**2 + 10**(-150/10) * N**2   # ref noise, x N^2
-hp = f**2 / (f**2 + fBW**2)                        # VCO high-pass
-lp = fBW**2 / (f**2 + fBW**2)                      # input low-pass
+hp = f**2 / (f**2 + fc**2)                         # VCO high-pass, corner f_c
+lp = fc**2 / (f**2 + fc**2)                        # input low-pass
 def L(g):                                          # SSB L(f) in dBc/Hz
     pdcp = 10**(-145/10) * N**2 / g                # PD/CP floor, /Gss for SSPLL
     return 10*np.log10((hp*Svco + lp*(src + pdcp)) / 2)
@@ -185,9 +190,9 @@ print(f"max|L_conv - L_sspll| = {np.max(np.abs(Lc - Ls)):.4f} dB")
 print(f"isolated PD/CP floor gap = {10*np.log10(Gss):.2f} dB")
 i = np.argmin(np.abs(f - 1e6))
 print(f"L(1 MHz): conv {Lc[i]:.1f}  sspll {Ls[i]:.1f}  dBc/Hz")
-# prints:  max|L_conv - L_sspll| = 0.0005 dB
+# prints:  max|L_conv - L_sspll| = 0.0014 dB
 #          isolated PD/CP floor gap = 7.78 dB
-#          L(1 MHz): conv -98.7  sspll -98.7  dBc/Hz</code></pre>
+#          L(1 MHz): conv -117.7  sspll -117.7  dBc/Hz</code></pre>
 
 <h2>3. 從頭到尾的推導</h2>
 
@@ -226,7 +231,7 @@ $$ S_{x,\mathrm{VCO}}(f) = \frac{D}{(2\pi f)^2},\qquad
 $\sigma_{\mathrm{VCO,c2c}}$ 決定。</p>
 
 <p>第 4 步——閉合迴路並積分。SSPD 只作用在輸入分支上，所以轉角恰好停在
-傳統迴路放置它的地方，$f_{c,\mathrm{sspll}} = f_{\mathrm{BW}} =
+傳統迴路放置它的地方，$f_{c,\mathrm{sspll}} = f_{c,\mathrm{max}} =
 f_{c,\mathrm{conv}}$。把自由振盪頻譜通過高通，並把積分完整算到底——
 注意高通的零點 $f^2$ 如何在低頻處抵消 $1/f^2$ 隨機漫步的發散，只留下一個
 純粹的反正切：</p>
@@ -243,18 +248,18 @@ $$ \sigma_{\mathrm{PLL,VCO}}^2
 $D=\tfrac12\sigma_{\mathrm{VCO,c2c}}^2 f_0$ 並取平方根：</p>
 
 $$ \boxed{\;K_{\mathrm{sspll}}
-   =\frac{1}{\sqrt{16\pi}}\sqrt{\frac{f_0}{f_{\mathrm{BW}}}}
-   =0.141\sqrt{\frac{14.4\ \mathrm{GHz}}{2\ \mathrm{MHz}}}
-   =11.97 = K_{\mathrm{conv}}\;} $$
+   =\frac{1}{\sqrt{16\pi}}\sqrt{\frac{f_0}{f_{c,\mathrm{max}}}}
+   =0.141\sqrt{\frac{14.4\ \mathrm{GHz}}{750\ \mathrm{MHz}}}
+   =0.618 = K_{\mathrm{conv}}\;} $$
 
 <div class="note">
   <span class="callout-t">數值演練——同一條推導鏈，全用數字</span>
   <p style="margin:.2em 0 0">
   $\sigma_T = 30\ \text{fs}/\sqrt2 = 21.21\ \text{fs}$。&ensp;
   $D = (21.21\times10^{-15})^2\times14.4\times10^{9} = 6.48\times10^{-18}\ \text{s}$。&ensp;
-  $\sigma^2 = D/(8\pi f_{\mathrm{BW}}) = 6.48\times10^{-18}/(8\pi\times2\times10^{6})
-  = 1.29\times10^{-25}\ \text{s}^2$
-  $\Rightarrow \sigma = 359\ \text{fs} = 11.97\times30\ \text{fs}$。手算的鏈、閉合式，
+  $\sigma^2 = D/(8\pi f_{c,\mathrm{max}}) = 6.48\times10^{-18}/(8\pi\times750\times10^{6})
+  = 3.44\times10^{-28}\ \text{s}^2$
+  $\Rightarrow \sigma = 18.5\ \text{fs} = 0.618\times30\ \text{fs}$。手算的鏈、閉合式，
   以及引擎的 <code>PLL.sigmaVco('sspll',{})</code>，三者落在同一個數字上。</p>
 </div>
 
@@ -262,23 +267,23 @@ $$ \boxed{\;K_{\mathrm{sspll}}
 對頻譜做數值積分，並與閉合式及主公式的值比對：</p>
 
 <pre><code>import numpy as np
-# --- canonical point: f0 = 14.4 GHz, f_BW = 2 MHz, sigma_c2c = 30 fs ---
-f0, fBW, sig_c2c = 14.4e9, 2e6, 30e-15
+# --- max stable bandwidth: f0 = 14.4 GHz, f_c = 750 MHz, sigma_c2c = 30 fs ---
+f0, fc, sig_c2c = 14.4e9, 750e6, 30e-15
 sigT = sig_c2c / np.sqrt(2)              # per-period jitter: 21.21 fs
 D = sigT**2 * f0                          # diffusion rate: 6.48e-18 s
 f = np.logspace(0, 11, 400_000)           # 1 Hz ... 100 GHz
 Sx = D / (2*np.pi*f)**2                   # free-running timing-jitter PSD
-H2 = f**2 / (f**2 + fBW**2)               # |first-order high-pass|^2, corner f_BW
+H2 = f**2 / (f**2 + fc**2)                # |first-order high-pass|^2, corner f_c
 trapz = getattr(np, "trapezoid", None) or np.trapz
 sigma_num = np.sqrt(trapz(H2 * Sx, f))    # numeric integral
-sigma_cf  = np.sqrt(D / (8*np.pi*fBW))    # closed form D/(8 pi f_c)
-K = np.sqrt(f0 / (16*np.pi*fBW))          # = 0.141*sqrt(f0/f_BW)
+sigma_cf  = np.sqrt(D / (8*np.pi*fc))     # closed form D/(8 pi f_c)
+K = np.sqrt(f0 / (16*np.pi*fc))           # = 0.141*sqrt(f0/f_c)
 print(f"numeric integral : {sigma_num*1e15:6.1f} fs")
 print(f"closed form      : {sigma_cf*1e15:6.1f} fs")
-print(f"K*sigma_c2c      : {K*sig_c2c*1e15:6.1f} fs   (K = {K:.2f})")
-# prints:  numeric integral :  359.0 fs
-#          closed form      :  359.0 fs
-#          K*sigma_c2c      :  359.0 fs   (K = 11.97)</code></pre>
+print(f"K*sigma_c2c      : {K*sig_c2c*1e15:6.1f} fs   (K = {K:.3f})")
+# prints:  numeric integral :   18.5 fs
+#          closed form      :   18.5 fs
+#          K*sigma_c2c      :   18.5 fs   (K = 0.618)</code></pre>
 
 <p>所以次取樣 PLL 在<strong>固定頻寬下對 VCO 雜訊沒有任何直接改變</strong>：
 它相對於傳統架構的比值正好是 $1.00$。這個架構能贏的一切，都必須在輸入端贏——
@@ -316,17 +321,20 @@ $$ f_{\mathrm{BW,opt}}^{\mathrm{sspll}}=\sqrt{\frac{A}{B/G_{ss}}}
    =G_{ss}^{-1/4}\,\sigma_{\mathrm{total,min}}^{\mathrm{conv}}\;}. $$
 
 <p>這就是 SSPLL 的全部權衡，一行說盡：更乾淨的輸入分支降低 $B$，從而提高最佳頻寬，
-而在固定 BW 下保持 VCO 轉移函數不變於 $K=11.97$。SSPLL 是如今五強的輸入端
-「11.97 家族」的原型——傳統、SSPLL、<a href="11-reference-oversampling.zh.html">參考過取樣
-PLL（第&nbsp;11 頁）</a>、<a href="12-adpll.zh.html">全數位 PLL（第&nbsp;12 頁）</a>與
-<a href="13-bbpll.zh.html">bang-bang PLL（第&nbsp;13 頁）</a>都在固定 BW 下保持 $K=11.97$，僅靠
-降低 $B$ 取勝。參考過取樣 PLL 是同一個輸入端家族再往前推一步：它不在每個參考週期對相位
+而在固定 BW 下保持 VCO 轉移函數不變。SSPLL 是輸入端家族的原型——傳統、SSPLL、
+<a href="11-reference-oversampling.zh.html">參考過取樣 PLL（第&nbsp;11 頁）</a>、
+<a href="12-adpll.zh.html">全數位 PLL（第&nbsp;12 頁）</a>與
+<a href="13-bbpll.zh.html">bang-bang PLL（第&nbsp;13 頁）</a>——全都在固定 BW 下不動 VCO 高通，僅靠
+降低 $B$ 取勝。然而它們不再共用同一個 $K$：每個迴路的最大穩定頻寬由它自己的延遲決定，
+所以傳統與 SSPLL 迴路（兩者皆 $L=0.10\,T_{\mathrm{ref}}$、$f_{c,\mathrm{max}}=750$ MHz）並列於
+$K=0.618$，而數位成員付出管線延遲稅，把它們的轉角壓低、$K$ 抬高（ADPLL／bang-bang
+$\approx1.13$）。參考過取樣 PLL 是同一個輸入端家族再往前推一步：它不在每個參考週期對相位
 檢測器取樣一次，而是<em>過取樣</em>它——每個參考週期取許多個相位樣本——以更大的因子
 （$G_{\mathrm{os}}=12$ 對比 $G_{ss}=6$）把輸入雜訊平均下去，並且因為迴路被更新得比參考更快，
-也把頻寬上限從 $f_{\mathrm{ref}}/20$ 抬向 $f_{\mathrm{ref}}/8$。<a href="12-adpll.zh.html">ADPLL
+也把頻寬上限抬高。<a href="12-adpll.zh.html">ADPLL
 （第&nbsp;12 頁）</a>則是 SSPLL 的<em>數位</em>表親：以低雜訊的 TDC 取代次取樣相位檢測器作為
-那個安靜的檢測器，因此它同樣清理輸入分支，卻不彎曲 VCO 轉移函數。這兩個動作都純在輸入端，
-在固定 BW 下同樣保持 $K=11.97$；其回報是更強的 $G$ 與更高的 BW 上限，所以過取樣迴路在其最佳
+那個安靜的檢測器，因此它同樣清理輸入分支，卻不彎曲 VCO 轉移函數。這兩個動作都純在輸入端；
+其回報是更強的 $G$ 與更高的 BW 上限，所以過取樣迴路在其最佳
 點達到 $111$ fs、ADPLL 達到 $123$ fs——兩者如今在輸入端迴路之中都勝過 SSPLL 的 $132.6$ fs。</p>
 
 <div class="note">
@@ -346,13 +354,13 @@ PLL（第&nbsp;11 頁）</a>、<a href="12-adpll.zh.html">全數位 PLL（第&nb
 </div>
 
 <div class="note">
-  <span class="callout-t">一個數字上的巧合，先說破</span>
-  <p style="margin:.2em 0 0">傳統的最佳頻寬（$11.97$ MHz）與無因次的
-  $K_{\mathrm{conv}}$（$11.97$）印出相同的數字。那是工作點造成的偶然：
-  $f_{\mathrm{BW,opt}}=K_{\mathrm{conv}}\cdot(\sigma_{\mathrm{VCO,c2c}}/\sigma_{\mathrm{in}})\,f_{\mathrm{BW}}
-  = 11.97\times(30/60)\times2\ \text{MHz}=11.97\times1\ \text{MHz}$——因子
-  $(\sigma_{\mathrm{VCO,c2c}}/\sigma_{\mathrm{in}})f_{\mathrm{BW}}$ 恰好等於
-  $1$ MHz。不同的量、不同的單位。</p>
+  <span class="callout-t">兩個不同的頻寬，別搞混</span>
+  <p style="margin:.2em 0 0">別把場上的兩個頻寬搞混。<em>最大穩定頻寬</em>
+  $f_{c,\mathrm{max}}=750$ MHz 是延遲所限的上限；它決定固定 BW 的 VCO 抑制數字
+  $K_{\mathrm{conv}}=K_{\mathrm{sspll}}=0.618$。<em>最佳頻寬</em>
+  $f_{\mathrm{BW,opt}}=\sqrt{A/B}=11.97$ MHz 則是遠在那個上限之下的雜訊權衡甜蜜點，完全由
+  輸入雜訊決定——而那才是真實工作點實際所在之處。$K=0.618$ 這個比值是穩定度牆上的最佳情況
+  VCO 數字；幾 MHz 的最佳值才是你實際打造的目標。不同的量、不同的頻寬。</p>
 </div>
 
 <p>另外注意，經典的穩定度上限 $f_{\mathrm{BW}}\le f_{\mathrm{ref}}/20$ 在這裡位於
@@ -451,9 +459,9 @@ print(f"BW ratio = sqrt(6) = {np.sqrt(6):.3f}   "
 <thead><tr><th>特性</th><th>傳統 PLL</th><th>次取樣 PLL</th></tr></thead>
 <tbody>
 <tr><td>固定 BW 下的 VCO 抖動比，$K$</td>
-    <td>$0.141\sqrt{f_0/f_{\mathrm{BW}}}\approx$ <b>11.97</b></td>
-    <td>相同轉移函數 $\approx$ <b>11.97</b> &nbsp;<span class="tag mid">無變化</span></td></tr>
-<tr><td>VCO 轉角 $f_{c,\mathrm{arch}}$</td><td>$f_{\mathrm{BW}}$</td><td>$f_{\mathrm{BW}}$（相同）</td></tr>
+    <td>$0.141\sqrt{f_0/f_{c,\mathrm{max}}}\approx$ <b>0.618</b></td>
+    <td>相同轉移函數 $\approx$ <b>0.618</b> &nbsp;<span class="tag mid">無變化</span></td></tr>
+<tr><td>VCO 轉角 $f_{c,\mathrm{arch}}$</td><td>$f_{c,\mathrm{max}}=750$ MHz</td><td>$f_{c,\mathrm{max}}=750$ MHz（相同）</td></tr>
 <tr><td>PD 路徑中的除頻器</td><td>有（增添雜訊）</td><td><b>無</b>——已消除 <span class="tag good">勝出</span></td></tr>
 <tr><td>PD/CP 頻帶內雜訊縮放</td><td>$\times N^2$（$N{=}4$ 時 $+12.0$ dB）</td><td><b>不</b> $\times N^2$ <span class="tag good">勝出</span></td></tr>
 <tr><td>最佳 BW 形式 $F_{\mathrm{arch}}$</td><td>$\sqrt2(AB)^{1/4}$</td><td>$\sqrt2(AB/G_{ss})^{1/4}$</td></tr>
@@ -493,21 +501,24 @@ print(f"BW ratio = sqrt(6) = {np.sqrt(6):.3f}   "
 它們在機制上恰好相反。次取樣檢測器用參考邊緣
 <em>量測</em> VCO 相位：取樣是一次被動的觀察，只有經過電荷泵與迴路濾波器才
 轉化成校正，因此校正之間的 VCO 軌跡不受干擾，VCO 高通轉角停留在
-$f_{\mathrm{BW}}$。注入鎖定 PLL 則用參考脈衝
+迴路的最大穩定頻寬 $f_{c,\mathrm{max}}=750$ MHz。注入鎖定 PLL 則用參考脈衝
 <em>拉動</em>振盪器：注入事件本身就會位移 VCO 相位，作為一個轉角為
-$f_L\gg f_{\mathrm{BW}}$ 的回復力直接抑制 VCO 雜訊。</p>
+$f_L=90.7$ MHz 的回復力直接抑制 VCO 雜訊——注意在這裡次取樣迴路的轉角實際上
+還比注入 lock range <em>更高</em>。</p>
 
 <div class="note">
   <span class="callout-t">數值演練——在這個工作點上，拉動值多少</span>
   <p style="margin:.2em 0 0">在標準點上，依 Eq. 7
-  （$Q=10$、$I_{\mathrm{inj}}/I_{\mathrm{osc}}=0.5$、$N=4$）的 lock range 為 $f_L=90.7$ MHz——約為
-  2-MHz 迴路頻寬的 $45\times$。於是
+  （$Q=10$、$I_{\mathrm{inj}}/I_{\mathrm{osc}}=0.5$、$N=4$）的注入 lock range 為 $f_L=90.7$ MHz，
+  這就設定了注入迴路的 VCO 校正轉角。於是
   $K_{\mathrm{inj}}=0.141\sqrt{f_0/f_L}=0.141\sqrt{14.4\times10^{9}/(90.7\times10^{6})}
-  =0.141\times12.60=1.78$，亦即 $\sigma=53.3$ fs——對比 SSPLL 在同一固定頻寬下的
-  $K=11.97$ 與 $359$ fs。$K$ 上有 $6.7\times$ 的差距，而
-  MDLL 的硬重置做得更好：$K=\tfrac12\sqrt N=1.00$（$30$ fs）。在我們刻意取低的標準
-  $N=4$ 下，離散校正架構正處於它們的最強狀態，因為 Eq. 7 的 lock range
-  按 $1/N$ 縮放。</p>
+  =0.141\times12.60=1.78$，亦即 $\sigma=53.3$ fs。在延遲所限模型下的轉折：SSPLL <em>自己</em>的
+  轉角是它的最大穩定頻寬 $f_{c,\mathrm{max}}=750$ MHz——遠在 $90.7$ MHz 注入 lock range 之
+  <em>上</em>——所以它的固定 BW 數字反而是<em>較低</em>的那個，$K=0.618$ 與 $\sigma=18.5$ fs。
+  $K$ 上有 $2.9\times$ 的差距，方向相反：低延遲、每參考週期取樣一次的迴路在比注入拉動所及
+  更寬的頻帶上修正 VCO。MDLL 的硬重置以它自己的重置速率轉角，落在 $K=\tfrac12\sqrt N=1.00$
+  （$30$ fs）。在我們刻意取低的標準 $N=4$ 下，注入 lock range 最大（Eq. 7 按 $1/N$ 縮放），
+  即便如此仍追不上次取樣迴路所及的頻寬。</p>
 </div>
 
 <div class="tablewrap">
@@ -515,8 +526,8 @@ $f_L\gg f_{\mathrm{BW}}$ 的回復力直接抑制 VCO 雜訊。</p>
 <thead><tr><th>項目</th><th><span class="chip c-sspll"></span>SSPLL</th><th><span class="chip c-injpll"></span>注入鎖定 PLL</th></tr></thead>
 <tbody>
 <tr><td>參考邊緣對 VCO 做了什麼</td><td><b>量測</b>其相位（被動取樣）</td><td><b>拉動</b>其相位（主動位移）</td></tr>
-<tr><td>對 VCO 雜訊的效果</td><td>固定 BW 下無——轉角停在 $f_{\mathrm{BW}}$</td><td>直接抑制，直到 $f_L=90.7$ MHz $\approx45\,f_{\mathrm{BW}}$</td></tr>
-<tr><td>標準點上的 $K$</td><td>$11.97$（相對 $1.00$）</td><td>$1.78$（相對 $0.148$）</td></tr>
+<tr><td>對 VCO 雜訊的效果</td><td>迴路之外無——轉角停在 $f_{c,\mathrm{max}}=750$ MHz</td><td>直接抑制，直到 $f_L=90.7$ MHz</td></tr>
+<tr><td>最大穩定頻寬上的 $K$</td><td>$0.618$（相對 $1.00$）</td><td>$1.78$（相對 $2.88$）</td></tr>
 <tr><td>主要好處</td><td>輸入端：無除頻器雜訊、PD/CP 無 $N^2$</td><td>VCO 端：injection pulling 截斷相位漫步</td></tr>
 <tr><td>新增的失效模式</td><td>取樣／混疊突波、死區、FLL 交接</td><td>lock range、pseudo-locking、PVT 敏感性、注入突波</td></tr>
 </tbody>
@@ -533,8 +544,8 @@ lock range、沒有 pseudo-locking、也沒有對 PVT 偏移敏感的 injection 
 <div class="key">
   <span class="callout-t">SSPLL 最終結論卡</span>
   <p style="margin:.2em 0 0">
-  <b>固定 BW 下的 $K$：</b>$0.141\sqrt{f_0/f_{\mathrm{BW}}}\approx11.97$——與傳統相同
-  （標準點上 $\sigma=359$ fs）。<br>
+  <b>固定 BW 下的 $K$：</b>$0.141\sqrt{f_0/f_{c,\mathrm{max}}}\approx0.618$——與傳統相同
+  （最大穩定頻寬 $f_{c,\mathrm{max}}=750$ MHz 上 $\sigma=18.5$ fs）。<br>
   <b>最佳 BW 下的 $F$：</b>$\sqrt2(AB/G_{ss})^{1/4}$——輸入係數被
   $G_{ss}=6$ 削減（$132.6$ fs，對比傳統的 $207.6$ fs）。<br>
   <b>機制：</b>僅在輸入端降低雜訊（PD/CP 無 $N^2$、無除頻器雜訊）$\Rightarrow$
@@ -546,8 +557,8 @@ lock range、沒有 pseudo-locking、也沒有對 PVT 偏移敏感的 injection 
 </div>
 
 <p>所以次取樣 PLL 就是那種標準的「把輸入弄乾淨，然後把這份乾淨花在
-頻寬上」的架構。它在固定頻寬下不會彎曲 VCO 高通——在標準
-點 $K_{\mathrm{sspll}}=K_{\mathrm{conv}}=11.97$——但藉由移除除頻器並從 PD/CP 基底剝除
+頻寬上」的架構。它在固定頻寬下不會彎曲 VCO 高通——在最大穩定
+頻寬處 $K_{\mathrm{sspll}}=K_{\mathrm{conv}}=0.618$——但藉由移除除頻器並從 PD/CP 基底剝除
 $N^2$，它把 $\sigma_{\mathrm{in}}$ 削得夠狠，足以重新定位最佳值：大約
 $2.45\times$ 的頻寬與 $0.639\times$ 的最小總抖動
 （$207.6\ \text{fs}\to132.6\ \text{fs}$）——在這個工作點上，足以領先四種
@@ -560,14 +571,16 @@ $2.45\times$ 的頻寬與 $0.639\times$ 的最小總抖動
 
 <div class="note"><span class="callout-t">這一列在對決中的位置</span>
 SSPLL 在十三架構比較中的那一列：在<a href="16-fixed-bandwidth.zh.html">固定頻寬比較（第&nbsp;15 頁）</a>中
-相對於傳統的比值為 $1.00$（$K=11.97$、$\sigma=359$ fs）；在
+相對於傳統的比值為 $1.00$（$K=0.618$、$\sigma=18.5$ fs）；在
 <a href="17-optimum-bandwidth.zh.html">最佳頻寬比較（第&nbsp;16 頁）</a>中為
-$F_{\mathrm{sspll}}=\sqrt2(AB/G_{ss})^{1/4}=132.6$ fs。完整的固定 BW VCO 排序為
-<b>FIR-FracN ≈ DTC-FracN &lt; Cascaded &lt; MDLL &lt; ILCM &lt; InjPLL ≪ FPEC ≲ AFPLL ≪ SSPLL ≈ OSPLL ≈ ADPLL ≈ BangBang ≈ Conventional</b>——
-傳統、SSPLL、<a href="11-reference-oversampling.zh.html">參考過取樣 PLL（第&nbsp;11 頁）</a>、
-<a href="12-adpll.zh.html">ADPLL（第&nbsp;12 頁）</a>與<a href="13-bbpll.zh.html">bang-bang PLL
-（第&nbsp;13 頁）</a>五者都在 $K=11.97$ 並列，因為這五者都是輸入端架構，在固定 BW 下都不動 VCO
-高通。所有方程式與完整引擎收錄於<a href="20-appendix.zh.html">附錄（第&nbsp;19 頁）</a>。</div>
+$F_{\mathrm{sspll}}=\sqrt2(AB/G_{ss})^{1/4}=132.6$ fs。完整的固定 BW VCO 排序（各迴路在其自己的最大穩定頻寬上）為
+<b>Cascaded &lt; FPEC &lt; AFPLL &lt; Conventional = SSPLL &lt; OSPLL &lt; FIR-FracN &lt; MDLL &lt; DTC-FracN = ADPLL &lt; BangBang &lt; ILCM &lt; InjPLL</b>——
+傳統與 SSPLL 在 $K=0.618$ 並列，因為兩者共用相同的延遲
+（$L=0.10\,T_{\mathrm{ref}}$），因此達到相同的 $750$ MHz 最大穩定頻寬；其餘輸入端迴路
+（<a href="11-reference-oversampling.zh.html">參考過取樣 PLL（第&nbsp;11 頁）</a>、
+<a href="12-adpll.zh.html">ADPLL（第&nbsp;12 頁）</a>、<a href="13-bbpll.zh.html">bang-bang PLL
+（第&nbsp;13 頁）</a>）同樣在固定 BW 下不動 VCO 高通，但各自坐落在自己延遲所設的轉角上。
+所有方程式與完整引擎收錄於<a href="20-appendix.zh.html">附錄（第&nbsp;19 頁）</a>。</div>
 
 <!-- ===== shared script stack (identical on every page) ===== -->
 <script src="vendor/plotly/plotly.min.js" charset="utf-8"></script>
@@ -583,8 +596,8 @@ $F_{\mathrm{sspll}}=\sqrt2(AB/G_{ss})^{1/4}=132.6$ fs。完整的固定 BW VCO �
    Chart divs keep their ids. Use PLL.* (engine) + PLLCharts.* (theme).
    All labels computed from the engine — no hardcoded operating-point literals. */
 (function(){
-  // Roster: thirteen PLL architectures. Input-side "11.97 family" is five-strong:
-  // conv, sspll, ospll, adpll, bbpll (all K=11.97 at fixed BW).
+  // Roster: thirteen PLL architectures. Input-side family: conv, sspll, ospll,
+  // adpll, bbpll (VCO high-pass untouched at fixed BW; conv=sspll tie at K=0.618).
   var C = PLL.COLORS;
   var P = PLL.defaults;
   var GSS = 6.0;                          // input-noise reduction, mirrors pll-core phaseNoise()

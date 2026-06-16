@@ -44,7 +44,7 @@ $\sigma_{\mathrm{VCO,c2c}}=30$ fs。其餘量全部由此導出；下表由本�
 <tr><td>$T_{\mathrm{vco}}/2$（注入脈衝尺度）</td><td data-derived="halfTvco"></td><td>$f_L/f_{\mathrm{BW}}$</td><td data-derived="fLoverBW"></td></tr>
 <tr><td>$T_{\mathrm{ref}}=1/f_{\mathrm{ref}}$</td><td data-derived="Tref"></td><td>穩定性上限 $f_{\mathrm{ref}}/20$</td><td data-derived="cap"></td></tr>
 <tr><td>$D=\tfrac12\sigma_{\mathrm{c2c}}^2 f_0$</td><td data-derived="Dvco"></td><td>底限抬升 $20\log_{10}N$</td><td data-derived="lift"></td></tr>
-<tr><td>firfn 轉角 $f_{\mathrm{REF}}/4$</td><td data-derived="fcFir"></td><td>ΔΣ 底限 $\sigma_{\Delta\Sigma}10^{-\mathrm{Rej}/20}$</td><td data-derived="dsmFloor"></td></tr>
+<tr><td>firfn 轉角 $f_{c,\max}$（延遲牆）</td><td data-derived="fcFir"></td><td>ΔΣ 底限 $\sigma_{\Delta\Sigma}10^{-\mathrm{Rej}/20}$</td><td data-derived="dsmFloor"></td></tr>
 </tbody></table></div>
 
 <h2>B. 公式總表——每一條公式的推導與演算</h2>
@@ -140,11 +140,14 @@ $$ \sigma_{\mathrm{PLL,VCO}}^2=\frac{\sigma_{\mathrm{VCO,c2c}}^2\,f_0}{16\pi f_c
 <code>PLL.kArch()</code> 中實作（見 D 節）。</p>
 <div class="note">
   <span class="callout-t">實例演算——標準工作點下的 $K_{\mathrm{conv}}$</span>
-  $K_{\mathrm{conv}}=0.141\sqrt{14.4\times10^{9}/2\times10^{6}}
-  =0.141\sqrt{7200}=0.141\times84.85=11.97$，所以
-  $\sigma_{\mathrm{PLL,VCO,conv}}=11.97\times30\ \mathrm{fs}=359.0$ fs。一顆乾淨的 30-fs VCO
-  放在 2-MHz 迴路後面，仍會輸出 359 fs 的 VCO 引起 jitter，因為每個迴路時間常數內
-  累積了 $f_0/f_{\mathrm{BW}}=7200$ 個週期的隨機漫步。
+  VCO 抑制轉角不再是那幾 MHz 的工作頻寬——它是迴路的<em>延遲受限最大穩定頻寬</em>。傳統迴路加上半取樣
+  ZOH 延遲再加 $L=0.10\,T_{\mathrm{ref}}$ 的 charge-pump／比較器傳播延遲，所以
+  $T_d=T_{\mathrm{ref}}(0.5+0.10)=0.167$ ns，$f_{c,\mathrm{conv}}=(52-7)/(360\,T_d)=750$ MHz。於是
+  $K_{\mathrm{conv}}=0.141\sqrt{14.4\times10^{9}/750\times10^{6}}
+  =0.141\sqrt{19.2}=0.141\times4.38=0.618$，所以
+  $\sigma_{\mathrm{PLL,VCO,conv}}=0.618\times30\ \mathrm{fs}=18.5$ fs。這是迴路在每次參考取樣的延遲
+  （第 22 頁）侵蝕相位裕度導致不穩定之前所能達到的<em>最佳</em> VCO 抑制——你實際運轉的那幾 MHz 頻寬
+  則由<em>輸入</em>雜訊決定（最佳頻寬，B.10），那裡 conv 落在 207.6 fs。
 </div>
 <div class="warnbox">
   <span class="callout-t">連續 vs 離散——固定的 $\sqrt2$</span>
@@ -158,47 +161,51 @@ $$ \sigma_{\mathrm{PLL,VCO}}^2=\frac{\sigma_{\mathrm{VCO,c2c}}^2\,f_0}{16\pi f_c
 <div class="tablewrap"><table>
 <thead><tr><th>arch</th><th>$f_{c,\mathrm{arch}}$</th><th>$f_c$（即時）</th><th>常數 $c$</th><th>$K_{\mathrm{arch}}$ 形式</th><th>$K$（即時）</th><th>rel（即時）</th><th>$\sigma$（即時）</th><th>推導頁面</th></tr></thead>
 <tbody>
-<tr><td><span class="chip c-conv"></span>傳統型</td><td>$f_{\mathrm{BW}}$</td><td data-fccell="conv"></td><td>$1/\sqrt{16\pi}$</td><td>$0.141\sqrt{f_0/f_{\mathrm{BW}}}$</td><td data-kcell="conv"></td><td data-relcell="conv"></td><td data-sigcell="conv"></td><td><a href="03-conventional-pll.zh.html">第 3 頁</a></td></tr>
-<tr><td><span class="chip c-sspll"></span>SSPLL</td><td>$f_{\mathrm{BW}}$（相同）</td><td data-fccell="sspll"></td><td>$1/\sqrt{16\pi}$</td><td>相同（VCO 傳遞函數不變）</td><td data-kcell="sspll"></td><td data-relcell="sspll"></td><td data-sigcell="sspll"></td><td><a href="04-sspll.zh.html">第 4 頁</a></td></tr>
-<tr><td><span class="chip c-afpll"></span>AFPLL</td><td>$(1+A_{\mathrm{ff}})f_{\mathrm{BW}}$</td><td data-fccell="afpll"></td><td>$1/\sqrt{16\pi}$</td><td>$0.141\sqrt{f_0/(4f_{\mathrm{BW}})}$</td><td data-kcell="afpll"></td><td data-relcell="afpll"></td><td data-sigcell="afpll"></td><td><a href="05-afpll.zh.html">第 5 頁</a></td></tr>
-<tr><td><span class="chip c-fpec"></span>FPEC</td><td>$(1+\beta_{\mathrm{fpec}})f_{\mathrm{BW}}$</td><td data-fccell="fpec"></td><td>$1/\sqrt{16\pi}$</td><td>$0.141\sqrt{f_0/(5f_{\mathrm{BW}})}$</td><td data-kcell="fpec"></td><td data-relcell="fpec"></td><td data-sigcell="fpec"></td><td><a href="06-fpec.zh.html">第 6 頁</a></td></tr>
+<tr><td><span class="chip c-conv"></span>傳統型</td><td>$f_{c,\max}$（$L{=}0.10$）</td><td data-fccell="conv"></td><td>$1/\sqrt{16\pi}$</td><td>$0.141\sqrt{f_0/f_{c,\max}}$</td><td data-kcell="conv"></td><td data-relcell="conv"></td><td data-sigcell="conv"></td><td><a href="03-conventional-pll.zh.html">第 3 頁</a></td></tr>
+<tr><td><span class="chip c-sspll"></span>SSPLL</td><td>$f_{c,\max}$（$L{=}0.10$，相同）</td><td data-fccell="sspll"></td><td>$1/\sqrt{16\pi}$</td><td>與 conv 同一延遲牆</td><td data-kcell="sspll"></td><td data-relcell="sspll"></td><td data-sigcell="sspll"></td><td><a href="04-sspll.zh.html">第 4 頁</a></td></tr>
+<tr><td><span class="chip c-afpll"></span>AFPLL</td><td>$f_{c,\max}$（$L{=}0.05$，低延遲前饋）</td><td data-fccell="afpll"></td><td>$1/\sqrt{16\pi}$</td><td>$0.141\sqrt{f_0/f_{c,\max}}$</td><td data-kcell="afpll"></td><td data-relcell="afpll"></td><td data-sigcell="afpll"></td><td><a href="05-afpll.zh.html">第 5 頁</a></td></tr>
+<tr><td><span class="chip c-fpec"></span>FPEC</td><td>$f_{c,\max}$（$L{=}0$，無額外延遲）</td><td data-fccell="fpec"></td><td>$1/\sqrt{16\pi}$</td><td>$0.141\sqrt{f_0/f_{c,\max}}$</td><td data-kcell="fpec"></td><td data-relcell="fpec"></td><td data-sigcell="fpec"></td><td><a href="06-fpec.zh.html">第 6 頁</a></td></tr>
 <tr><td><span class="chip c-mdll"></span>MDLL</td><td>$\approx f_{\mathrm{ref}}$（重置速率）</td><td data-fccell="mdll"></td><td>$\tfrac12$（重置）</td><td>$\tfrac12\sqrt{N\,r_{\mathrm{mux}}}$</td><td data-kcell="mdll"></td><td data-relcell="mdll"></td><td data-sigcell="mdll"></td><td><a href="07-mdll.zh.html">第 7 頁</a></td></tr>
 <tr><td><span class="chip c-injpll"></span>注入鎖定 PLL</td><td>$\approx f_L$（$\gg f_{\mathrm{BW}}$）</td><td data-fccell="injpll"></td><td>$1/\sqrt{16\pi}$</td><td>$0.141\sqrt{f_0/f_L}$</td><td data-kcell="injpll"></td><td data-relcell="injpll"></td><td data-sigcell="injpll"></td><td><a href="08-injection-locked.zh.html">第 8 頁</a></td></tr>
-<tr><td><span class="chip c-firfn"></span>FIR 分數-N PLL</td><td>$\approx f_{\mathrm{REF}}/4$（FIR 移除 ΔΣ 頻寬上限）</td><td data-fccell="firfn"></td><td>$1/\sqrt{16\pi}$</td><td>$0.141\sqrt{f_0/(f_{\mathrm{REF}}/4)}$</td><td data-kcell="firfn"></td><td data-relcell="firfn"></td><td data-sigcell="firfn"></td><td><a href="09-fir-fractional-n.zh.html">第 9 頁</a></td></tr>
-<tr><td><span class="chip c-dtcqnc"></span>DTC 分數-N PLL</td><td>$\approx f_{\mathrm{REF}}/4$（DTC 消去 ΔΣ 殘餘）</td><td data-fccell="dtcqnc"></td><td>$1/\sqrt{16\pi}$</td><td>$0.141\sqrt{f_0/(f_{\mathrm{REF}}/4)}$（與 firfn 並列）</td><td data-kcell="dtcqnc"></td><td data-relcell="dtcqnc"></td><td data-sigcell="dtcqnc"></td><td><a href="10-dtc-fractional-n.zh.html">第 10 頁</a></td></tr>
-<tr><td><span class="chip c-ospll"></span>參考過取樣 PLL</td><td>$f_{\mathrm{BW}}$（與 conv 相同；僅輸入端勝出）</td><td data-fccell="ospll"></td><td>$1/\sqrt{16\pi}$</td><td>相同（VCO 傳遞函數不變）</td><td data-kcell="ospll"></td><td data-relcell="ospll"></td><td data-sigcell="ospll"></td><td><a href="11-reference-oversampling.zh.html">第 11 頁</a></td></tr>
-<tr><td><span class="chip c-adpll"></span>全數位 PLL</td><td>$f_{\mathrm{BW}}$（與 conv 相同；數位拓樸、輸入端勝出）</td><td data-fccell="adpll"></td><td>$1/\sqrt{16\pi}$</td><td>相同（VCO 傳遞函數不變）</td><td data-kcell="adpll"></td><td data-relcell="adpll"></td><td data-sigcell="adpll"></td><td><a href="12-adpll.zh.html">第 12 頁</a></td></tr>
-<tr><td><span class="chip c-bbpll"></span>Bang-Bang PLL</td><td>$f_{\mathrm{BW}}$（與 conv 相同；非線性 1-bit-PD 輸入端勝出）</td><td data-fccell="bbpll"></td><td>$1/\sqrt{16\pi}$</td><td>相同（VCO 傳遞函數不變）</td><td data-kcell="bbpll"></td><td data-relcell="bbpll"></td><td data-sigcell="bbpll"></td><td><a href="13-bbpll.zh.html">第 13 頁</a></td></tr>
-<tr><td><span class="chip c-casc"></span>串接式 PLL</td><td>$\approx f_{\mathrm{int}}/20=N_1 f_{\mathrm{ref}}/20$（split-N 抬高的轉角）</td><td data-fccell="casc"></td><td>$1/\sqrt{16\pi}$</td><td>$0.141\sqrt{f_0/(N_1 f_{\mathrm{ref}}/20)}$</td><td data-kcell="casc"></td><td data-relcell="casc"></td><td data-sigcell="casc"></td><td><a href="14-cascaded.zh.html">第 14 頁</a></td></tr>
+<tr><td><span class="chip c-firfn"></span>FIR 分數-N PLL</td><td>$f_{c,\max}$（$L{=}0.90$，FIR pipeline）</td><td data-fccell="firfn"></td><td>$1/\sqrt{16\pi}$</td><td>$0.141\sqrt{f_0/f_{c,\max}}$</td><td data-kcell="firfn"></td><td data-relcell="firfn"></td><td data-sigcell="firfn"></td><td><a href="09-fir-fractional-n.zh.html">第 9 頁</a></td></tr>
+<tr><td><span class="chip c-dtcqnc"></span>DTC 分數-N PLL</td><td>$f_{c,\max}$（$L{=}1.50$，DTC+數位 pipeline）</td><td data-fccell="dtcqnc"></td><td>$1/\sqrt{16\pi}$</td><td>$0.141\sqrt{f_0/f_{c,\max}}$（與 adpll 並列）</td><td data-kcell="dtcqnc"></td><td data-relcell="dtcqnc"></td><td data-sigcell="dtcqnc"></td><td><a href="10-dtc-fractional-n.zh.html">第 10 頁</a></td></tr>
+<tr><td><span class="chip c-ospll"></span>參考過取樣 PLL</td><td>$f_{c,\max}$（$L{=}0.15$；輸入端勝出另計）</td><td data-fccell="ospll"></td><td>$1/\sqrt{16\pi}$</td><td>$0.141\sqrt{f_0/f_{c,\max}}$</td><td data-kcell="ospll"></td><td data-relcell="ospll"></td><td data-sigcell="ospll"></td><td><a href="11-reference-oversampling.zh.html">第 11 頁</a></td></tr>
+<tr><td><span class="chip c-adpll"></span>全數位 PLL</td><td>$f_{c,\max}$（$L{=}1.50$，TDC+DCO pipeline）</td><td data-fccell="adpll"></td><td>$1/\sqrt{16\pi}$</td><td>$0.141\sqrt{f_0/f_{c,\max}}$</td><td data-kcell="adpll"></td><td data-relcell="adpll"></td><td data-sigcell="adpll"></td><td><a href="12-adpll.zh.html">第 12 頁</a></td></tr>
+<tr><td><span class="chip c-bbpll"></span>Bang-Bang PLL</td><td>$f_{c,\max}$（$L{=}1.60$，最深 pipeline）</td><td data-fccell="bbpll"></td><td>$1/\sqrt{16\pi}$</td><td>$0.141\sqrt{f_0/f_{c,\max}}$</td><td data-kcell="bbpll"></td><td data-relcell="bbpll"></td><td data-sigcell="bbpll"></td><td><a href="13-bbpll.zh.html">第 13 頁</a></td></tr>
+<tr><td><span class="chip c-casc"></span>串接式 PLL</td><td>$f_{c,\max}$（以 $f_{\mathrm{int}}=N_1 f_{\mathrm{ref}}$ 取樣 ⇒ $T_{\mathrm{ref}}$ 短 $1/N_1$）</td><td data-fccell="casc"></td><td>$1/\sqrt{16\pi}$</td><td>$0.141\sqrt{f_0/f_{c,\max}}$</td><td data-kcell="casc"></td><td data-relcell="casc"></td><td data-sigcell="casc"></td><td><a href="14-cascaded.zh.html">第 14 頁</a></td></tr>
 <tr><td><span class="chip c-ilcm"></span>校正型 ILCM</td><td>$\approx 2f_L$（doubler 拓寬的注入轉角）</td><td data-fccell="ilcm"></td><td>$1/\sqrt{16\pi}$</td><td>$0.141\sqrt{f_0/(2f_L)}$</td><td data-kcell="ilcm"></td><td data-relcell="ilcm"></td><td data-sigcell="ilcm"></td><td><a href="15-ilcm.zh.html">第 15 頁</a></td></tr>
 </tbody></table></div>
 <p class="figcap" style="text-align:left">$f_c$、$K$、rel 與 $\sigma$ 各欄在載入時由
 <code>PLL.fcArch()</code> / <code>PLL.jitterRatioTable()</code> 填入——它們不可能與引擎
 漂移脫節。</p>
-<p>這些欄位背後的預設參數：$A_{\mathrm{ff}}=3$、$\beta_{\mathrm{fpec}}=4$、$r_{\mathrm{mux}}=1$
+<p>這些欄位背後的預設參數：延遲模型用 $\mathrm{pmCT}=52^\circ$、$\mathrm{pmDesign}=7^\circ$ 以及各架構
+的額外延遲 $L$（以 $T_{\mathrm{ref}}$ 為單位）——fpec 0、afpll 0.05、conv/sspll/casc 0.10、ospll 0.15、
+firfn 0.90、dtcqnc/adpll 1.50、bbpll 1.60——於是 $f_{c,\max}=(52-7)/(360\,T_d)$，$T_d=T_{\mathrm{ref}}(0.5+L)$
+（casc 以 $f_{\mathrm{int}}$ 取樣，所以它的 $T_{\mathrm{ref}}$ 短 $1/N_1$）。重置／注入迴路則用 $r_{\mathrm{mux}}=1$
 （理想 MDLL，mux 失配時可達 $\approx1.5$）、由 Eq. 7 配
 $I_{\mathrm{inj}}/I_{\mathrm{osc}}=0.5$、$Q=10$、$N=4$ 得到的 $f_L\approx90.7$ MHz
-（$Q$ 與電流比經校準以重現論文 chip-A 量測的 lock range——見 B.5），以及 firfn 一組
-<code>firBWfrac</code>$\,=0.25$（標準工作點下 $f_c=f_{\mathrm{REF}}/4=900$ MHz）、
+（$Q$ 與電流比經校準以重現論文 chip-A 量測的 lock range——見 B.5），$\mathrm{doubler}=2$
+（ilcm 的 $f_c=2f_L=181$ MHz）。firfn/dtcqnc 一組
 <code>firRej_dB</code>$\,=62$、<code>firTaps</code>$\,=35$、<code>firGin</code>$\,=100$、
-<code>sigmaDSMbase</code>$\,=20$ ps（Kong &amp; Razavi 校準——見 B.9）。完整的固定頻寬
+<code>sigmaDSMbase</code>$\,=20$ ps 仍餵入最佳頻寬底限（B.9），但 ΔΣ／過取樣手法不再買到迴路頻寬——
+它們僅作用於輸入端。完整的固定頻寬
 比較在 <a href="16-fixed-bandwidth.zh.html">第 16 頁</a>；對應的絕對 jitter 數值也由
 E 節即時印出。</p>
 <div class="key">
-  <span class="callout-t">標準工作點下的排名</span>
-  FIR-FracN $\approx$ DTC-FracN $&lt;$ Cascaded $&lt;$ MDLL $&lt;$ ILCM $&lt;$ InjPLL $\ll$ FPEC $\lesssim$ AFPLL
-  $\ll$ SSPLL $\approx$ OSPLL $\approx$ ADPLL $\approx$ BangBang $\approx$ 傳統型（固定頻寬；在<em>最佳</em>
-  頻寬下頂端的順序反轉——ILCM 是冠軍，46 fs）。在 $N=4$ 時寬轉角
-  架構壓倒性勝出：MDLL 把輸出按在 VCO 自身的 $\sigma_{\mathrm{c2c}}$ 上（rel 0.084），注入因為
-  $f_L=45\times f_{\mathrm{BW}}$ 達到 rel 0.148，而兩種 fractional-N 架構在表首<em>並列</em>
-  （rel 0.047），因為兩者都到達 $f_{\mathrm{REF}}/4=900$ MHz 轉角——firfn 靠<em>濾掉</em>ΔΣ 雜訊，
-  dtcqnc 靠<em>消去</em>它（B.9、B.9b）——但要記住這個數字乘在極端的標準 $f_{\mathrm{REF}}=3.6$ GHz 上。
-  Cascaded 排第三（rel 0.075、$K=0.892$）：它的 split-N 輸出級以 $f_{\mathrm{int}}=N_1 f_{\mathrm{ref}}$
-  為參考，把 VCO 轉角拉高 $\times N_1$ 到 360 MHz（B.9f）。校正型 ILCM 緊跟在 MDLL 之後（rel 0.105、
-  $K=1.26$）：一個 reference doubler 把注入轉角拓寬到 $2f_L=181$ MHz——比 plain injection 的 $f_L$
-  改善 $\sqrt2$——同時背景校準消去 spur 並讓轉角跨 PVT 維持不變（B.9g）。OSPLL、ADPLL 與 Bang-Bang
-  在固定頻寬下都與 conv/sspll 並列（$K=11.97$）——它們的勝出（過取樣、數位 TDC 替換、非線性 1-bit
-  增益）純粹在最佳頻寬軸上（B.9c–B.9e、B.10），在那裡 ILCM 的直接 VCO 抑制以 46 fs 奪冠。低 $N$ 的
+  <span class="callout-t">標準工作點下的排名（固定頻寬＝各迴路的最大穩定頻寬）</span>
+  Cascaded $&lt;$ FPEC $&lt;$ AFPLL $&lt;$ 傳統型 $=$ SSPLL $&lt;$ OSPLL $&lt;$ FIR-FracN $&lt;$ MDLL $&lt;$
+  DTC-FracN $=$ ADPLL $&lt;$ BangBang $&lt;$ ILCM $&lt;$ InjPLL（固定頻寬；在<em>最佳</em>頻寬下順序完全不同
+  ——ILCM 是冠軍，46 fs）。當每個分頻迴路都被釘在它的<em>延遲受限最大穩定頻寬</em>後，贏家是取樣與校正
+  最快、延遲最少的迴路。<strong>Cascaded 是固定頻寬冠軍（$K=0.437$、rel 0.073）</strong>：它以
+  $f_{\mathrm{int}}=N_1 f_{\mathrm{ref}}=7.2$ GHz 取樣，所以 $T_{\mathrm{ref}}$ 只有一半長，延遲牆落在
+  1500 MHz（B.9f）。低延遲類比前饋緊跟其後——FPEC（$L=0$、900 MHz、$K=0.564$）再 AFPLL（$L=0.05$、
+  818 MHz、$K=0.592$）——然後是純類比的 conv/sspll（$L=0.10$、750 MHz、$K=0.618$）與過取樣 ospll
+  （$L=0.15$、692 MHz、$K=0.643$）。<strong>數位迴路現在要付 pipeline 延遲稅</strong>而落到中段：firfn
+  （$L=0.90$、321 MHz、$K=0.944$）、dtcqnc $=$ adpll（$L=1.50$、225 MHz、$K=1.128$）、bbpll（$L=1.60$、
+  214 MHz、$K=1.156$）——fractional-N 對已<em>失去</em>固定頻寬 VCO 王冠，因為量化消除在迴路／VCO 軸上
+  買不到任何東西（B.9、B.9b）。重置／注入迴路坐在機制轉角上、沒有分頻調變路徑：MDLL 每個參考邊緣
+  重置（$\approx f_{\mathrm{ref}}$、$K=1.000$）、校正型 ILCM 在加倍的 lock range（$2f_L=181$ MHz、
+  $K=1.257$、B.9g）、plain injection 在 $f_L=90.7$ MHz（$K=1.777$）。低 $N$ 的
   代價出現在別處：參考底限只被抬升 $20\log_{10}4=12.0$ dB，所以一個乾淨的 3.6-GHz 參考承擔了很大一部分工作。
 </div>
 
@@ -346,8 +353,10 @@ $2/\sqrt{2-\alpha_{\mathrm{inj}}}$ 的 $O(1)$ 差距。與 $K_{\mathrm{conv}}$
 <div class="note">
   <span class="callout-t">實例演算——$K_{\mathrm{inj}}$ 與它的底限</span>
   $K_{\mathrm{inj}}=0.141\sqrt{14.4\times10^{9}/90.71\times10^{6}}
-  =0.141\times12.60=1.78$ → $\sigma_{\mathrm{PLL,VCO,inj}}=53.3$ fs，比同樣 2-MHz 迴路下
-  傳統型的 359 fs 低 $6.7\times$。但注入源底限是
+  =0.141\times12.60=1.78$ → $\sigma_{\mathrm{PLL,VCO,inj}}=53.3$ fs。注意在延遲模型下，注入在
+  <em>固定頻寬</em>軸上已不再是 VCO 抑制的頭號贏家：$f_L=90.7$ MHz 比傳統迴路能達到的 750 MHz 延遲牆
+  <em>更窄</em>（$K_{\mathrm{conv}}=0.618$、18.5 fs），所以注入的強項現在轉到<em>最佳頻寬</em>軸——
+  那裡迴路運轉在頻寬下限、幾乎不引入輸入雜訊（B.10）。注入源底限是
   $N\sigma_{\mathrm{inj}}=4\times3\ \mathrm{fs}=12$ fs——已佔殘餘量的 23&nbsp;%——
   當注入愈來愈強時，決定終局的是它，不是 $K_{\mathrm{inj}}$。
 </div>
@@ -398,20 +407,24 @@ $\phi_j$、配電阻權重 $\alpha_j$：</p>
 $$ \sum_{j=0}^{34}\alpha_j\big(\phi_{\mathrm{REF}}-\phi_j\big)
    = \Big(\textstyle\sum_j\alpha_j\Big)\phi_{\mathrm{REF}} - \sum_{j=0}^{34}\alpha_j\,\phi_j . $$
 <p>因為 delay line 的時脈來自 VCO 本身，VCO 相位<em>不經濾波</em>地直接穿過它——FIR 只衰減
-ΔΣ 圖樣（在 $f_{\mathrm{REF}}/2$ 處 62 dB，Kaiser–Bessel 權重），<strong>不</strong>衰減迴路，
-所以 FIR 不對迴路頻寬設上限，$f_{\mathrm{BW}}$ 得以升到 $\approx0.25\,f_{\mathrm{REF}}$。
+ΔΣ 圖樣（在 $f_{\mathrm{REF}}/2$ 處 62 dB，Kaiser–Bessel 權重），<strong>不</strong>衰減迴路。但這條
+FIR delay line 是一條很深的 <em>pipeline</em>：它在半取樣 ZOH 延遲之上又加了 $L=0.90\,T_{\mathrm{ref}}$
+的延遲，而<em>那個</em>延遲——不是 ΔΣ 雜訊——現在才是設定最大穩定頻寬的因素（第 22／23 頁）。
 由於它是線性的（XOR + 電阻），FIR 不會把雜訊摺疊到基頻——係數誤差只會改變響應形狀；
-1% 的電阻失配只損失幾 dB 的 rejection。代入主公式：$f_{c,\mathrm{firfn}}=f_{\mathrm{REF}}/4$、
-$c=1/\sqrt{16\pi}$。完整模型見 <a href="09-fir-fractional-n.zh.html">第 9 頁</a>；引擎：
-<code>PLL.fcArch('firfn')</code> 回傳 <code>firBWfrac·fref</code>（見 D 節）。</p>
+1% 的電阻失配只損失幾 dB 的 rejection。在主公式中 firfn 騎在自己的延遲牆上
+$f_{c,\max}=(52-7)/(360\,T_d)$、$T_d=T_{\mathrm{ref}}(0.5+0.90)$、$c=1/\sqrt{16\pi}$。完整模型見
+<a href="09-fir-fractional-n.zh.html">第 9 頁</a>；引擎：
+<code>PLL.fcArch('firfn')</code> 回傳 <code>maxStableBW('firfn')</code>（見 D 節）。</p>
 <div class="note">
   <span class="callout-t">實例演算——$K_{\mathrm{firfn}}$ 與 ΔΣ 底限</span>
-  $f_{c,\mathrm{firfn}}=3.6\ \mathrm{GHz}/4=900$ MHz，所以
-  $K_{\mathrm{firfn}}=0.141\sqrt{14.4\times10^{9}/900\times10^{6}}=0.141\sqrt{16}=0.141\times4=0.564$
-  → $\sigma_{\mathrm{PLL,VCO,firfn}}=0.564\times30\ \mathrm{fs}=16.9$ fs，與 dtcqnc（B.9b）並列
-  為固定頻寬下十三種之中最好。經過 62 dB FIR rejection 後的殘餘 ΔΣ 底限是
+  $T_d=T_{\mathrm{ref}}(0.5+0.90)=0.389$ ns，所以 $f_{c,\mathrm{firfn}}=(52-7)/(360\times0.389\ \mathrm{ns})
+  =321$ MHz，且
+  $K_{\mathrm{firfn}}=0.141\sqrt{14.4\times10^{9}/321\times10^{6}}=0.141\sqrt{44.8}=0.141\times6.69=0.944$
+  → $\sigma_{\mathrm{PLL,VCO,firfn}}=0.944\times30\ \mathrm{fs}=28.3$ fs——居中段、不再是表首：
+  FIR pipeline 的延遲稅讓它失去曾經擁有的固定頻寬 VCO 王冠。經過 62 dB FIR rejection 後的殘餘 ΔΣ 底限是
   $\sigma_{\Delta\Sigma}10^{-\mathrm{Rej}/20}=20\ \mathrm{ps}\times10^{-62/20}=15.9$ fs——
-  與殘餘 VCO 項同一個量級，這正是它在 B.10 的最佳頻寬 $F$ 形式中被明確寫出的原因。
+  與殘餘 VCO 項同一個量級，這正是它在 B.10 的最佳頻寬 $F$ 形式中被明確寫出的原因。firfn 真正的價值
+  在相位調變能力與輸入雜訊／spur 消除，而在最佳頻寬它仍然很強（67.5 fs）。
 </div>
 <div class="key">
   <span class="callout-t">fractional 的回報</span>
@@ -420,12 +433,12 @@ $c=1/\sqrt{16\pi}$。完整模型見 <a href="09-fir-fractional-n.zh.html">第 9
   在 3 與 4 之間 dither）。其餘十一種都被釘在整數網格 $N\,f_{\mathrm{ref}}$ 上。
 </div>
 <div class="warnbox">
-  <span class="callout-t">外插但書——$K$ 乘在 $f_{\mathrm{REF}}$ 上</span>
-  $K=0.564$ 乘在標準的 $f_{\mathrm{REF}}=3.6$ GHz 上 ⇒ $f_{\mathrm{REF}}/4=900$ MHz，是論文
-  已展示的 $0.25\,f_{\mathrm{REF}}$ 縮放律的極端外插；在論文原生的 2.4-GHz/22.6-MHz 工作點，
-  同一條公式給出 $K\approx2.9$。誠實的說法是：FIR 濾波解鎖了一個等於 $f_{\mathrm{REF}}$ 固定
-  <em>比例</em>、原本被 ΔΣ 雜訊禁止的頻寬；firfn 在 B.3 表中的地位隨 $f_{\mathrm{REF}}$
-  起落。
+  <span class="callout-t">重新框定——FIR 不再設定轉角</span>
+  在延遲模型下 firfn 的 VCO 轉角是它的延遲受限最大穩定頻寬（321 MHz、$K=0.944$），<em>不是</em>舊的
+  $f_{\mathrm{REF}}/4=900$ MHz「FIR 解鎖」上限。FIR 仍移除 ΔΣ 頻寬上限、讓迴路得以運轉得更寬，但量化
+  消除在迴路／VCO 軸上<em>買不到任何東西</em>——是每次參考取樣的延遲加上 FIR pipeline 延遲（$L=0.90$）
+  封住了頻寬。FIR 真正的回報在<em>輸入</em>端（ΔΣ 雜訊抑制餵入最佳頻寬底限，$G_{\mathrm{FIR}}=100$
+  壓低輸入雜訊）與相位調變能力——見 B.10，firfn 在那裡落在 67.5 fs。
 </div>
 <div class="paper">
   <span class="callout-t">論文佐證——Kong &amp; Razavi, JSSC 2018</span>
@@ -447,27 +460,30 @@ $N$ 與 $N{+}1$ 之間 dither 除頻器，注入的量化雜訊在 $f_{\mathrm{R
 INL 與增益誤差留下殘餘（經背景增益/INL 校準後 ≈62 dB 的消去量），而 DTC 還加上自身的熱雜訊。</p>
 <div class="key">
   <span class="callout-t">FILTER vs CANCEL——firfn/dtcqnc 配對</span>
-  兩者都把迴路頻寬拉到<em>同一個</em> $f_c\approx f_{\mathrm{REF}}/4$ 轉角，所以共享相同的主公式
-  槽位，並在 $K=0.564$ 並列。它們只在機制上不同：firfn 是<em>線性</em>的（XOR + 電阻），不把雜訊
-  摺疊到基頻，但要花 delay-line 功耗與面積；dtcqnc 是<em>預測性消去</em>，不需要寬頻迴路濾波器，
-  但受 DTC 線性度限制並加上熱雜訊。firfn 把 ΔΣ 雜訊<em>濾掉</em>；dtcqnc 靠事先知道它而把它
-  <em>消去</em>。
+  兩者都移除了會封住 fractional-N 迴路頻寬的 ΔΣ 雜訊——firfn 靠<em>濾掉</em>它（線性 XOR + 電阻，不把
+  雜訊摺疊到基頻，但花 delay-line 功耗／面積），dtcqnc 靠<em>預測性消去</em>（不需寬頻迴路濾波器，但受
+  DTC 線性度限制並加上熱雜訊）。在<em>固定頻寬 VCO 軸</em>上它們不再並列，因為各自騎在自己的 pipeline
+  延遲牆上：dtcqnc 較深的數位資料路徑（$L=1.50$）把它封在 225 MHz／$K=1.128$，而 firfn 較輕的 FIR
+  pipeline（$L=0.90$）達到 321 MHz／$K=0.944$。ΔΣ 手法在迴路／VCO 軸上對兩者都買不到什麼——它是輸入端
+  機制。firfn 把 ΔΣ 雜訊<em>濾掉</em>；dtcqnc 靠事先知道它而把它<em>消去</em>。
 </div>
 <div class="note">
   <span class="callout-t">實例演算——$K_{\mathrm{dtcqnc}}$ 與消去 + 熱雜訊底限</span>
-  與 firfn 同一個轉角：$f_{c,\mathrm{dtcqnc}}=3.6\ \mathrm{GHz}/4=900$ MHz，所以
-  $K_{\mathrm{dtcqnc}}=0.141\sqrt{14.4\times10^{9}/900\times10^{6}}=0.141\sqrt{16}=0.564$ →
-  $\sigma_{\mathrm{PLL,VCO,dtcqnc}}=0.564\times30\ \mathrm{fs}=16.9$ fs，在表首與 firfn 並列。
-  最佳頻寬的底限在組成上不同：DTC 消去殘餘
+  dtcqnc 的 TDC+數位 pipeline 加了 $L=1.50\,T_{\mathrm{ref}}$，所以 $T_d=T_{\mathrm{ref}}(0.5+1.50)
+  =0.556$ ns，$f_{c,\mathrm{dtcqnc}}=(52-7)/(360\times0.556\ \mathrm{ns})=225$ MHz，給出
+  $K_{\mathrm{dtcqnc}}=0.141\sqrt{14.4\times10^{9}/225\times10^{6}}=0.141\sqrt{64}=0.141\times8=1.128$ →
+  $\sigma_{\mathrm{PLL,VCO,dtcqnc}}=1.128\times30\ \mathrm{fs}=33.9$ fs，與 <em>adpll</em>（同樣的
+  $L=1.50$ pipeline）並列，不再與 firfn。最佳頻寬的底限仍不同：DTC 消去殘餘
   $\sigma_{\Delta\Sigma}10^{-\mathrm{Cancel}/20}=20\ \mathrm{ps}\times10^{-62/20}=15.9$ fs，與 DTC
   熱雜訊底限 $\sigma_{\mathrm{DTC,th}}=4$ fs 在平方下相加，得到總底限
-  $\sqrt{15.9^2+4^2}=16.4$ fs（對比 firfn 純 15.9-fs 的 ΔΣ 殘餘）——這就是進入 B.10 最佳頻寬
-  $F$ 形式的那一項。
+  $\sqrt{15.9^2+4^2}=16.4$ fs（對比 firfn 純 15.9-fs 的 ΔΣ 殘餘）——而在最佳頻寬兩者又回到相差不到一
+  飛秒（67.7 vs 67.5 fs），這就是進入 B.10 的 $F$ 形式的那一項。
 </div>
 <div class="warnbox">
-  <span class="callout-t">與 firfn 相同的 $f_{\mathrm{REF}}$ 外插但書</span>
-  $K=0.564$ 乘在標準的 $f_{\mathrm{REF}}=3.6$ GHz 上 ⇒ $f_{\mathrm{REF}}/4=900$ MHz，與 B.9 完全
-  相同；在較低的參考下，轉角——以及 dtcqnc 在 B.3 表中的地位——隨之下降。模型為此架構保留的代價
+  <span class="callout-t">重新框定——是延遲、不是 DTC 設定轉角</span>
+  如同 firfn，dtcqnc 的固定頻寬 VCO 轉角是它的延遲牆（225 MHz、$K=1.128$），不是舊的
+  $f_{\mathrm{REF}}/4$「消去解鎖」上限。DTC 消去 ΔΣ 殘餘——一個餵入最佳頻寬底限的輸入端勝出——但在
+  迴路／VCO 軸上買不到什麼；是深 TDC+數位 pipeline（$L=1.50$）封住了頻寬。模型為此架構保留的代價
   欄：DTC INL → fractional spur（預設 $-62$ dBc）、DTC 熱雜訊，以及消去所依賴的背景增益/INL 校準。
 </div>
 <div class="paper">
@@ -485,19 +501,18 @@ INL 與增益誤差留下殘餘（經背景增益/INL 校準後 ≈62 dB 的消�
 <h3>B.9c 參考過取樣 PLL（SPEC §3.1，Seol &amp; Jang）</h3>
 <p><strong>靠取樣輸出來平均輸入雜訊。</strong>ospll 攻擊的是<em>輸入</em>端，而非 VCO。一個取樣式
 phase detector 由高速<em>輸出</em>提供時脈，所以每個參考週期內取得許多相位樣本；把這些樣本平均，
-就把輸入端等效的 PD/CP/參考雜訊壓低了過取樣因子 $G_{\mathrm{os}}$，並讓迴路頻寬越過慣常的
-$f_{\mathrm{ref}}/20$ 穩定性上限、朝 $\approx f_{\mathrm{ref}}/8$ 攀升。關鍵是 <em>VCO 傳遞函數
-不動</em>：和 sspll 一樣，在<em>固定</em>頻寬下高通轉角仍是 $f_{\mathrm{BW}}$，所以
-$K_{\mathrm{ospll}}=K_{\mathrm{conv}}=11.97$——全部好處都是更高的可達頻寬，只在最佳頻寬工作點
-（B.10）才實現。</p>
+就把輸入端等效的 PD/CP/參考雜訊壓低了過取樣因子 $G_{\mathrm{os}}$。那個輸入端平均是真正的勝出——但它
+<em>不</em>拓寬 VCO 高通：迴路的 VCO 抑制轉角仍是它的延遲受限最大穩定頻寬，由半取樣的取樣延遲加上少量
+$L=0.15$ 的 charge-sharing-PD 延遲設定，所以 $K_{\mathrm{ospll}}=0.643$（略高於 conv 的 0.618，因為
+多出的取樣延遲把牆從 750 MHz 削到 692 MHz）。整個過取樣好處都在<em>輸入</em>軸上、於最佳頻寬工作點
+（B.10）實現。</p>
 <div class="note">
-  <span class="callout-t">實例演算——$K_{\mathrm{ospll}}$ 在固定頻寬下與 conv/sspll 並列</span>
-  轉角 $f_{c,\mathrm{ospll}}=f_{\mathrm{BW}}=2$ MHz，所以
-  $K_{\mathrm{ospll}}=0.141\sqrt{14.4\times10^{9}/2\times10^{6}}=0.141\sqrt{7200}=11.97$ →
-  $\sigma_{\mathrm{PLL,VCO,ospll}}=359.0$ fs，與 conv、sspll <em>完全相同</em>。過取樣是輸入雜訊
-  抑制家族中最強的（$G_{\mathrm{os}}=12$，對比 sspll 的 $G_{ss}=6$），並把頻寬上限拉到
-  $f_{\mathrm{ref}}/8=450$ MHz，但在固定頻寬下它對 VCO 雜訊毫無改變——勝出純粹在輸入端，這在
-  B.10 的最佳點才顯現。
+  <span class="callout-t">實例演算——$K_{\mathrm{ospll}}$ 在固定頻寬下略低於 conv</span>
+  $T_d=T_{\mathrm{ref}}(0.5+0.15)=0.181$ ns，所以 $f_{c,\mathrm{ospll}}=(52-7)/(360\times0.181\ \mathrm{ns})
+  =692$ MHz，給出 $K_{\mathrm{ospll}}=0.141\sqrt{14.4\times10^{9}/692\times10^{6}}=0.141\times4.56=0.643$
+  → $\sigma_{\mathrm{PLL,VCO,ospll}}=19.3$ fs——貼近 conv/sspll，因多出的取樣延遲略差。過取樣是輸入雜訊
+  抑制家族中最強的（$G_{\mathrm{os}}=12$，對比 sspll 的 $G_{ss}=6$），但在固定頻寬下它對 VCO 雜訊毫無
+  改變——勝出純粹在輸入端，這在 B.10 的最佳點才顯現（111.5 fs）。
 </div>
 <div class="paper">
   <span class="callout-t">論文佐證——Seol &amp; Jang, JSSC 2021</span>
@@ -510,22 +525,24 @@ $K_{\mathrm{ospll}}=K_{\mathrm{conv}}=11.97$——全部好處都是更高的可
 </div>
 
 <h3>B.9d 全數位 PLL（SPEC §3.1，Staszewski 2004/2005）</h3>
-<p><strong>相同的 VCO 傳遞函數，數位積木替換。</strong>ADPLL 把傳統迴路的每一個類比積木都換成
+<p><strong>數位積木替換，但要付 pipeline 延遲稅。</strong>ADPLL 把傳統迴路的每一個類比積木都換成
 數位等效物：PFD+charge-pump 變成 <em>time-to-digital converter</em>（TDC）、類比迴路濾波器變成
-數位累加器、VCO 變成 <em>digitally-controlled oscillator</em>（DCO）。拓樸截然不同，但在 VCO 雜訊
-軸上<em>毫無改變</em>：在固定迴路頻寬下高通轉角仍是 $f_{\mathrm{BW}}$，所以
-$K_{\mathrm{adpll}}=K_{\mathrm{conv}}=11.97$。數位架構買到的好處在<em>輸入</em>端——主導的輸入端
-等效雜訊源從 charge-pump 電流雜訊換成 <strong>TDC 量化雜訊</strong>，一個精細的（DTC 輔助）TDC 把它
+數位累加器、VCO 變成 <em>digitally-controlled oscillator</em>（DCO）。這條資料路徑是<em>時脈化</em>的
+——TDC 讀出、數位濾波與 DCO 更新各要花週期——所以它在半取樣 ZOH 延遲之上又加了深達
+$L=1.50\,T_{\mathrm{ref}}$ 的迴路延遲。在延遲模型下那個延遲<em>封住最大穩定頻寬</em>，把 adpll 的 VCO
+轉角拉到遠低於類比迴路：$K_{\mathrm{adpll}}=1.128$，不再與 conv 並列。數位的勝出純粹在<em>輸入</em>端——
+主導的輸入端等效雜訊源從 charge-pump 電流雜訊換成 <strong>TDC 量化雜訊</strong>，一個精細的（DTC 輔助）TDC 把它
 做得很小，使 $\sigma_{\mathrm{in}}\to\sigma_{\mathrm{in}}/\sqrt{G_{\mathrm{ADPLL}}}$
 （$G_{\mathrm{ADPLL}}=8$），因而讓最佳頻寬得以提高（B.10）。</p>
 <div class="note">
-  <span class="callout-t">實例演算——$K_{\mathrm{adpll}}$ 與 conv 並列，以及最佳頻寬的勝出</span>
-  轉角 $f_{c,\mathrm{adpll}}=f_{\mathrm{BW}}=2$ MHz，所以
-  $K_{\mathrm{adpll}}=0.141\sqrt{14.4\times10^{9}/2\times10^{6}}=0.141\sqrt{7200}=11.97$ →
-  $\sigma_{\mathrm{PLL,VCO,adpll}}=359.0$ fs，與 conv <em>完全相同</em>。勝出只在最佳點顯現：輸入雜訊
+  <span class="callout-t">實例演算——$K_{\mathrm{adpll}}$ 付 pipeline 稅，以及最佳頻寬的勝出</span>
+  $T_d=T_{\mathrm{ref}}(0.5+1.50)=0.556$ ns，所以 $f_{c,\mathrm{adpll}}=(52-7)/(360\times0.556\ \mathrm{ns})
+  =225$ MHz，且 $K_{\mathrm{adpll}}=0.141\sqrt{14.4\times10^{9}/225\times10^{6}}=0.141\sqrt{64}=1.128$ →
+  $\sigma_{\mathrm{PLL,VCO,adpll}}=33.9$ fs，與 dtcqnc（同樣的 $L=1.50$ 數位 pipeline）並列——是類比／數位
+  分頻迴路中延遲最深的。勝出只在最佳點顯現：輸入雜訊
   被 $G_{\mathrm{ADPLL}}=8$ 減小後，幾何平均極小值變成
   $F_{\mathrm{adpll}}=\sqrt2\,(AB/G_{\mathrm{ADPLL}})^{1/4}=207.6\ \mathrm{fs}/8^{1/4}=123.4$ fs 於
-  $f_{\mathrm{BW,opt}}\approx33$ MHz（引擎：123 fs @ 33.2 MHz）——低於 sspll 的 132.6 fs，是輸入端
+  $f_{\mathrm{BW,opt}}\approx33$ MHz（引擎：123 fs @ 33.8 MHz）——低於 sspll 的 132.7 fs，是輸入端
   家族中除 ospll 的 111 fs 之外最強的。ADPLL 也是通往 <a href="10-dtc-fractional-n.zh.html">第 10 頁</a>
   數位 DTC fractional-N 的門戶：同一條 TDC+DCO 資料路徑，只是 DTC 現在改為消去 ΔΣ 殘餘。
 </div>
@@ -546,21 +563,22 @@ $\sigma_{\mathrm{in}}$ 的輸入 jitter 擾動的相位誤差，正負號輸出�
 error-function 機率的斜率，即有效小訊號增益</p>
 $$ K_{\mathrm{bb}}=\frac{\partial\,\mathbb E[\mathrm{sgn}\,x]}{\partial x}\Big|_{0}
    =\sqrt{\frac{2}{\pi}}\,\frac{1}{\sigma_{\mathrm{in}}} , $$
-<p>它在輸入 jitter 很小時<em>巨大</em>——一個近乎零功耗的偵測器，把輸入端等效 PD 雜訊壓垮。在 VCO 軸
-上一樣毫無改變：固定頻寬下轉角是 $f_{\mathrm{BW}}$，所以 $K_{\mathrm{bbpll,VCO}}=K_{\mathrm{conv}}=11.97$。
-輸入端好處（$\sigma_{\mathrm{in}}\to\sigma_{\mathrm{in}}/\sqrt{G_{\mathrm{bb}}}$、$G_{\mathrm{bb}}=3$）
+<p>它在輸入 jitter 很小時<em>巨大</em>——一個近乎零功耗的偵測器，把輸入端等效 PD 雜訊壓垮。但 bang-bang
+迴路帶著所有分頻迴路中<em>最深的數位 pipeline</em>（$L=1.60\,T_{\mathrm{ref}}$：1-bit 判決、數位累加、DCO
+更新），所以它的延遲受限最大穩定頻寬是類比／數位集合中最低的，$K_{\mathrm{bbpll,VCO}}=1.156$——不再與
+conv 並列。輸入端好處（$\sigma_{\mathrm{in}}\to\sigma_{\mathrm{in}}/\sqrt{G_{\mathrm{bb}}}$、$G_{\mathrm{bb}}=3$）
 讓最佳頻寬提高，但它是<strong>非線性</strong>的——增益取決於它正在抑制的那個 jitter 本身，所以好處只在
 輸入 jitter 小時成立，這是線性主公式看不見的，而且 limit cycle 還加上一個 hunting-jitter 底限
 $\sigma_{\mathrm{bb,hunt}}$。</p>
 <div class="note">
   <span class="callout-t">實例演算——$K_{\mathrm{bbpll}}$，以及帶 hunting 底限的最佳點</span>
-  轉角 $f_{c,\mathrm{bbpll}}=f_{\mathrm{BW}}=2$ MHz，所以
-  $K_{\mathrm{bbpll}}=0.141\sqrt{14.4\times10^{9}/2\times10^{6}}=11.97$ →
-  $\sigma_{\mathrm{PLL,VCO,bbpll}}=359.0$ fs，與 conv 並列。在最佳點輸入雜訊被 $G_{\mathrm{bb}}=3$
-  減小，但 limit-cycle 底限 $\sigma_{\mathrm{bb,hunt}}=12$ fs 在平方下相加：
+  $T_d=T_{\mathrm{ref}}(0.5+1.60)=0.583$ ns，所以 $f_{c,\mathrm{bbpll}}=(52-7)/(360\times0.583\ \mathrm{ns})
+  =214$ MHz，且 $K_{\mathrm{bbpll}}=0.141\sqrt{14.4\times10^{9}/214\times10^{6}}=0.141\times8.20=1.156$ →
+  $\sigma_{\mathrm{PLL,VCO,bbpll}}=34.7$ fs，是分頻迴路中最高的 $K$（最深 pipeline）。在最佳點輸入雜訊被
+  $G_{\mathrm{bb}}=3$ 減小，但 limit-cycle 底限 $\sigma_{\mathrm{bb,hunt}}=12$ fs 在平方下相加：
   $$ F_{\mathrm{bbpll}}=\sqrt{\big(\sqrt2\,(AB/G_{\mathrm{bb}})^{1/4}\big)^2+\sigma_{\mathrm{bb,hunt}}^2}
      =\sqrt{157.7^2+12^2}=158.2\ \mathrm{fs} $$
-  於 $f_{\mathrm{BW,opt}}\approx21$ MHz（引擎：158 fs @ 20.8 MHz）。比 ADPLL 少的減量
+  於 $f_{\mathrm{BW,opt}}\approx21$ MHz（引擎：158 fs @ 20.2 MHz）。比 ADPLL 少的減量
   （$G_{\mathrm{bb}}=3$ 對 8）加上 hunting 底限，使它落在 ADPLL 的 123 fs 之上——這是最廉價的 1-bit
   偵測器的代價。
 </div>
@@ -575,22 +593,25 @@ $\sigma_{\mathrm{bb,hunt}}$。</p>
 </div>
 
 <h3>B.9f 串接 / 兩級 PLL（SPEC §3.1，經典 split-N 技術）</h3>
-<p><strong>拆分倍頻，抬高轉角。</strong>串接式 PLL 把比值 $N=N_1 N_2$ 拆到兩個迴路。輸出級不再以慢速
-$f_{\mathrm{ref}}$ 為參考；它以第一級產生的<em>中間</em>頻率 $f_{\mathrm{int}}=N_1 f_{\mathrm{ref}}$
-為參考，所以<em>它的</em>迴路頻寬——以及它的 VCO 抑制轉角——可以跑到 $f_{\mathrm{int}}/20=N_1 f_{\mathrm{ref}}/20$，
-比受限於 $f_{\mathrm{ref}}/20$ 的單級迴路寬了 $N_1$ 倍。那個抬高的轉角是貨真價實的<em>直接</em> VCO 減量：</p>
-$$ f_{c,\mathrm{casc}}=\frac{N_1 f_{\mathrm{ref}}}{20},\qquad
-   K_{\mathrm{casc}}=0.141\sqrt{\frac{f_0}{N_1 f_{\mathrm{ref}}/20}} . $$
+<p><strong>拆分倍頻、取樣更快、打敗延遲牆。</strong>串接式 PLL 把比值 $N=N_1 N_2$ 拆到兩個迴路。輸出級不再
+以慢速 $f_{\mathrm{ref}}$ 為參考；它以第一級產生的<em>中間</em>頻率 $f_{\mathrm{int}}=N_1 f_{\mathrm{ref}}$
+為參考。在延遲模型下這是決定性的：輸出迴路現在以 $f_{\mathrm{int}}$ <em>取樣</em>，所以它的參考週期
+$T_{\mathrm{ref}}=1/f_{\mathrm{int}}$ 短了 $N_1$ 倍，半取樣 ZOH 延遲隨之縮小，它的延遲受限最大穩定頻寬
+按 $\approx N_1$ 放大。那個更高的牆是貨真價實的<em>直接</em> VCO 減量——也讓串接成為固定頻寬冠軍：</p>
+$$ T_d^{\mathrm{casc}}=\frac{1}{N_1 f_{\mathrm{ref}}}\Big(\tfrac12+L\Big),\qquad
+   f_{c,\mathrm{casc}}=\frac{52-7}{360\,T_d^{\mathrm{casc}}},\qquad
+   K_{\mathrm{casc}}=0.141\sqrt{\frac{f_0}{f_{c,\mathrm{casc}}}} . $$
 <p>另外，拆分 $N$ 減少了參考雜訊的倍乘：單級迴路把參考相位雜訊以功率計乘 $N^2$，而串接在第一級乘
 $N_1^2$、第二級乘 $N_2^2$，淨輸入端減量為 $N^2/(N_1^2+N_2^2)$——在標準的 $N=4=2\times2$ 只有 $2\times$，
 但隨 $N$ 成長，這正是高 $N$ 合成會採用此技術的原因。</p>
 <div class="note">
-  <span class="callout-t">實例演算——由抬高的轉角得到的 $K_{\mathrm{casc}}$</span>
-  在 $N_1=2$：$f_{\mathrm{int}}=2\times3.6\ \mathrm{GHz}=7.2$ GHz、
-  $f_{c,\mathrm{casc}}=7.2\ \mathrm{GHz}/20=360$ MHz——比 2-MHz 傳統迴路寬 $180\times$ 的轉角。所以
-  $K_{\mathrm{casc}}=0.141\sqrt{14.4\times10^{9}/360\times10^{6}}=0.141\sqrt{40}=0.141\times6.325=0.892$
-  → $\sigma_{\mathrm{PLL,VCO,casc}}=0.892\times30\ \mathrm{fs}=26.8$ fs，是十三種中<em>第三低</em>的
-  固定頻寬 $K$——低於 MDLL 的 1.00、高於 fractional-N 對的 0.564。參考雜訊勝出
+  <span class="callout-t">實例演算——$K_{\mathrm{casc}}$，固定頻寬冠軍</span>
+  在 $N_1=2$：$f_{\mathrm{int}}=2\times3.6\ \mathrm{GHz}=7.2$ GHz，所以 $T_{\mathrm{ref}}=1/7.2\ \mathrm{GHz}$，
+  且（與 conv 同樣的 $L=0.10$）$T_d=(0.5+0.10)/7.2\ \mathrm{GHz}=0.083$ ns——是 conv 延遲的一半。
+  於是 $f_{c,\mathrm{casc}}=(52-7)/(360\times0.083\ \mathrm{ns})=1500$ MHz，是傳統牆的兩倍，所以
+  $K_{\mathrm{casc}}=0.141\sqrt{14.4\times10^{9}/1500\times10^{6}}=0.141\sqrt{9.6}=0.141\times3.10=0.437$
+  → $\sigma_{\mathrm{PLL,VCO,casc}}=0.437\times30\ \mathrm{fs}=13.1$ fs，是十三種中<em>最低</em>的
+  固定頻寬 $K$——取樣與校正延遲最少的迴路勝出。參考雜訊勝出
   $N^2/(N_1^2+N_2^2)=16/(4+4)=2$ 在此不大，但這是隨 $N$ 成長的部分。
 </div>
 <div class="note">
@@ -600,7 +621,7 @@ $N_1^2$、第二級乘 $N_2^2$，淨輸入端減量為 $N^2/(N_1^2+N_2^2)$——
   $$ F_{\mathrm{casc}}=\sqrt{\,A/f_{\mathrm{BW}}+(B/G_{\mathrm{casc}})\,f_{\mathrm{BW}}
      +\sigma_{\mathrm{int}}^2\,}\approx179\ \mathrm{fs} $$
   於 $f_{\mathrm{BW,opt}}\approx16$ MHz（引擎：179 fs @ 16.5 MHz）。中間級底限與標準 $N=4$ 不大的參考
-  勝出，使最佳頻寬數字遠高於孤立看 $K=0.892$ 所暗示的——串接的優勢隨 $N$ 上升而銳化。
+  勝出，使最佳頻寬數字遠高於孤立看冠軍固定頻寬 $K=0.437$ 所暗示的——串接的優勢隨 $N$ 上升而銳化。
 </div>
 <div class="paper">
   <span class="callout-t">經典系統技術——無單一經典論文</span>
@@ -622,8 +643,9 @@ $$ f_{c,\mathrm{ilcm}}=\mathrm{doubler}\cdot f_L=2f_L,\qquad
 <div class="note">
   <span class="callout-t">實例演算——$K_{\mathrm{ilcm}}$ 與冠軍最佳點</span>
   在 $f_L=90.7$ MHz 下倍增後的轉角是 $2f_L=181$ MHz，所以
-  $K_{\mathrm{ilcm}}=0.141\sqrt{14.4\times10^{9}/181\times10^{6}}=0.141\sqrt{79.4}=1.26$ →
-  $\sigma_{\mathrm{PLL,VCO,ilcm}}=37.7$ fs（固定頻寬下介於 MDLL 的 1.00 與 injpll 的 1.78 之間）。
+  $K_{\mathrm{ilcm}}=0.141\sqrt{14.4\times10^{9}/181\times10^{6}}=0.141\sqrt{79.4}=1.257$ →
+  $\sigma_{\mathrm{PLL,VCO,ilcm}}=37.7$ fs（固定頻寬下第二差的 $K$，只勝過 plain injpll 的 1.777——
+  重置／注入迴路坐在機制轉角上，而非分頻迴路能達到的更寬延遲牆）。
   因為抑制是直接的（與頻寬無關），最佳點把迴路跑在頻寬下限，那裡輸入項很小：
   $F_{\mathrm{ilcm}}=\sqrt{(K_{\mathrm{ilcm}}\sigma_{\mathrm{c2c}})^2
   +(B/G_{\mathrm{inj}})f_{\mathrm{BW}}+(N\sigma_{\mathrm{inj}})^2}\approx46$ fs——是十三種中<em>最低</em>的
@@ -667,8 +689,9 @@ $$ \approx \sqrt{\;\underbrace{K_{\mathrm{inj}}^2\sigma_{\mathrm{VCO,c2c}}^2}_{\
   =1.8\times10^{-33}\ \mathrm{s^2/Hz}$。於是
   $f_{\mathrm{BW,opt}}=\sqrt{A/B}=11.97$ MHz、
   $\sigma_{\mathrm{total,min}}=\sqrt2\,(AB)^{1/4}=207.6$ fs。引擎的 80 點網格回傳
-  11.63 MHz / 207.6 fs——在網格解析度內同一個最佳點。（$f_{\mathrm{BW,opt}}$ 以 MHz 計
-  在數值上等於 $K_{\mathrm{conv}}$，是這組參數的巧合，不是物理。）
+  12.14 MHz / 207.6 fs——在網格解析度內同一個最佳點。這個幾 MHz 的<em>工作</em>頻寬由輸入雜訊設定，
+  遠低於 conv 那 750-MHz 的<em>延遲受限</em> VCO 抑制轉角——兩者是不同的量，這正是固定頻寬
+  $K_{\mathrm{conv}}=0.618$ 與最佳頻寬 207.6 fs 講述互補故事的原因（B.3 vs B.10）。
 </div>
 <div class="key">
   <span class="callout-t">邊界極小值——正確解讀 MDLL/InjPLL 的最佳點</span>
@@ -677,8 +700,7 @@ $$ \approx \sqrt{\;\underbrace{K_{\mathrm{inj}}^2\sigma_{\mathrm{VCO,c2c}}^2}_{\
   放進來的輸入雜訊就愈少，<code>PLL.optimumBW()</code> 回報的是掃描下限
   $f_{\mathrm{ref}}/2000=1.8$ MHz（MDLL 64.3 fs、InjPLL 59.4 fs）。VCO 抑制由重置/注入
   完成；迴路只需要足以追蹤頻率的頻寬。對照蠻力做法：把傳統迴路的 $f_{\mathrm{BW}}$ 推到
-  $f_L=90.7$ MHz，在這個高 $f_{\mathrm{ref}}$ 下是合法的（穩定性上限
-  $f_{\mathrm{ref}}/20=180$ MHz），但會放進
+  $f_L=90.7$ MHz，在這個高 $f_{\mathrm{ref}}$ 下是合法的（遠在 conv 的 750-MHz 延遲牆之內），但會放進
   $\sigma_{\mathrm{in}}=60\ \mathrm{fs}\times\sqrt{45.4}=404$ fs 的輸入雜訊——注入拿到
   同樣的 VCO 轉角，迴路卻留在 2 MHz、只放進 60 fs。
 </div>
@@ -691,26 +713,29 @@ $$ \approx \sqrt{\;\underbrace{K_{\mathrm{inj}}^2\sigma_{\mathrm{VCO,c2c}}^2}_{\
      f_{\mathrm{BW,opt}}=\sqrt{G_{\mathrm{FIR}}A/B}=\sqrt{100}\times11.97\ \mathrm{MHz}
      =119.7\ \mathrm{MHz} $$
   （標準工作點下 $\approx f_{\mathrm{REF}}/30$，只因 FIR 移除了 ΔΣ 上限才合法）；加上
-  15.9-fs 底限後，引擎的 80 點網格回傳 116.4 MHz / ≈67.5 fs。值得教的對比：在<em>固定</em>
-  2-MHz 頻寬下 firfn 的 $K=0.564$ 是十三種之中最好的（與 dtcqnc 並列），但在<em>最佳</em>頻寬下它不是贏家——
+  15.9-fs 底限後，引擎的 80 點網格回傳 120.1 MHz / ≈67.5 fs。值得教的重新框定：在延遲模型下 firfn 已
+  <em>失去</em>固定頻寬 VCO 王冠（$K=0.944$、居中段——它的 FIR pipeline 付延遲稅，量化消除在迴路／VCO 軸
+  上買不到任何東西），而在<em>最佳</em>頻寬下它依然不是贏家——
   ILCM（45.9 fs）、InjPLL（59.4 fs）與 MDLL（64.3 fs）勝過它的 ≈67.5 fs，因為它們的直接/離散校正不必把迴路
-  打開給輸入雜訊就能抑制 VCO 雜訊，而 firfn 必須真的把迴路拓寬到 ≈116 MHz，並為此付出
-  放進來的 $\sigma_{\mathrm{in}}$ 加上 ΔΣ 底限。
+  打開給輸入雜訊就能抑制 VCO 雜訊，而 firfn 必須真的把迴路拓寬到 ≈120 MHz，並為此付出
+  放進來的 $\sigma_{\mathrm{in}}$ 加上 ΔΣ 底限。firfn 真正的價值在相位調變能力與輸入雜訊／spur 消除，
+  在那裡它依然很強。
 </div>
 <div class="note">
   <span class="callout-t">實例演算——dtcqnc 與 ospll 的最佳點</span>
-  <strong>dtcqnc</strong> 沿用 firfn 的最佳頻寬代數，同樣的 $f_{\mathrm{REF}}/4$ 轉角與
+  <strong>dtcqnc</strong> 沿用 firfn 的最佳頻寬代數，同樣的輸入端 $G$ 與
   $B\to B/G_{\mathrm{DTC}}$（$G_{\mathrm{DTC}}=100$），只在底限上不同——DTC 消去殘餘加上熱雜訊：
   $$ F_{\mathrm{dtcqnc}}=\sqrt{\,A/f_{\mathrm{BW}}+(B/G_{\mathrm{DTC}})\,f_{\mathrm{BW}}
      +\big(\sigma_{\Delta\Sigma}10^{-\mathrm{Cancel}/20}\big)^2+\sigma_{\mathrm{DTC,th}}^2\,},\qquad
      f_{\mathrm{BW,opt}}=\sqrt{G_{\mathrm{DTC}}A/B}\approx120\ \mathrm{MHz} . $$
-  引擎的 80 點網格回傳 116.4 MHz / ≈67.7 fs——與 firfn 的 67.5 fs 幾乎完全相同（多出的 4-fs DTC
-  熱雜訊項在平方下只花 ≈0.2 fs）。<strong>ospll</strong> 採單純的傳統幾何平均形式，輸入雜訊被過取樣
-  因子減小，$\sigma_{\mathrm{in}}\to\sigma_{\mathrm{in}}/\sqrt{G_{\mathrm{os}}}$：
+  引擎的 80 點網格回傳 122.1 MHz / ≈67.7 fs——與 firfn 的 67.5 fs 幾乎完全相同（多出的 4-fs DTC
+  熱雜訊項在平方下只花 ≈0.2 fs；注意在<em>固定</em>頻寬下兩者不再並列——dtcqnc 較深的 pipeline 把它放在
+  $K=1.128$、firfn 為 0.944——但在最佳頻寬下又收斂）。<strong>ospll</strong> 採單純的傳統幾何平均形式，
+  輸入雜訊被過取樣因子減小，$\sigma_{\mathrm{in}}\to\sigma_{\mathrm{in}}/\sqrt{G_{\mathrm{os}}}$：
   $$ F_{\mathrm{ospll}}=\sqrt2\,(AB/G_{\mathrm{os}})^{1/4},\qquad G_{\mathrm{os}}=12 , $$
   給出 $\sigma_{\mathrm{total,min}}\approx111$ fs 於 $f_{\mathrm{BW,opt}}\approx42$ MHz（引擎：
-  111.5 fs @ 41.80 MHz）——輸入端家族中最好（低於 sspll 的 132.6 fs），但仍遠高於直接抑制 VCO 的
-  架構，因為它的 VCO 高通轉角從不離開 $f_{\mathrm{BW}}$。
+  111.5 fs @ 42.62 MHz）——輸入端家族中最好（低於 sspll 的 132.7 fs），但仍遠高於直接抑制 VCO 的
+  架構，因為它的 VCO 高通轉角坐在自己的延遲牆上，而非遠在它之外。
 </div>
 <h2>C. 引擎文件</h2>
 
@@ -732,8 +757,10 @@ $$ \approx \sqrt{\;\underbrace{K_{\mathrm{inj}}^2\sigma_{\mathrm{VCO,c2c}}^2}_{\
 <tr><td><code>PLL.spurModel(p)</code></td><td><code>{refSpur_dBc, pseudoToneSpacing_Hz, Tcyc_s, wInjEff_Hz, theta0_deg, djic_ps, locked}</code></td><td>第 8、11 頁</td></tr>
 <tr><td><code>PLL.maxFlatBW(arch, p)</code> / <code>PLL.hasDividerMod(arch)</code></td><td>max-flat 3-dB 頻寬上限 [Hz]（reference = divider-control）；是否存在 divider-modulation 路徑</td><td><a href="21-modulation-bandwidth.zh.html">第 21 頁</a></td></tr>
 <tr><td><code>PLL.modTF(arch, p)</code> / <code>PLL.twoPointTF(p, arch)</code> / <code>PLL.maxFlatTable(p)</code></td><td><code>{f, mag, f3dB}</code>（Butterworth 低通）/ <code>{f, lp, hp, total, f3dB}</code>（two-point）/ <code>[{arch, f3dB, divMod}]</code></td><td><a href="21-modulation-bandwidth.zh.html">第 21 頁</a></td></tr>
-<tr><td><code>PLL.samplingLag</code> / <code>PLL.loopStability</code> / <code>PLL.loopBode</code> / <code>PLL.loopStep(p, fcOverFref)</code></td><td>sampled-PD 額外相位落後 [deg]；CT 對 DT 相位裕度掃描；CT 對 DT 閉迴路 |T|（f_ref/3.5 牆）</td><td><a href="22-sampled-loop-limit.zh.html">第 22 頁</a></td></tr>
-<tr><td><code>PLL.ARCHS / LABELS / LABELS_ZH / COLORS / defaults</code></td><td>十三個鍵（<code>PLL.ARCHS.length === 13</code>）、標籤、調色盤、基準參數</td><td>每一頁</td></tr>
+<tr><td><code>PLL.samplingLag</code> / <code>PLL.loopStability</code> / <code>PLL.loopBode(p, fcOverFref, pmCT[, L])</code> / <code>PLL.loopStep(p, fcOverFref[, L])</code></td><td>sampled-PD 額外相位落後 [deg]；CT 對 DT 相位裕度掃描；CT 對 DT 閉迴路 |T|（f_ref/3.5 牆）。可選的尾端延遲參數 <code>L</code> 加入架構 pipeline 延遲（省略 ⇒ 純取樣，第 22 頁）</td><td><a href="22-sampled-loop-limit.zh.html">第 22 頁</a></td></tr>
+<tr><td><code>PLL.loopLatency(arch, p)</code> / <code>PLL.maxStableBW(arch, p)</code> / <code>PLL.delayLag(fc, arch, p)</code></td><td>總迴路延遲 $T_d=T_{\mathrm{ref}}(0.5+L)$ [s] / 延遲受限最大穩定頻寬 $=(\mathrm{pmCT}-\mathrm{pmDesign})/(360\,T_d)$ [Hz]（分頻迴路即 <code>fcArch</code>）/ crossover 處額外相位落後 $360\,f_c T_d$ [deg]</td><td><a href="22-sampled-loop-limit.zh.html">第 22–23 頁</a></td></tr>
+<tr><td><code>PLL.peakingVsLatency(p, fcOverFref, pmCT)</code> / <code>PLL.latencyTable(p)</code></td><td><code>{L, peak, cap, fcOverFref}</code>——閉迴路 $|T|$ 峰值對加入延遲 / <code>[{arch, L, Td, fc, K}]</code>（十個分頻迴路的延遲計分板）</td><td><a href="22-sampled-loop-limit.zh.html">第 22–23 頁</a></td></tr>
+<tr><td><code>PLL.ARCHS / LABELS / LABELS_ZH / COLORS / defaults</code></td><td>十三個鍵（<code>PLL.ARCHS.length === 13</code>）、標籤、調色盤、基準參數（含 <code>pmCT</code>=52、<code>pmDesign</code>=7、<code>latArch{…}</code>）</td><td>每一頁</td></tr>
 </tbody></table></div>
 <p>每個呼叫都接受一個參數物件 <code>p</code>，它會疊在 <code>PLL.defaults</code> 之上合併——
 只需要傳入想改的鍵。</p>
@@ -801,8 +828,8 @@ AR(1) 強度掃描（<code>jitterVsStrength</code>）。完整原始碼檔案：
 const PLL = require('./js/pll-core.js');
 PLL.jitterRatioTable({}).forEach(r =&gt;
   console.log(r.arch, 'K=' + r.K.toFixed(2), 'rel=' + r.rel.toFixed(3)));
-// conv 11.97 · sspll 11.97 · afpll 5.98 · fpec 5.35 · mdll 1.00 · injpll 1.78
-// firfn 0.56 · dtcqnc 0.56 · ospll 11.97 · adpll 11.97 · bbpll 11.97 · casc 0.89  (12 rows)
+// casc 0.44 · fpec 0.56 · afpll 0.59 · conv 0.62 · sspll 0.62 · ospll 0.64 · firfn 0.94
+// mdll 1.00 · dtcqnc 1.13 · adpll 1.13 · bbpll 1.16 · ilcm 1.26 · injpll 1.78  (13 rows)
 PLL.ARCHS.forEach(a =&gt; { const o = PLL.optimumBW(a, {});
   console.log(a, (o.sigmaTotalMin*1e15).toFixed(0) + ' fs @ ' + (o.fBWopt/1e6).toFixed(1) + ' MHz'); });
 </code></pre>
@@ -955,8 +982,9 @@ $f_{\mathrm{ref}}=3.6$ GHz 下掃描 $\alpha=0.1\!-\!0.9$。目前結果：
 </tbody></table></div>
 <p class="figcap" style="text-align:left">完整的 <code>test/verify-model.js</code> 輸出
 （4 個 seed 合併，標準基準點）。每一列都 PASS；腳本印出此表並在任何違規時以非零碼結束。
-引擎交叉檢查：<code>C_HP</code>=0.141047；<code>kArch('conv')</code> 在 1/2/5 MHz 等於
-$0.141\sqrt{f_0/f_{\mathrm{BW}}}$（16.93 / 11.97 / 7.57）；
+引擎交叉檢查：<code>C_HP</code>=0.141047；主公式縮放 $0.141\sqrt{f_0/f_{\mathrm{BW}}}$ 在 1/2/5 MHz
+對照 MC 驗證（16.93 / 11.97 / 7.57），而 <code>kArch('conv')</code> 本身現在釘在迴路的延遲受限轉角
+（<code>maxStableBW('conv')</code>$\,=750$ MHz ⇒ $K=0.618$，與工作 $f_{\mathrm{BW}}$ 無關）；
 <code>jitterVsStrength()</code> 與 AR(1) 閉式解零偏差吻合；
 <code>aInj()</code>=0.1583$\,=2\pi f_L/f_{\mathrm{ref}}$。</p>
 
@@ -1054,11 +1082,11 @@ vol. 54, no. 2, pp. 329–330, Feb. 1966. <span class="eqbadge">（$1/f^2$ VCO �
   同一個校準模型預測 $f_L\approx90.7$ MHz、pseudo 音調間距 ≈0.50 MHz——這些是
   設計值，不是論文量測值。同樣地，FIR fractional-N 模型（B.9）依循 Kong &amp;
   Razavi 2018：它的 35-tap/62-dB/0.25-$f_{\mathrm{REF}}$ 數字是論文在 22.6-MHz 參考、
-  2.4-GHz 輸出量測的；而 $f_c=900$ MHz 與 $K=0.564$ 是本站對該縮放律的標準工作點外插。
-  DTC 量化雜訊消去模型（B.9b）依循 Tasca 2011 / Markulić 2016 / Wu 2019，其紀錄級的
+  2.4-GHz 輸出量測的；本站用那個 ΔΣ-rejection 數字算最佳頻寬底限，而 firfn 的固定頻寬轉角是延遲受限的
+  321 MHz（$K=0.944$）。DTC 量化雜訊消去模型（B.9b）依循 Tasca 2011 / Markulić 2016 / Wu 2019，其紀錄級的
   75-fs / $-249.7$-dB-FoM 矽晶是論文自己的工作點，不是本站的標準數字；參考過取樣模型（B.9c）
   依循 Seol &amp; Jang 2021，其 $-256$-dB FoM 與 $-78$-dBc 參考 spur 同樣是論文量測值——而
-  $K=0.564$ / $K=11.97$ 的固定頻寬值與最佳頻寬 $F$ 形式則是本站標準工作點的推導。
+  延遲受限的固定頻寬 $K$ 值（casc 0.437 … injpll 1.777）與最佳頻寬 $F$ 形式則是本站標準工作點的推導。
 </div>
 <h2>H. 十三個最終答案——總結回顧</h2>
 <p>每種架構一行（完整版的答案卡在
@@ -1067,18 +1095,18 @@ vol. 54, no. 2, pp. 329–330, Feb. 1966. <span class="eqbadge">（$1/f^2$ VCO �
 <div class="tablewrap"><table>
 <thead><tr><th>架構</th><th>$K$（固定頻寬）</th><th>$F$（最佳頻寬）</th><th>直接 vs 輸入端</th><th>主要代價</th><th>最適情境</th></tr></thead>
 <tbody>
-<tr><td><span class="chip c-conv"></span>傳統型</td><td>$0.141\sqrt{f_0/f_{\mathrm{BW}}}\approx$ <span data-klive="conv"></span></td><td>$\sqrt2(AB)^{1/4}$</td><td><span class="tag bad">兩者皆非</span>（基準）</td><td>高 $f_0$ 時 VCO 雜訊主導；頻寬受穩定性與輸入雜訊限制</td><td>低 $f_0$ / 中等 $N$，無單一雜訊源主導</td></tr>
-<tr><td><span class="chip c-sspll"></span>SSPLL</td><td>$\approx$ <span data-klive="sspll"></span>（固定頻寬下相同）</td><td>$\sqrt2(AB/G_{ss})^{1/4}$</td><td><span class="tag mid">僅輸入端</span></td><td>取樣/混疊與參考 spur；需要 pulser</td><td>PD/CP 雜訊主導、ring-VCO PLL、中等 $N$</td></tr>
-<tr><td><span class="chip c-afpll"></span>AFPLL</td><td>$0.141\sqrt{f_0/((1{+}A_{ff})f_{\mathrm{BW}})}\approx$ <span data-klive="afpll"></span></td><td>$\sqrt2(AB/(1{+}A_{ff}))^{1/4}$</td><td><span class="tag mid">部分直接 + 輸入端</span></td><td>feedforward 增益/延遲匹配；類比複雜度</td><td>參考/PD 雜訊主導；不失穩地推高頻寬</td></tr>
-<tr><td><span class="chip c-fpec"></span>FPEC</td><td>$0.141\sqrt{f_0/((1{+}\beta)f_{\mathrm{BW}})}\approx$ <span data-klive="fpec"></span></td><td>$\sqrt2(AB/(1{+}\beta))^{1/4}$</td><td><span class="tag mid">部分直接</span></td><td>校正暫態；切換式迴路濾波器瑕疵</td><td>快速 settling + 低 jitter；fractional spur 清除</td></tr>
+<tr><td><span class="chip c-conv"></span>傳統型</td><td>$0.141\sqrt{f_0/f_{c,\max}}\approx$ <span data-klive="conv"></span>（延遲牆 750 MHz，$L{=}0.10$）</td><td>$\sqrt2(AB)^{1/4}$</td><td><span class="tag bad">兩者皆非</span>（基準）</td><td>高 $f_0$ 時 VCO 雜訊主導；頻寬受延遲與輸入雜訊限制</td><td>低 $f_0$ / 中等 $N$，無單一雜訊源主導</td></tr>
+<tr><td><span class="chip c-sspll"></span>SSPLL</td><td>$\approx$ <span data-klive="sspll"></span>（與 conv 同一延遲牆）</td><td>$\sqrt2(AB/G_{ss})^{1/4}$</td><td><span class="tag mid">僅輸入端</span></td><td>取樣/混疊與參考 spur；需要 pulser</td><td>PD/CP 雜訊主導、ring-VCO PLL、中等 $N$</td></tr>
+<tr><td><span class="chip c-afpll"></span>AFPLL</td><td>$0.141\sqrt{f_0/f_{c,\max}}\approx$ <span data-klive="afpll"></span>（818 MHz；低延遲前饋，$L{=}0.05$）</td><td>$\sqrt2(AB/(1{+}A_{ff}))^{1/4}$</td><td><span class="tag mid">部分直接 + 輸入端</span></td><td>feedforward 增益/延遲匹配；類比複雜度</td><td>參考/PD 雜訊主導；不失穩地推高頻寬</td></tr>
+<tr><td><span class="chip c-fpec"></span>FPEC</td><td>$0.141\sqrt{f_0/f_{c,\max}}\approx$ <span data-klive="fpec"></span>（900 MHz；$L{=}0$，裸迴路牆）</td><td>$\sqrt2(AB/(1{+}\beta))^{1/4}$</td><td><span class="tag mid">部分直接</span></td><td>校正暫態；切換式迴路濾波器瑕疵</td><td>快速 settling + 低 jitter；fractional spur 清除</td></tr>
 <tr><td><span class="chip c-mdll"></span>MDLL</td><td>$\tfrac12\sqrt{N\,r_{\mathrm{mux}}}=$ <span data-klive="mdll"></span></td><td>$\sqrt{(\tfrac{\sqrt N}{2}\sigma_{c2c})^2+\sigma_{\mathrm{ref}}^2+\sigma_{\mathrm{mux}}^2}$</td><td><span class="tag good">直接（重置）</span>，$\sqrt N$ 底限</td><td>mux 失配、邊緣替換 spur、重置時序 DJ</td><td>ring-VCO 時脈倍頻、低至中等 $N$、有乾淨的週期性邊緣</td></tr>
 <tr><td><span class="chip c-injpll"></span>注入鎖定 PLL</td><td>$0.141\sqrt{f_0/f_L}\approx$ <span data-klive="injpll"></span>、$f_L=\frac{\alpha_{\mathrm{inj}}}{2\pi}f_{\mathrm{ref}}$（精確 AR 等效轉角 $f_L(2{-}\alpha_{\mathrm{inj}})/4$，見 B.7）</td><td>$F_{\mathrm{injPLL}}(\sigma_{c2c},\sigma_{\mathrm{in}},\sigma_{\mathrm{inj}},f_{\mathrm{out}},f_{\mathrm{ref}},N,\omega_{\mathrm{inj}},\Delta\omega)$——無法化簡為 $K\sigma_{c2c}$</td><td><span class="tag good">直接（injection pulling）</span>，最高至 $f_L$</td><td>lock range、PVT、pseudo-locking、注入 spur、注入源雜訊</td><td>VCO 雜訊主導的高頻 LC 時脈 + 乾淨的 subrate 參考、小 $\Delta\omega$、CDR</td></tr>
-<tr><td><span class="chip c-firfn"></span>FIR 分數-N PLL</td><td>$0.141\sqrt{f_0/(f_{\mathrm{REF}}/4)}\approx$ <span data-klive="firfn"></span>（標準工作點；論文原生點 $\approx2.9$——$K$ 乘在 $f_{\mathrm{REF}}$ 上）</td><td>$\sqrt{A/f_{\mathrm{BW}}+(B/G_{\mathrm{FIR}})f_{\mathrm{BW}}+(\sigma_{\Delta\Sigma}10^{-\mathrm{Rej}/20})^2}$，最小值約在 $f_{\mathrm{REF}}/30$</td><td><span class="tag good">直接——解鎖最寬的頻寬</span>（FIR 移除 ΔΣ 上限）</td><td>FIR delay-line 功耗、XOR 非單調性/摺疊、fractional spur、電阻散佈</td><td>ring VCO 的 fractional-N RF 合成、受 ΔΣ 雜訊（而非參考）限制；十三種中僅兩種能在單一迴路鎖到非整數比值的之一（它<em>濾掉</em> ΔΣ 雜訊）</td></tr>
-<tr><td><span class="chip c-dtcqnc"></span>DTC 分數-N PLL</td><td>$0.141\sqrt{f_0/(f_{\mathrm{REF}}/4)}\approx$ <span data-klive="dtcqnc"></span>（固定頻寬下與 firfn 並列；$K$ 乘在 $f_{\mathrm{REF}}$ 上）</td><td>$\sqrt{A/f_{\mathrm{BW}}+(B/G_{\mathrm{DTC}})f_{\mathrm{BW}}+(\sigma_{\Delta\Sigma}10^{-\mathrm{Cancel}/20})^2+\sigma_{\mathrm{DTC,th}}^2}\approx67.7$ fs</td><td><span class="tag good">直接——解鎖最寬的頻寬</span>（DTC <em>消去</em>而非濾掉 ΔΣ 殘餘）</td><td>DTC INL → fractional spur、DTC 熱雜訊、背景增益/INL 校準</td><td>紀錄級的 fractional-N RF 合成（Wu 2019：75 fs、$-249.7$-dB FoM）；firfn 之 FILTER 的 CANCEL 對應</td></tr>
-<tr><td><span class="chip c-ospll"></span>參考過取樣 PLL</td><td>$0.141\sqrt{f_0/f_{\mathrm{BW}}}\approx$ <span data-klive="ospll"></span>（固定頻寬下與 conv/sspll 並列）</td><td>$\sqrt2(AB/G_{\mathrm{os}})^{1/4}\approx111$ fs @ $f_{\mathrm{BW,opt}}\approx42$ MHz</td><td><span class="tag mid">僅輸入端</span>（在輸出端過取樣 PD → 把輸入雜訊平均掉 $G_{\mathrm{os}}$）</td><td>取樣/charge-sharing 複雜度、混疊；好處只在最佳頻寬</td><td>輸入雜訊主導、想要最寬穩定頻寬的設計（Seol &amp; Jang 2021：$-256$-dB FoM、$-78$-dBc 參考 spur）；conv/sspll 輸入端家族中最強的</td></tr>
-<tr><td><span class="chip c-adpll"></span>全數位 PLL</td><td>$0.141\sqrt{f_0/f_{\mathrm{BW}}}\approx$ <span data-klive="adpll"></span>（固定頻寬下與 conv 並列；數位拓樸）</td><td>$\sqrt2(AB/G_{\mathrm{ADPLL}})^{1/4}\approx123$ fs @ $f_{\mathrm{BW,opt}}\approx33$ MHz</td><td><span class="tag mid">僅輸入端</span>（CP→TDC 量化雜訊替換，精細/DTC 輔助 TDC 使其很小）</td><td>TDC 量化/解析度、DCO bang、參考 spur</td><td>數位、可重組、PVT-robust、原生 fractional-N 的合成（Staszewski 2004/2005）；通往數位 DTC fractional-N 的門戶（第 10 頁）</td></tr>
-<tr><td><span class="chip c-bbpll"></span>Bang-Bang PLL</td><td>$0.141\sqrt{f_0/f_{\mathrm{BW}}}\approx$ <span data-klive="bbpll"></span>（固定頻寬下與 conv 並列）</td><td>$\sqrt{(\sqrt2(AB/G_{\mathrm{bb}})^{1/4})^2+\sigma_{\mathrm{bb,hunt}}^2}\approx158$ fs @ $f_{\mathrm{BW,opt}}\approx21$ MHz</td><td><span class="tag mid">僅輸入端</span>，增益 $\sqrt{2/\pi}/\sigma_{\mathrm{in}}$ 是<em>非線性</em>的（jitter 相依）</td><td>limit-cycle / hunting jitter、訊號相依動力學、dither</td><td>低功耗數位時脈 / CDR（Da Dalt 2005），其中 1-bit PD 幾乎不花成本</td></tr>
-<tr><td><span class="chip c-casc"></span>串接式 PLL</td><td>$0.141\sqrt{f_0/(N_1 f_{\mathrm{ref}}/20)}\approx$ <span data-klive="casc"></span>（第三低；split-N 抬高轉角 $=360$ MHz）</td><td>$\sqrt{A/f_{\mathrm{BW}}+(B/G_{\mathrm{casc}})f_{\mathrm{BW}}+\sigma_{\mathrm{int}}^2}\approx179$ fs @ $f_{\mathrm{BW,opt}}\approx16$ MHz</td><td><span class="tag good">直接（抬高轉角）</span> + 輸入端參考減量 $N^2/(N_1^2{+}N_2^2)$</td><td>兩個 VCO/迴路、中間級 jitter、面積/功耗、迴路間耦合</td><td>單級參考雜訊 $\times N^2$ 主導的高 $N$ 合成——拆分它（經典系統技術；勝出隨 $N$ 成長）</td></tr>
+<tr><td><span class="chip c-firfn"></span>FIR 分數-N PLL</td><td>$0.141\sqrt{f_0/f_{c,\max}}\approx$ <span data-klive="firfn"></span>（延遲牆 321 MHz；FIR pipeline $L{=}0.90$）</td><td>$\sqrt{A/f_{\mathrm{BW}}+(B/G_{\mathrm{FIR}})f_{\mathrm{BW}}+(\sigma_{\Delta\Sigma}10^{-\mathrm{Rej}/20})^2}\approx67.5$ fs</td><td><span class="tag mid">輸入端</span>（FIR <em>濾掉</em> ΔΣ 雜訊；在 VCO 軸上買不到）</td><td>FIR delay-line 功耗/延遲、XOR 非單調性/摺疊、fractional spur、電阻散佈</td><td>ring VCO 的 fractional-N RF 合成、受 ΔΣ 雜訊（而非參考）限制；十三種中僅兩種能在單一迴路鎖到非整數比值的之一（它<em>濾掉</em> ΔΣ 雜訊）</td></tr>
+<tr><td><span class="chip c-dtcqnc"></span>DTC 分數-N PLL</td><td>$0.141\sqrt{f_0/f_{c,\max}}\approx$ <span data-klive="dtcqnc"></span>（延遲牆 225 MHz；與 adpll 並列，$L{=}1.50$）</td><td>$\sqrt{A/f_{\mathrm{BW}}+(B/G_{\mathrm{DTC}})f_{\mathrm{BW}}+(\sigma_{\Delta\Sigma}10^{-\mathrm{Cancel}/20})^2+\sigma_{\mathrm{DTC,th}}^2}\approx67.7$ fs</td><td><span class="tag mid">輸入端</span>（DTC <em>消去</em>而非濾掉 ΔΣ 殘餘；無 VCO 軸勝出）</td><td>DTC INL → fractional spur、DTC 熱雜訊、背景增益/INL 校準</td><td>紀錄級的 fractional-N RF 合成（Wu 2019：75 fs、$-249.7$-dB FoM）；firfn 之 FILTER 的 CANCEL 對應</td></tr>
+<tr><td><span class="chip c-ospll"></span>參考過取樣 PLL</td><td>$0.141\sqrt{f_0/f_{c,\max}}\approx$ <span data-klive="ospll"></span>（延遲牆 692 MHz，$L{=}0.15$）</td><td>$\sqrt2(AB/G_{\mathrm{os}})^{1/4}\approx111$ fs @ $f_{\mathrm{BW,opt}}\approx42$ MHz</td><td><span class="tag mid">僅輸入端</span>（在輸出端過取樣 PD → 把輸入雜訊平均掉 $G_{\mathrm{os}}$）</td><td>取樣/charge-sharing 複雜度、混疊；好處只在最佳頻寬</td><td>輸入雜訊主導、想要最寬穩定頻寬的設計（Seol &amp; Jang 2021：$-256$-dB FoM、$-78$-dBc 參考 spur）；conv/sspll 輸入端家族中最強的</td></tr>
+<tr><td><span class="chip c-adpll"></span>全數位 PLL</td><td>$0.141\sqrt{f_0/f_{c,\max}}\approx$ <span data-klive="adpll"></span>（延遲牆 225 MHz；TDC+DCO pipeline $L{=}1.50$）</td><td>$\sqrt2(AB/G_{\mathrm{ADPLL}})^{1/4}\approx123$ fs @ $f_{\mathrm{BW,opt}}\approx33$ MHz</td><td><span class="tag mid">僅輸入端</span>（CP→TDC 量化雜訊替換，精細/DTC 輔助 TDC 使其很小）</td><td>TDC 量化/解析度 + pipeline 延遲、DCO bang、參考 spur</td><td>數位、可重組、PVT-robust、原生 fractional-N 的合成（Staszewski 2004/2005）；通往數位 DTC fractional-N 的門戶（第 10 頁）</td></tr>
+<tr><td><span class="chip c-bbpll"></span>Bang-Bang PLL</td><td>$0.141\sqrt{f_0/f_{c,\max}}\approx$ <span data-klive="bbpll"></span>（延遲牆 214 MHz；最深 pipeline $L{=}1.60$）</td><td>$\sqrt{(\sqrt2(AB/G_{\mathrm{bb}})^{1/4})^2+\sigma_{\mathrm{bb,hunt}}^2}\approx158$ fs @ $f_{\mathrm{BW,opt}}\approx21$ MHz</td><td><span class="tag mid">僅輸入端</span>，增益 $\sqrt{2/\pi}/\sigma_{\mathrm{in}}$ 是<em>非線性</em>的（jitter 相依）</td><td>limit-cycle / hunting jitter + pipeline 延遲、訊號相依動力學、dither</td><td>低功耗數位時脈 / CDR（Da Dalt 2005），其中 1-bit PD 幾乎不花成本</td></tr>
+<tr><td><span class="chip c-casc"></span>串接式 PLL</td><td>$0.141\sqrt{f_0/f_{c,\max}}\approx$ <span data-klive="casc"></span>（<b>固定頻寬冠軍</b>；以 $f_{\mathrm{int}}$ 取樣 ⇒ 牆 1500 MHz）</td><td>$\sqrt{A/f_{\mathrm{BW}}+(B/G_{\mathrm{casc}})f_{\mathrm{BW}}+\sigma_{\mathrm{int}}^2}\approx179$ fs @ $f_{\mathrm{BW,opt}}\approx16$ MHz</td><td><span class="tag good">直接（更快取樣）</span> + 輸入端參考減量 $N^2/(N_1^2{+}N_2^2)$</td><td>兩個 VCO/迴路、中間級 jitter、面積/功耗、迴路間耦合</td><td>單級參考雜訊 $\times N^2$ 主導的高 $N$ 合成——拆分它（經典系統技術；勝出隨 $N$ 成長）</td></tr>
 <tr><td><span class="chip c-ilcm"></span>校正型 ILCM</td><td>$0.141\sqrt{f_0/(2f_L)}\approx$ <span data-klive="ilcm"></span>（doubler 拓寬的注入轉角 $=181$ MHz，比 injpll 低 $\sqrt2$）</td><td>$\sqrt{(K_{\mathrm{ilcm}}\sigma_{\mathrm{c2c}})^2+(B/G_{\mathrm{inj}})f_{\mathrm{BW}}+(N\sigma_{\mathrm{inj}})^2}\approx\mathbf{46}$ fs @ 頻寬下限——<b>十三種中最低</b></td><td><span class="tag good">直接（校準注入）</span>，VCO 項平坦 ⇒ 把頻寬跑低</td><td>校準迴路複雜度/dither、doubler 路徑雜訊與 duty-cycle、殘餘 PVT</td><td>把 injpll 的使用情境在矽晶上做得 robust——倍頻時脈下最低的絕對 jitter（Elkholy/Hanumolu 2015/2019）</td></tr>
 </tbody></table></div>
 
@@ -1127,7 +1155,7 @@ vol. 54, no. 2, pp. 329–330, Feb. 1966. <span class="eqbadge">（$1/f^2$ VCO �
     fLoverBW: (fLHz / d.fBW).toFixed(1) + '×',
     cap:      (d.fref / 20 / 1e6).toFixed(0) + ' MHz',
     lift:     (20 * Math.log10(d.N)).toFixed(1) + ' dB',
-    fcFir:    (d.firBWfrac * d.fref / 1e6).toFixed(0) + ' MHz',
+    fcFir:    (PLL.fcArch('firfn', {}) / 1e6).toFixed(0) + ' MHz',
     dsmFloor: (d.sigmaDSMbase * Math.pow(10, -d.firRej_dB / 20) * 1e15).toFixed(1) + ' fs'
   };
   function fillAll(sel, text) {

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="類比前饋 PLL：一條並聯修正路徑把有效的 VCO 雜訊抑制轉角從 f_BW = 2 MHz 延伸到 (1+A_ff)·f_BW = 8 MHz（14.4 GHz 標準工作點），使 VCO jitter 減半（K = 5.98 對 11.97）。">
+<meta name="description" content="類比前饋 PLL：一條低延遲並聯修正路徑讓迴路得以跑在其延遲受限的最大穩定頻寬 f_c = 818 MHz（L = 0.05），略勝傳統的 750 MHz，於 14.4 GHz 標準工作點給出 K = 0.592 對 0.618。">
 <link rel="icon" href="favicon.svg">
 <title>AFPLL / 前饋 PLL 深入剖析 | 十三種 PLL 架構</title>
 <link rel="stylesheet" href="vendor/katex/katex.min.css">
@@ -15,10 +15,12 @@
 <div class="crumb">第 5 頁 · 十三種架構之第 3 種 · 類比前饋 (feedforward)</div>
 <h1>AFPLL — 類比前饋 PLL</h1>
 <p class="subtitle">類比 feedforward 路徑把一個正比於所偵測相位誤差的修正量，<em>直接注入到 VCO
-控制節點之前</em>，在較高的偏移頻率提供額外迴路增益，卻不必付出閉迴路穩定度的代價。在標準工作點，
-有效的 VCO 抑制轉角從 $f_{\mathrm{BW}}=2\ \mathrm{MHz}$ 外移到
-$(1+A_{\mathrm{ff}})\,f_{\mathrm{BW}}=8\ \mathrm{MHz}$ — $K$ 從 $11.97$ 降到 $5.98$，
-這是一種真實、雖然幅度有限的<strong>直接</strong> VCO 雜訊降低，與 SSPLL 純輸入端的增益本質不同。</p>
+控制節點之前</em>，在較高的偏移頻率提供額外迴路增益，卻不增加極點。在本站的延遲模型中，它真正的回報
+是<em>低延遲</em>：feedforward 支路幾乎立即修正（$L=0.05\,T_{\mathrm{ref}}$，對比傳統的 $0.10$），
+所以迴路可以被推到稍高一點的<strong>延遲受限最大穩定頻寬</strong> — $f_c=818\ \mathrm{MHz}$ 對比
+傳統的 $750\ \mathrm{MHz}$ — 在取樣加延遲的相位落後侵蝕相位裕度之前。這把 $K$ 從 $0.618$ 帶到
+$0.592$（標準工作點）：一種真實、雖然幅度很小的<strong>直接</strong> VCO 雜訊降低，來自買回延遲，
+而非任何輸入端的把戲。</p>
 
 <div class="key">
   <span class="callout-t">AFPLL 在主軸上的位置</span>
@@ -27,8 +29,8 @@ $(1+A_{\mathrm{ff}})\,f_{\mathrm{BW}}=8\ \mathrm{MHz}$ — $K$ 從 $11.97$ 降�
   $$ \sigma_{\mathrm{PLL,VCO,arch}} = K_{\mathrm{arch}}\,\sigma_{\mathrm{VCO,c2c}},
      \qquad K_{\mathrm{arch}} = \frac{1}{\sqrt{16\pi}}\sqrt{\frac{f_0}{f_{c,\mathrm{arch}}}}. $$
   <p style="margin:.4em 0 0">AFPLL 保留常數 $\tfrac{1}{\sqrt{16\pi}}\approx0.141$ 與
-  $\sqrt{f_0/f_c}$ 定律 — 它只移動轉角，從 $f_{\mathrm{BW}}$ 移到
-  $(1+A_{\mathrm{ff}})\,f_{\mathrm{BW}}$。</p>
+  $\sqrt{f_0/f_c}$ 定律 — 它只移動轉角，靠降低迴路延遲讓延遲受限的最大穩定頻寬
+  $f_c=\dfrac{p_{\mathrm{CT}}-p_{\mathrm{design}}}{360\,T_d}$ 落在比傳統迴路稍高一點的地方。</p>
 </div>
 
 <h2>從每個迴路的起點談起：自由運行的 VCO</h2>
@@ -59,45 +61,40 @@ $f_{c,\mathrm{arch}}$，而 AFPLL 的全部貢獻就是把它向外推。</p>
      = \frac{(1.44\times10^{10})^2\times 6.48\times10^{-18}}{(10^{6})^{2}}
      = 1.34\times10^{-9}\ \mathrm{rad^2/Hz}, $$
   <p style="margin:.4em 0 0">因此 $L(1\,\mathrm{MHz}) = 10\log_{10}(S_\phi/2) \approx
-  -91.7\ \mathrm{dBc/Hz}$。沿著 $1/f^2$ 斜坡往下滑：在傳統轉角（$2\ \mathrm{MHz}$）為
-  $-97.7\ \mathrm{dBc/Hz}$，在 AFPLL 轉角（$8\ \mathrm{MHz}$）為 $-109.8\ \mathrm{dBc/Hz}$ —
-  這兩個頻率正是本頁的主角。</p>
+  -91.7\ \mathrm{dBc/Hz}$。沿著 $1/f^2$ 斜坡往下滑：在傳統轉角（$750\ \mathrm{MHz}$）為
+  $-149.2\ \mathrm{dBc/Hz}$，在 AFPLL 轉角（$818\ \mathrm{MHz}$）為 $-150.0\ \mathrm{dBc/Hz}$ —
+  這兩個頻率正是本頁的主角。注意它們有多接近：兩個迴路都跑在差不多同一道取樣與延遲之牆附近，
+  所以轉角只差在迴路延遲的差異，而非一個數量級。</p>
 </div>
 
-<h2>前饋機制：延伸轉角，而非抬高迴路</h2>
-<p>傳統 PLL 把 VCO 的高通轉角閉合在迴路頻寬 $f_{\mathrm{BW}}$。有兩件事為這個頻寬設下上限。
-穩定度：取樣式 charge-pump 迴路要有足夠的相位裕度，需要
-$f_{\mathrm{BW}}\lesssim f_{\mathrm{ref}}/20$ — 在 $f_{\mathrm{ref}}=3.6\ \mathrm{GHz}$ 之下
-這個上限是寬裕的 $180\ \mathrm{MHz}$，遠高於標準的 $2\ \mathrm{MHz}$。輸入雜訊：每多一赫茲的頻寬，
-就讓低通的輸入轉移多放進一些經 $N^2$ 放大的 PFD/CP/參考雜訊，這才是此工作點上真正綁住設計的限制
-（在下方的最佳頻寬一節會被量化）。傳統迴路因此被卡在</p>
-$$ f_{c,\mathrm{conv}} = f_{\mathrm{BW}},\qquad
-   K_{\mathrm{conv}} = 0.141\sqrt{\frac{f_0}{f_{\mathrm{BW}}}}. $$
-
-<p>先把傳統基準推導出來，feedforward 那一步就只剩一行。在線性相位模型中，VCO 把控制電壓積分成
-相位（$K_{\mathrm{VCO}}/s$），而在交越頻率附近，設計良好的 type-II 迴路表現得像單一積分器
-（穩定用的零點落在交越之下甚遠，早已把斜率攤平；取樣延遲可忽略，因為
-$2\ \mathrm{MHz}\ll180\ \mathrm{MHz}$）。開迴路增益與 VCO 雜訊轉移於是為</p>
-$$ L_{\mathrm{conv}}(s) \approx \frac{\omega_{\mathrm{BW}}}{s}
-   \;\Longrightarrow\;
-   \frac{\phi_{\mathrm{out}}}{\phi_{\mathrm{VCO}}} = \frac{1}{1+L_{\mathrm{conv}}(s)}
-   = \frac{s}{s+\omega_{\mathrm{BW}}}, $$
-<p>一個轉角在 $f_{\mathrm{BW}}$ 的一階高通：轉角以下迴路獲勝，轉角以上 VCO 的隨機漫步便自由了。</p>
+<h2>前饋機制：買回延遲以把穩定度之牆往外推</h2>
+<p>在本站的延遲模型中，每一種分頻回授迴路的 VCO 高通轉角都坐落在它的<strong>延遲受限最大穩定
+頻寬</strong>。每參考週期取樣一次的迴路帶有半取樣延遲 $T_{\mathrm{ref}}/2$，加上架構特有的延遲
+$L\,T_{\mathrm{ref}}$，總迴路延遲為 $T_d = T_{\mathrm{ref}}(0.5+L)$。這個延遲在交越處加進一段
+過量相位落後 $360^\circ f\,T_d$；一旦落後吃掉可用的相位裕度預算
+$p_{\mathrm{CT}}-p_{\mathrm{design}} = 52^\circ-7^\circ = 45^\circ$，閉迴路便產生峰化並失穩
+（取樣之牆見第 22 章，延遲如何轉成峰化見第 23 章）。把落後設為等於那個預算就釘住了轉角：</p>
+$$ f_{c} = \frac{p_{\mathrm{CT}}-p_{\mathrm{design}}}{360\,T_d}
+         = \frac{45^\circ}{360^\circ\,T_{\mathrm{ref}}(0.5+L)},\qquad
+   K = 0.141\sqrt{\frac{f_0}{f_{c}}}. $$
+<p>對傳統迴路 $L=0.10$，故 $T_d = T_{\mathrm{ref}}(0.5+0.10) = 0.60/f_{\mathrm{ref}}
+= 166.7\ \mathrm{ps}$，且 $f_{c,\mathrm{conv}} = 45/(360\times166.7\ \mathrm{ps}) = 750\ \mathrm{MHz}$。
+裸半取樣迴路（$L=0$）會落在 $f_{\mathrm{ref}}/4 = 900\ \mathrm{MHz}$（第 22 章那道參差的
+$7^\circ$ 邊緣）；每多一點延遲都把這道牆往下拉。</p>
 
 <p>AFPLL 加上第二條 <em>feedforward</em> 修正路徑。相位偵測器的輸出不只交給慢速的 loop filter
 積分；它的一份經縮放、寬頻的副本還會<strong>直接加總到 VCO 控制電壓上</strong>，繞過這個積分
-濾波器。從偵測到的誤差到輸出相位，這條支路仍會經過 VCO 自身的積分器 $K_{\mathrm{VCO}}/s$，
-所以 — 假設 feedforward 路徑在所關注的頻帶內平坦且無延遲 — 它的迴路增益與主比例路徑有完全相同的
-$1/s$ 形狀，只是乘上 $A_{\mathrm{ff}}$：</p>
-$$ L_{\mathrm{afpll}}(s) = \frac{\omega_{\mathrm{BW}}}{s} + A_{\mathrm{ff}}\,\frac{\omega_{\mathrm{BW}}}{s}
-   = (1+A_{\mathrm{ff}})\,\frac{\omega_{\mathrm{BW}}}{s}
-   \;\Longrightarrow\;
-   \frac{1}{1+L_{\mathrm{afpll}}(s)} = \frac{s}{s+(1+A_{\mathrm{ff}})\,\omega_{\mathrm{BW}}}. $$
-<p>開迴路相位處處仍是 −90° — feedforward 支路只加增益、不加極點 — 因此單位增益交越點外移
-$1+A_{\mathrm{ff}}$ 倍，相位裕度毫髮無傷。這就是全部的戲法，也是它與「把 charge-pump 電流調大
-就好」不同的原因：修正量是直接施加在 VCO 的誤差上，而不是透過更寬的輸入低通重新取得，所以
-（在本站的預算模型中）輸入雜訊係數維持在傳統值，而 VCO 轉角移到</p>
-$$ \boxed{\,f_{c,\mathrm{afpll}} = (1+A_{\mathrm{ff}})\,f_{\mathrm{BW}}\,}. $$
+濾波器。關鍵在於時序：那份副本幾乎立即抵達控制節點，所以有效迴路延遲從傳統的 $L=0.10$ 降到
+$L=0.05$。feedforward 支路只加增益、不加極點，所以唯一改變的是延遲預算 — 而較短的延遲意味著
+相位落後之牆在更高的交越處才出現。總迴路延遲縮短為</p>
+$$ T_{d,\mathrm{afpll}} = T_{\mathrm{ref}}(0.5+0.05) = \frac{0.55}{f_{\mathrm{ref}}} = 152.8\ \mathrm{ps}, $$
+<p>而最大穩定頻寬 — 也就是 VCO 抑制轉角 — 按 $1/T_d$ 成比例外移：</p>
+$$ \boxed{\,f_{c,\mathrm{afpll}} = \frac{45^\circ}{360^\circ\,T_{d,\mathrm{afpll}}}
+   = \frac{0.60}{0.55}\,f_{c,\mathrm{conv}} = 818\ \mathrm{MHz}\,}. $$
+<p>這就是全部的戲法，也是它與「把 charge-pump 電流調大就好」不同的原因：修正量是直接、且以更少延遲
+施加在 VCO 的誤差上，而不是透過更寬的輸入低通重新取得，所以（在本站的預算模型中）輸入雜訊係數維持
+在傳統值，而 VCO 轉角按延遲比 $T_{d,\mathrm{conv}}/T_{d,\mathrm{afpll}} = 0.60/0.55 \approx 1.09$
+向外移。</p>
 
 <p>現在一步不跳地跑完主積分。VCO 轉移是一階高通
 $H_{\mathrm{hp}}(f)=\dfrac{jf/f_c}{1+jf/f_c}$，故 $|H_{\mathrm{hp}}(f)|^2 = \dfrac{f^2}{f^2+f_c^2}$。
@@ -111,34 +108,39 @@ $$ \int_0^\infty \frac{df}{f^2+f_c^2} = \Big[\frac{1}{f_c}\arctan\frac{f}{f_c}\B
    \sigma_{\mathrm{PLL,VCO}}^2 = \frac{D}{8\pi f_c}
    = \frac{\sigma_{\mathrm{VCO,c2c}}^2\, f_0}{16\pi f_c}. $$
 <p>高通的 $f^2$ 恰好消掉隨機漫步的 $1/f^2$ — 被積函數在 $f_c$ 以下是平的，越過轉角後以 $1/f^2$
-下降，這正是答案有限、且由轉角附近的偏移主導的原因。代入
-$f_c=(1+A_{\mathrm{ff}})f_{\mathrm{BW}}$ 即得 AFPLL 的 jitter 比值：</p>
-$$ K_{\mathrm{afpll}} = \frac{1}{\sqrt{16\pi}}\sqrt{\frac{f_0}{(1+A_{\mathrm{ff}})\,f_{\mathrm{BW}}}}
-   = \frac{K_{\mathrm{conv}}}{\sqrt{1+A_{\mathrm{ff}}}}. $$
+下降，這正是答案有限、且由轉角附近的偏移主導的原因。代入 AFPLL 的最大穩定轉角
+$f_{c,\mathrm{afpll}} = 45^\circ/(360^\circ\,T_{d,\mathrm{afpll}})$ 即得 AFPLL 的 jitter 比值，
+它與傳統的差別僅在迴路延遲比：</p>
+$$ K_{\mathrm{afpll}} = \frac{1}{\sqrt{16\pi}}\sqrt{\frac{f_0}{f_{c,\mathrm{afpll}}}}
+   = K_{\mathrm{conv}}\,\sqrt{\frac{T_{d,\mathrm{afpll}}}{T_{d,\mathrm{conv}}}}
+   = K_{\mathrm{conv}}\,\sqrt{\frac{0.55}{0.60}}. $$
 
 <div class="note">
   <span class="callout-t">實算範例 — 標準工作點</span>
   <p style="margin:.2em 0 0">在 $f_0=14.4\ \mathrm{GHz}$、$f_{\mathrm{ref}}=3.6\ \mathrm{GHz}$、
-  $N=4$、$f_{\mathrm{BW}}=2\ \mathrm{MHz}$ 並使用預設值 $A_{\mathrm{ff}}=3$ 時：轉角從
-  $2\ \mathrm{MHz}$ 外移到 $(1{+}3)\times2 = 8\ \mathrm{MHz}$，因此</p>
-  $$ K_{\mathrm{afpll}} = 0.141\sqrt{\frac{14.4\times10^{9}}{8\times10^{6}}}
-     = 0.141\sqrt{1800} = 0.141\times42.4 \approx 5.98, $$
-  $$ K_{\mathrm{conv}} = 0.141\sqrt{\frac{14.4\times10^{9}}{2\times10^{6}}}
-     = 0.141\sqrt{7200} = 0.141\times84.85 \approx 11.97, $$
-  <p style="margin:.4em 0 0">正好相差 $\sqrt{1+A_{\mathrm{ff}}}=\sqrt4=2$ 倍。在
-  $\sigma_{\mathrm{VCO,c2c}}=30\ \mathrm{fs}$ 之下，VCO 引起的輸出 jitter 為
-  $5.98\times30\ \mathrm{fs}\approx 179.5\ \mathrm{fs}$，而非傳統的
-  $11.97\times30\ \mathrm{fs}\approx359.0\ \mathrm{fs}$。平方根正是為何
-  $A_{\mathrm{ff}}=3$ 只買到 2 倍而非 4 倍：VCO jitter 隨 $f_c^{-1/2}$ 變化，所以轉角每加倍
-  只在 RMS 上換得 $\sqrt2$。</p>
+  $N=4$ 之下：傳統的最大穩定轉角為 $f_{c,\mathrm{conv}}=45/(360\times166.7\ \mathrm{ps})
+  =750\ \mathrm{MHz}$，而 AFPLL 較低的延遲（$L=0.05$，$T_d=152.8\ \mathrm{ps}$）把它推到
+  $f_{c,\mathrm{afpll}}=45/(360\times152.8\ \mathrm{ps})=818\ \mathrm{MHz}$。因此</p>
+  $$ K_{\mathrm{afpll}} = 0.141\sqrt{\frac{14.4\times10^{9}}{818\times10^{6}}}
+     = 0.141\sqrt{17.6} = 0.141\times4.20 \approx 0.592, $$
+  $$ K_{\mathrm{conv}} = 0.141\sqrt{\frac{14.4\times10^{9}}{750\times10^{6}}}
+     = 0.141\sqrt{19.2} = 0.141\times4.38 \approx 0.618, $$
+  <p style="margin:.4em 0 0">相差 $\sqrt{T_{d,\mathrm{afpll}}/T_{d,\mathrm{conv}}}=\sqrt{0.55/0.60}
+  \approx0.957$ 倍。在 $\sigma_{\mathrm{VCO,c2c}}=30\ \mathrm{fs}$ 之下，VCO 引起的輸出 jitter 為
+  $0.592\times30\ \mathrm{fs}\approx 17.8\ \mathrm{fs}$，而非傳統的
+  $0.618\times30\ \mathrm{fs}\approx18.5\ \mathrm{fs}$。平方根正是為何把延遲負擔減半只換得
+  $\approx4\%$：VCO jitter 隨 $f_c^{-1/2}\propto T_d^{1/2}$ 變化，所以延遲短 $9\%$ 只在 RMS 上
+  換得 $\sqrt{1.09}\approx1.04$。</p>
 </div>
 
 <p>別把閉式解當信仰 — 用數值把它積出來。下面這段程式在對數網格上建出整形後的 PSD 並做梯形積分；
-三行輸出必須落在同一個數字上（各印出 179.5 fs）：</p>
+三行輸出必須落在同一個數字上（各印出 17.8 fs）：</p>
 <pre><code>import numpy as np
-f0, fBW, Aff = 14.4e9, 2e6, 3.0
-sig_c2c      = 30e-15                    # free-running VCO c2c jitter [s]
-fc  = (1 + Aff) * fBW                    # effective corner = 8 MHz
+f0, fref = 14.4e9, 3.6e9
+pm_budget, L_afpll = 45.0, 0.05         # phase-margin budget [deg], AFPLL latency
+sig_c2c = 30e-15                         # free-running VCO c2c jitter [s]
+Td  = (0.5 + L_afpll) / fref             # total loop delay = 152.8 ps
+fc  = pm_budget / (360 * Td)             # max-stable corner = 818 MHz
 D   = 0.5 * sig_c2c**2 * f0              # diffusion rate = 6.48e-18 s^2*Hz
 f   = np.logspace(2, 11, 200001)         # 100 Hz .. 100 GHz
 Sx  = D / (2*np.pi*f)**2                 # timing-jitter PSD  [s^2/Hz]
@@ -149,27 +151,29 @@ print("numeric integral : %.1f fs" % (np.sqrt(var)*1e15))
 print("closed form      : %.1f fs   sqrt(D/(8 pi fc))"
       % (np.sqrt(D/(8*np.pi*fc))*1e15))
 K = np.sqrt(1/(16*np.pi)) * np.sqrt(f0/fc)
-print("K*sigma_c2c      : %.1f fs   (K_afpll = %.2f)"
+print("K*sigma_c2c      : %.1f fs   (K_afpll = %.3f)"
       % (K*sig_c2c*1e15, K))</code></pre>
 
-<h2>轉角外移，帶內 VCO 雜訊隨之下降</h2>
+<h2>轉角外移，帶內 VCO 雜訊隨之略降</h2>
 <p>下圖在標準工作點疊放 AFPLL 與傳統的輸出相位雜訊曲線，兩者皆取自引擎。兩種架構共用同一條自由
 運行的 $1/f^2$ 斜坡（1 MHz 處為 $-91.7\ \mathrm{dBc/Hz}$）；不同之處在於迴路停止抑制 VCO 的轉角。
-AFPLL 的轉角位於 $8\ \mathrm{MHz}$，而傳統為 $2\ \mathrm{MHz}$，因此在兩者之間的兩個倍頻程
-(octave) 內，AFPLL 仍守住受抑制的地板，傳統迴路卻早已把控制權交還給裸 VCO。VCO 貢獻曲線下的積分
-面積 — 即 RMS VCO jitter — 縮小 $\sqrt{1+A_{\mathrm{ff}}}=2$ 倍。</p>
+如今兩個轉角都坐落在取樣與延遲之牆附近 — AFPLL 位於 $818\ \mathrm{MHz}$，傳統位於
+$750\ \mathrm{MHz}$ — 所以兩條曲線幾乎全程貼合，只在兩個轉角之間那道窄帶分開，AFPLL 在那裡多守住
+一點受抑制的地板。VCO 貢獻曲線下的積分面積 — 即 RMS VCO jitter — 只縮小
+$\sqrt{T_{d,\mathrm{conv}}/T_{d,\mathrm{afpll}}}=\sqrt{0.60/0.55}\approx1.045$ 倍（約 4.3%）。</p>
 
 <div id="afpllPN" class="chart"></div>
 <p class="figcap"><b>圖 5.1 — </b>輸出相位雜訊，AFPLL 對比傳統，取自 <code>PLL.phaseNoise('afpll',{})</code>
 與 <code>PLL.phaseNoise('conv',{})</code> 於標準工作點（$f_0=14.4\ \mathrm{GHz}$、
-$N=4$）。自由運行的 VCO（$1/f^2$）以虛線表示。AFPLL 的 VCO 轉角從
-$f_{\mathrm{BW}}=2\ \mathrm{MHz}$ 推到 $(1{+}A_{\mathrm{ff}})f_{\mathrm{BW}}=8\ \mathrm{MHz}$
-（點狀標線），在中間這段偏移範圍內降低帶內 VCO 雜訊。</p>
+$N=4$）。自由運行的 VCO（$1/f^2$）以虛線表示。AFPLL 的 VCO 轉角坐落在它延遲受限的最大穩定頻寬
+$818\ \mathrm{MHz}$，傳統則在 $750\ \mathrm{MHz}$（點狀標線）— 一個微小的外移，完全由較低的迴路
+延遲（$L=0.05$ 對 $0.10$）決定。</p>
 
 <p>再注意地板上可見的第二項效益：因為 feedforward 修正同時也直接作用在相位偵測器的誤差上，AFPLL
 也能<strong>消除一部分參考 / PFD 雜訊</strong> — 在引擎的模型中，帶內參考斜坡被前饋增益
-$1+A_{\mathrm{ff}}$ 除掉，即 $10\log_{10}4\approx6\ \mathrm{dB}$ 的下降。因此當設計屬於
-<em>參考雜訊或 PD 雜訊主導</em>，而你想在不引發不穩定的情況下把有效頻寬向外推時，AFPLL 表現最佳。</p>
+$1+A_{\mathrm{ff}}$ 除掉，即在預設 $A_{\mathrm{ff}}=3$ 下 $10\log_{10}4\approx6\ \mathrm{dB}$ 的下降。
+這個輸入端的抵消，而非那點微薄的 VCO 轉角增益，才是 AFPLL 價值真正所在；它在設計屬於
+<em>參考雜訊或 PD 雜訊主導</em>時表現最佳。</p>
 
 <p>同樣的物理換到時域是這個樣子。作用在隨機漫步 VCO 上、轉角為 $f_c$ 的一階高通，其離散等效是
 每週期一次的漏積分器 $x_{k+1}=(1-a)\,x_k+\eta_k$，漏率 $a = 2\pi f_c/f_0$ — 正是引擎的
@@ -186,61 +190,61 @@ def leaky(fc):                       # per-cycle leak a = 2*pi*fc/f0
         x = (1 - a)*x + eta[k]
         out[k] = x
     return out[50_000:]              # discard the lock-in transient
-s_conv  = np.std(leaky(2e6))         # conventional corner
-s_afpll = np.std(leaky(8e6))         # AFPLL corner (1+Aff)*fBW
-print("conv  (fc = 2 MHz): %.0f fs" % (s_conv*1e15))
-print("afpll (fc = 8 MHz): %.0f fs" % (s_afpll*1e15))
-print("ratio             : %.2f  (theory sqrt(1+A_ff) = 2.00)"
-      % (s_conv/s_afpll))</code></pre>
-<p>用這個種子會印出 520 fs、258 fs、比值 2.02。有兩件事可以讀出。第一，<em>比值</em>就是
-$\sqrt{1+A_{\mathrm{ff}}}=2$，誤差落在有限長度紀錄的幾個百分點統計漂移之內（200 萬個週期只含
-$\approx N_{\mathrm{cyc}}\,a\approx1700$ 個慢迴路的獨立樣本）。第二，<em>絕對</em>水準比連續
-閉式解高出 $\sqrt2$ 倍（$\approx508$ 對 $359.0\ \mathrm{fs}$；$\approx254$ 對
-$179.5\ \mathrm{fs}$）：離散 AR(1) 的變異數為 $\sigma_T^2/\bigl(a(2-a)\bigr)\approx
-\sigma_T^2/2a$，是連續式 $D/(8\pi f_c)$ 的兩倍，因為離散迴路讓整整一步的新雜訊先落地、修正才出手，
-而連續迴路在雜訊累積的同時就持續修正。這正是<a href="08-injection-locked.zh.html">第 8 頁</a>
-注入式 AR(1) 模型中同樣記載的 $O(1)$ 連續對離散差距 — 而它在任何固定轉角比的比較中都會互相抵消，
-這也是本站的 $K$ 表通篇建立在連續式上的原因。</p>
+s_conv  = np.std(leaky(750e6))       # conventional max-stable corner
+s_afpll = np.std(leaky(818e6))       # AFPLL max-stable corner (lower latency)
+print("conv  (fc = 750 MHz): %.1f fs" % (s_conv*1e15))
+print("afpll (fc = 818 MHz): %.1f fs" % (s_afpll*1e15))
+print("ratio               : %.3f  (theory sqrt(Td_afpll/Td_conv) = 0.957)"
+      % (s_afpll/s_conv))</code></pre>
+<p>用這個種子會印出 28.6 fs、27.7 fs、比值 0.97。有兩件事可以讀出。第一，<em>比值</em>貼近
+$\sqrt{T_{d,\mathrm{afpll}}/T_{d,\mathrm{conv}}}=\sqrt{0.55/0.60}\approx0.957$ — 也就是 AFPLL 靠
+延遲對傳統迴路守住的那點小幅優勢。第二，<em>絕對</em>水準比連續閉式解高出 $\approx1.5$ 倍
+（$28.6$ 對 $18.5\ \mathrm{fs}$；$27.7$ 對 $17.8\ \mathrm{fs}$）：如今兩個轉角都靠近取樣之牆，
+每週期漏率 $a=2\pi f_c/f_0\approx0.33$ 不再是小量，所以離散 AR(1) 的變異數
+$\sigma_T^2/\bigl(a(2-a)\bigr)$ 明顯拉高於連續式 $D/(8\pi f_c)$。這正是
+<a href="08-injection-locked.zh.html">第 8 頁</a>注入式 AR(1) 模型中同樣記載的 $O(1)$ 連續對離散
+差距 — 而它在任何固定轉角比的比較中大致都會互相抵消，這也是本站的 $K$ 表通篇建立在連續式上的
+原因。</p>
 
-<h2><span class="eqbadge">$A_{\mathrm{ff}}$</span> 能帶你走多遠？</h2>
-<p>由於 $K_{\mathrm{afpll}}=K_{\mathrm{conv}}/\sqrt{1+A_{\mathrm{ff}}}$，前饋增益的回報斜率遞減：
-從 $A_{\mathrm{ff}}=0$ 到 $3$ 可將 $K$ 減半（$11.97\to5.98$），但從 $3$ 再推到 $7$ 只能把它從
-$5.98$ 帶到 $4.23$。想知道這面牆有多陡，可以問：在這個工作點要追上離散修正架構，需要多大的
-$A_{\mathrm{ff}}$？要達到注入鎖定 PLL 的 $K=1.78$（轉角 $f_L=90.7\ \mathrm{MHz}$）需要
-$1+A_{\mathrm{ff}} = (11.97/1.78)^2 \approx 45$，亦即 $A_{\mathrm{ff}}\approx44$；要追平 MDLL 的
-$K=1.00$ 則需要 $A_{\mathrm{ff}}\approx142$（一階轉角接近 $286\ \mathrm{MHz}$）。沒有任何類比
-feedforward 路徑能在這種倍數下守住增益與相位匹配 — 這正是那些架構放棄線性修正、改採離散事件的
-原因。下方的掃描由 <code>PLL.kArch('afpll',{Aff:v})</code> 逐點計算；傳統基準
-（$A_{\mathrm{ff}}=0$）與標準預設值（$A_{\mathrm{ff}}=3$）皆已標出。</p>
+<h2>為什麼 <span class="eqbadge">$A_{\mathrm{ff}}$</span> 不再移動 VCO 轉角</h2>
+<p>在舊的固定轉角模型裡，調高 $A_{\mathrm{ff}}$ 會把 VCO 轉角以 $(1+A_{\mathrm{ff}})f_{\mathrm{BW}}$
+往外推，並使 $K$ 以 $1/\sqrt{1+A_{\mathrm{ff}}}$ 下降。延遲模型改寫了這個故事：轉角如今是
+<em>最大穩定頻寬</em>，由迴路延遲 $T_d=T_{\mathrm{ref}}(0.5+L)$ 決定，而非前饋增益。feedforward
+之所以有它的位置，是因為它<em>降低延遲</em> $L$（從 $0.10$ 到 $0.05$），把轉角釘在
+$818\ \mathrm{MHz}$ — 而一旦到了那裡，再把 $A_{\mathrm{ff}}$ 調高只是增加開迴路增益，不會移動穩定
+之牆，所以 $K_{\mathrm{afpll}}$ 維持在 $0.592$。固定 BW 的 VCO 軸已飽和；額外的 $A_{\mathrm{ff}}$
+仍能買到的，是輸入端的參考/PFD 抵消（$\div(1+A_{\mathrm{ff}})$）與更低的最佳 BW 地板（下一節）。
+下方的圖由 <code>PLL.kArch('afpll',{Aff:v})</code> 逐點計算；傳統基準
+（$K_{\mathrm{conv}}\approx0.618$）與標準預設值（$A_{\mathrm{ff}}=3$）皆已標出。</p>
 
 <div id="afpllK" class="chart"></div>
 <p class="figcap"><b>圖 5.2 — </b>$K_{\mathrm{afpll}}$ 對前饋因子 $A_{\mathrm{ff}}$，取自
-<code>PLL.kArch('afpll',{Aff:v})</code>。在 $A_{\mathrm{ff}}=0$ 時與
-$K_{\mathrm{conv}}\approx11.97$ 重合；在標準預設值 $A_{\mathrm{ff}}=3$ 時達到
-$\approx5.98$，為傳統的一半。$1/\sqrt{1+A_{\mathrm{ff}}}$ 的形狀表示每多一單位的前饋增益
-所換得的效益逐漸減少。</p>
+<code>PLL.kArch('afpll',{Aff:v})</code>。曲線平坦在 $\approx0.592$ — 在延遲模型中 VCO 轉角是
+$818\ \mathrm{MHz}$ 的最大穩定頻寬，與 $A_{\mathrm{ff}}$ 無關。傳統點
+（$K_{\mathrm{conv}}\approx0.618$，位於 $750\ \mathrm{MHz}$ 轉角）就在它上方一點；AFPLL 的優勢來自
+$L=0.05$ 對 $0.10$ 的延遲差異，而非前饋增益。</p>
 
-<h2>為什麼 $A_{\mathrm{ff}}$ 不能無限推高</h2>
-<p>如果平方根定律是唯一的限制，你大可一路調高 $A_{\mathrm{ff}}$。真正擋住你的是：feedforward
-修正是一種<em>類比抵消</em> — 相位誤差的副本必須以剛好正確的增益、剛好正確的時序抵達 VCO 控制
-節點，去減掉原本已經在那裡的誤差。由此產生三個物理限制 — 其中兩個可以當場量化。</p>
+<h2>為什麼低延遲假設才是綁住設計的限制</h2>
+<p>AFPLL 的全部優勢建立在一個假設上：feedforward 副本以極少的延遲抵達 VCO 控制節點，使有效迴路
+延遲是 $L=0.05$ 而非傳統的 $0.10$。feedforward 修正是一種<em>類比抵消</em> — 相位誤差的副本必須
+以正確的增益、正確的時序抵達 — 而這份匹配的任何失敗都會既侵蝕輸入端的參考/PFD 抵消，更重要的是
+拉長延遲，把轉角往傳統的 $750\ \mathrm{MHz}$ 拖回去。由此產生三個物理限制。</p>
 <ul>
-  <li><strong>增益匹配。</strong>feedforward 路徑的比例增益誤差 $\epsilon$ 會把有效因子侵蝕為
-  $(1-\epsilon)A_{\mathrm{ff}}$，使轉角移到
-  $\bigl(1+(1-\epsilon)A_{\mathrm{ff}}\bigr)f_{\mathrm{BW}}$。在標準工作點以 $\epsilon=10\%$
-  實算：轉角落在 $(1+2.7)\times2 = 7.4\ \mathrm{MHz}$ 而非 $8\ \mathrm{MHz}$，$K$ 從 $5.98$
-  升到 $0.141\sqrt{14.4\times10^{9}/7.4\times10^{6}} \approx 6.22$ — 只惡化約 $\approx4\%$，
-  因為 $K\propto f_c^{-1/2}$ 只吃下一半的相對衝擊。增益誤差是寬容的一項；它之所以重要，主要是
-  因為名目 $A_{\mathrm{ff}}$ 越大，所需的<em>絕對</em>匹配就越緊。</li>
-  <li><strong>相位 / 延遲匹配。</strong>不寬容的一項。feedforward 路徑的延遲
-  $\tau_{\mathrm{ff}}$ 會旋轉修正向量，使它原本要消除的誤差留下
-  $|1-e^{-j2\pi f\tau_{\mathrm{ff}}}| = 2\,|\sin(\pi f\tau_{\mathrm{ff}})|$ 的未抵消殘差。
-  在標準轉角 $f_c=8\ \mathrm{MHz}$ 處，$10\ \mathrm{ns}$ 的延遲留下
-  $2\sin(\pi\times0.08)\approx0.50$ — 一半的誤差原封不動；要讓該處殘差低於 20%，必須
-  $\tau_{\mathrm{ff}}\lesssim4\ \mathrm{ns}$。在 $8\ \mathrm{MHz}$ 這還算從容 — 但這份預算隨
-  $1/f_c$ 縮減，若要追逐 $A_{\mathrm{ff}}\approx44$、接近 $90\ \mathrm{MHz}$ 的轉角，就得
-  $\tau_{\mathrm{ff}}\lesssim0.35\ \mathrm{ns}$ 並<em>在 PVT 全範圍內守住</em>。落後夠多時，
-  「修正」反而會同相疊加。</li>
+  <li><strong>延遲如今是全部的賽局。</strong>轉角隨 $1/T_d$ 移動，而 $T_d=T_{\mathrm{ref}}(0.5+L)$。
+  若 feedforward 路徑的延遲把 $L$ 從 $0.05$ 推回接近傳統的 $0.10$，$T_d$ 從 $152.8\ \mathrm{ps}$
+  爬到 $166.7\ \mathrm{ps}$，轉角從 $818\ \mathrm{MHz}$ 掉到 $750\ \mathrm{MHz}$，$K$ 從 $0.592$
+  升回 $0.618$ — AFPLL 在 VCO 軸上的全部優勢蒸發。這裡沒有平方根的緩衝可躲：那點優勢一開始也才
+  $\approx4\%$。</li>
+  <li><strong>抵消的相位 / 延遲匹配。</strong>feedforward 路徑的延遲 $\tau_{\mathrm{ff}}$ 會旋轉
+  修正向量，使它原本要消除的參考/PFD 誤差留下
+  $|1-e^{-j2\pi f\tau_{\mathrm{ff}}}| = 2\,|\sin(\pi f\tau_{\mathrm{ff}})|$ 的未抵消殘差。這個殘差
+  隨偏移增長，所以作為 AFPLL 真正賣點的輸入端抵消會在高偏移處退化，且必須在 PVT 全範圍內守住。
+  落後夠多時，「修正」反而會同相疊加。</li>
+  <li><strong>增益匹配。</strong>feedforward 路徑的比例增益誤差 $\epsilon$ 會把參考/PFD 抵消從
+  $\div(1+A_{\mathrm{ff}})$ 削弱到 $\div(1+(1-\epsilon)A_{\mathrm{ff}})$；在 $\epsilon=10\%$、
+  $A_{\mathrm{ff}}=3$ 下除數從 $4$ 降到 $3.7$，即 $\approx0.7\ \mathrm{dB}$ 的輸入雜訊抑制損失。
+  增益誤差是寬容的一項；它之所以重要，主要是因為名目 $A_{\mathrm{ff}}$ 越大，所需的<em>絕對</em>
+  匹配就越緊。</li>
   <li><strong>類比複雜度。</strong>通往 VCO 控制節點的第二條精密加總路徑，意味著又一個需要匹配的
   增益級、又一個注入在全系統對 jitter 最敏感節點上的雜訊來源，通常還需要對 PVT 漂移做校準。
   抵消後的殘差直接隨任何失配增長，所以效益的上限取決於類比電路能做得多好，而不是公式。</li>
@@ -248,78 +252,77 @@ $\approx5.98$，為傳統的一半。$1/\sqrt{1+A_{\mathrm{ff}}}$ 的形狀表�
 
 <div class="warnbox">
   <span class="callout-t">匹配之牆</span>
-  <p style="margin:.2em 0 0">在前饋路徑嚴重失配或受頻寬限制的極限下，有效的 $A_{\mathrm{ff}}\to0$，
-  AFPLL 便退化回 $f_{\mathrm{BW}}$ 處的傳統轉角 — 你留下了多餘的硬體與其雜訊，卻失去了轉角延伸。
-  這就是為什麼實際設計停在中等的 $A_{\mathrm{ff}}$（本站預設 $A_{\mathrm{ff}}=3$），而不是用越來越
-  嚴苛的類比匹配去追逐遞減的 $1/\sqrt{1+A_{\mathrm{ff}}}$ 尾巴。</p>
+  <p style="margin:.2em 0 0">在前饋路徑嚴重失配或受頻寬限制的極限下，延遲優勢消失（$L\to0.10$），
+  AFPLL 便退化回 $750\ \mathrm{MHz}$ 的傳統轉角 — 你留下了多餘的硬體與其雜訊，卻同時失去了那點小幅
+  VCO 轉角優勢與參考/PFD 抵消。這就是為什麼實際設計停在中等的 $A_{\mathrm{ff}}$（本站預設
+  $A_{\mathrm{ff}}=3$）：VCO 軸上的增益只有 $\approx4\%$ 且脆弱，所以真正該建 AFPLL 的理由是輸入端
+  抵消，而非轉角。</p>
 </div>
 
 <h2>AFPLL 在十三者之中落於何處</h2>
-<p>在相同固定頻寬下並列比較（僅考慮 VCO 雜訊），AFPLL 恰好把傳統/SSPLL 基準減半，位置略高於
-FPEC — 但在這個低 $N$ 工作點上，兩種離散修正架構屬於另一個量級。MDLL 在
-$f_{\mathrm{ref}}=3.6\ \mathrm{GHz}$ 的重置只留下 $K=\tfrac12\sqrt N=1.00$（$30.0\ \mathrm{fs}$），
-而注入鎖定 PLL 的 lock-range 轉角 $f_L=90.7\ \mathrm{MHz}$ — 約 $45\times f_{\mathrm{BW}}$，
-也是 AFPLL $8\ \mathrm{MHz}$ 的 $11$ 倍 — 留下 $K=1.78$（$53.3\ \mathrm{fs}$）。AFPLL 的
-$179.5\ \mathrm{fs}$ 是前者的 $6.0$ 倍、後者的 $3.4$ 倍。而 FIR fractional-N PLL
-（<a href="09-fir-fractional-n.zh.html">第 9 頁</a>）移除了 ΔΣ 上限，讓迴路本身得以跑在
-$f_{\mathrm{REF}}/4=900\ \mathrm{MHz}$，只留下 $K=0.564$（$16.9\ \mathrm{fs}$）—
-與 DTC fractional-N PLL（<a href="10-dtc-fractional-n.zh.html">第 10 頁</a>，同為 $K=0.564$）
-並列為固定頻寬下十三者之中最低。在推廣結論之前請記住 $N$ 相依性：
-$K_{\mathrm{mdll}}=\tfrac12\sqrt N$ 隨 $N$ 增長，$f_L\propto1/N$ 隨之縮小，所以在高 $N$ 時
-離散架構會讓出地盤 — 在 $N=4$ 它們接近自己的最佳狀態。下方的 $K$ 值來自
+<p>把每個迴路放在它各自的最大穩定頻寬下並列比較（僅考慮 VCO 雜訊），固定 BW 的故事相對舊模型翻轉了。
+AFPLL（$K=0.592$、$17.8\ \mathrm{fs}$）如今坐落在隊伍<em>前段</em>，僅靠延遲就略勝傳統/SSPLL 基準
+（$0.618$），只落後兩個延遲最低的類比迴路：FPEC（$K=0.564$、$L=0$）與串接冠軍
+（<a href="14-cascaded.zh.html">casc，第 14 頁</a>、$K=0.437$）— 後者在中間頻率 $f_{\mathrm{int}}$
+取樣，因此帶有所有架構中最少的延遲。曾經戴上舊王冠的那些架構<em>失去</em>了它：FIR 與 DTC
+fractional-N PLL 如今落在隊伍中段（$K=0.944$ 與 $1.128$），因為它們的深管線帶來巨大的延遲稅
+（$L=0.90$ 與 $1.50$），把最大穩定轉角拉到遠低於類比迴路 — 量化抵消在迴路/VCO 軸上買不到任何東西。
+同樣地，重置/注入迴路坐在它們自己的機制轉角上、沒有分頻調變路徑：MDLL 的重置給出 $K=1.00$
+（$30.0\ \mathrm{fs}$），注入鎖定 PLL 的 lock-range 轉角 $f_L=90.7\ \mathrm{MHz}$ 給出 $K=1.78$
+（$53.3\ \mathrm{fs}$），ILCM 的倍頻器轉角 $2f_L=181\ \mathrm{MHz}$ 給出 $K=1.26$
+（$37.7\ \mathrm{fs}$）。要記住的單一結論：在固定 BW 下最能抑制 VCO jitter 的迴路，是修正最快、
+延遲最少的那一個，而 AFPLL 的低延遲 feedforward 把它放進了領先群。下方的 $K$ 值來自
 <code>PLL.jitterRatioTable({})</code>；AFPLL 已標示突顯。</p>
 
 <div id="afpllBar" class="chart short"></div>
-<p class="figcap"><b>圖 5.3 — </b>十三種架構在標準工作點（$f_0=14.4\ \mathrm{GHz}$、$N=4$、
-$f_{\mathrm{BW}}=2\ \mathrm{MHz}$）的
+<p class="figcap"><b>圖 5.3 — </b>十三種架構在標準工作點（$f_0=14.4\ \mathrm{GHz}$、$N=4$）、各自位於
+其延遲受限最大穩定頻寬下的
 $K_{\mathrm{arch}}=\sigma_{\mathrm{PLL,VCO}}/\sigma_{\mathrm{VCO,c2c}}$，取自
-<code>PLL.jitterRatioTable({})</code>。AFPLL（突顯）將傳統基準減半；FPEC 把轉角再推遠一些，
-而 MDLL（重置）、注入鎖定 PLL（lock-range 轉角）與 FIR / DTC fractional-N 這一對（移除 ΔΣ 上限）
-則以完全不同的機制運作；參考過取樣 (OSPLL)、全數位 PLL (ADPLL) 與 bang-bang PLL (BBPLL) 屬輸入端，
-與傳統共用 VCO 轉角，而串接式 PLL（其輸出級參考於中間級 $f_{\mathrm{int}}=7.2\ \mathrm{GHz}$）
-達到 $f_{\mathrm{int}}/20=360\ \mathrm{MHz}$ 的轉角。</p>
+<code>PLL.jitterRatioTable({})</code>。AFPLL（突顯）靠較低的迴路延遲略勝傳統/SSPLL 基準；FPEC
+（$L=0$）與串接式 PLL（$f_c=1500\ \mathrm{MHz}$）更低，而數位 fractional-N 這一對（FIR/DTC）、
+MDLL（重置）、注入鎖定 PLL 與 ILCM（lock-range / 倍頻器轉角）、ADPLL 與 BBPLL（數位管線延遲）
+則都更高 — 延遲稅如今主宰了排序。</p>
 
 <div class="tablewrap">
 <table>
-<thead><tr><th>架構</th><th>VCO 轉角</th><th>$K_{\mathrm{arch}}$</th><th>相對於 conv</th><th>抑制機制</th></tr></thead>
+<thead><tr><th>架構</th><th>VCO 轉角（最大穩定 BW）</th><th>$K_{\mathrm{arch}}$</th><th>相對於 conv</th><th>抑制機制</th></tr></thead>
 <tbody>
-<tr><td><span class="chip c-conv"></span>傳統 PLL</td><td>$f_{\mathrm{BW}}$</td><td>$11.97$</td><td>$1.00$</td><td>迴路回授抑制至 $f_{\mathrm{BW}}$</td></tr>
-<tr><td><span class="chip c-sspll"></span>SSPLL</td><td>$f_{\mathrm{BW}}$（相同）</td><td>$11.97$</td><td>$1.00$</td><td>僅作用於輸入端 — 固定 BW 下不改變 VCO 轉移</td></tr>
-<tr><td><span class="chip c-afpll"></span><strong>AFPLL</strong></td><td>$(1{+}A_{\mathrm{ff}})f_{\mathrm{BW}}=8\ \mathrm{MHz}$</td><td><strong>$5.98$</strong></td><td><strong>$0.50$</strong></td><td>feedforward 延伸 VCO 轉角；可消除參考/PFD 雜訊</td></tr>
-<tr><td><span class="chip c-fpec"></span>快速相位誤差校正</td><td>$(1{+}\beta_{\mathrm{fpec}})f_{\mathrm{BW}}=10\ \mathrm{MHz}$</td><td>$5.35$</td><td>$0.45$</td><td>切換式/快速校正瞬態地拓寬 BW</td></tr>
-<tr><td><span class="chip c-mdll"></span>MDLL</td><td>$\approx f_{\mathrm{ref}}=3.6\ \mathrm{GHz}$</td><td>$1.00$</td><td>$0.084$</td><td>硬重置每 $N$ 個週期截斷隨機漫步</td></tr>
-<tr><td><span class="chip c-ilcm"></span>校正型 ILCM</td><td>$\approx 2f_L=181\ \mathrm{MHz}$</td><td>$1.26$</td><td>$0.105$</td><td>reference doubler 在 $2f_{\mathrm{ref}}$ 注入，將 direct-VCO 抑制轉角拓寬至 $2f_L$</td></tr>
-<tr><td><span class="chip c-injpll"></span>注入鎖定 PLL</td><td>$\approx f_L=90.7\ \mathrm{MHz}$</td><td>$1.78$</td><td>$0.148$</td><td>injection pulling 抑制 VCO 相位直到 $f_L$</td></tr>
-<tr><td><span class="chip c-firfn"></span>FIR Fractional-N PLL</td><td>$\approx f_{\mathrm{REF}}/4=900\ \mathrm{MHz}$</td><td>$0.564$</td><td>$0.047$</td><td>FIR 移除 ΔΣ 上限，讓迴路本身跑在 $f_{\mathrm{REF}}/4$</td></tr>
-<tr><td><span class="chip c-dtcqnc"></span>DTC Fractional-N PLL</td><td>$\approx f_{\mathrm{REF}}/4=900\ \mathrm{MHz}$</td><td>$0.564$</td><td>$0.047$</td><td>DTC 量化雜訊抵消移除 ΔΣ 上限（與 FIR 同屬寬轉角家族）</td></tr>
-<tr><td><span class="chip c-ospll"></span>參考過取樣 PLL</td><td>$f_{\mathrm{BW}}$（相同）</td><td>$11.97$</td><td>$1.00$</td><td>僅作用於輸入端 — 過取樣平均輸入雜訊，VCO 轉角不變</td></tr>
-<tr><td><span class="chip c-adpll"></span><a href="12-adpll.zh.html">全數位 PLL</a></td><td>$f_{\mathrm{BW}}$（相同）</td><td>$11.97$</td><td>$1.00$</td><td>僅作用於輸入端 — 精細 TDC/DTC 降低輸入雜訊，VCO 轉角不變</td></tr>
-<tr><td><span class="chip c-bbpll"></span><a href="13-bbpll.zh.html">Bang-Bang PLL</a></td><td>$f_{\mathrm{BW}}$（相同）</td><td>$11.97$</td><td>$1.00$</td><td>僅作用於輸入端 — 1-bit PD 高增益降低輸入雜訊，VCO 轉角不變</td></tr>
-<tr><td><span class="chip c-casc"></span><a href="14-cascaded.zh.html">串接式 PLL</a></td><td>$\approx f_{\mathrm{int}}/20=360\ \mathrm{MHz}$</td><td>$0.892$</td><td>$0.075$</td><td>寬頻輸出級參考於中間級 $f_{\mathrm{int}}=7.2\ \mathrm{GHz}$</td></tr>
+<tr><td><span class="chip c-conv"></span>傳統 PLL</td><td>$750\ \mathrm{MHz}$（$L{=}0.10$）</td><td>$0.618$</td><td>$1.00$</td><td>迴路回授至其延遲受限的最大穩定 BW</td></tr>
+<tr><td><span class="chip c-sspll"></span>SSPLL</td><td>$750\ \mathrm{MHz}$（同 $L$）</td><td>$0.618$</td><td>$1.00$</td><td>僅作用於輸入端 — 相同迴路延遲、相同 VCO 轉角</td></tr>
+<tr><td><span class="chip c-afpll"></span><strong>AFPLL</strong></td><td>$818\ \mathrm{MHz}$（$L{=}0.05$）</td><td><strong>$0.592$</strong></td><td><strong>$0.957$</strong></td><td>低延遲 feedforward → 較高最大穩定 BW；消除參考/PFD 雜訊</td></tr>
+<tr><td><span class="chip c-fpec"></span>快速相位誤差校正</td><td>$900\ \mathrm{MHz}$（$L{=}0$）</td><td>$0.564$</td><td>$0.913$</td><td>無延遲快速校正 → 裸半取樣轉角 $f_{\mathrm{ref}}/4$</td></tr>
+<tr><td><span class="chip c-mdll"></span>MDLL</td><td>$\approx f_{\mathrm{ref}}=3.6\ \mathrm{GHz}$（重置）</td><td>$1.00$</td><td>$1.618$</td><td>硬重置每 $N$ 個週期截斷隨機漫步</td></tr>
+<tr><td><span class="chip c-ilcm"></span>校正型 ILCM</td><td>$\approx 2f_L=181\ \mathrm{MHz}$</td><td>$1.26$</td><td>$2.033$</td><td>reference doubler 在 $2f_{\mathrm{ref}}$ 注入，將 direct-VCO 抑制轉角拓寬至 $2f_L$</td></tr>
+<tr><td><span class="chip c-injpll"></span>注入鎖定 PLL</td><td>$\approx f_L=90.7\ \mathrm{MHz}$</td><td>$1.78$</td><td>$2.875$</td><td>injection pulling 抑制 VCO 相位直到 $f_L$</td></tr>
+<tr><td><span class="chip c-firfn"></span>FIR Fractional-N PLL</td><td>$321\ \mathrm{MHz}$（$L{=}0.90$）</td><td>$0.944$</td><td>$1.528$</td><td>線性分頻迴路 — 付出深管線延遲稅</td></tr>
+<tr><td><span class="chip c-dtcqnc"></span>DTC Fractional-N PLL</td><td>$225\ \mathrm{MHz}$（$L{=}1.50$）</td><td>$1.128$</td><td>$1.826$</td><td>線性分頻迴路 — DTC/抵消管線延遲拉低轉角</td></tr>
+<tr><td><span class="chip c-ospll"></span>參考過取樣 PLL</td><td>$692\ \mathrm{MHz}$（$L{=}0.15$）</td><td>$0.643$</td><td>$1.041$</td><td>輸入端 — 延遲比 conv 稍多，轉角稍低</td></tr>
+<tr><td><span class="chip c-adpll"></span><a href="12-adpll.zh.html">全數位 PLL</a></td><td>$225\ \mathrm{MHz}$（$L{=}1.50$）</td><td>$1.128$</td><td>$1.826$</td><td>數位分頻迴路 — TDC/DTC 管線延遲拉低轉角</td></tr>
+<tr><td><span class="chip c-bbpll"></span><a href="13-bbpll.zh.html">Bang-Bang PLL</a></td><td>$214\ \mathrm{MHz}$（$L{=}1.60$）</td><td>$1.156$</td><td>$1.871$</td><td>數位分頻迴路 — 1-bit PD 管線延遲拉低轉角</td></tr>
+<tr><td><span class="chip c-casc"></span><a href="14-cascaded.zh.html">串接式 PLL</a></td><td>$1500\ \mathrm{MHz}$（在 $f_{\mathrm{int}}$ 取樣）</td><td>$0.437$</td><td>$0.707$</td><td>輸出級在 $f_{\mathrm{int}}=N_1 f_{\mathrm{ref}}$ 取樣 → 延遲最少 → 轉角最高</td></tr>
 </tbody>
 </table>
 </div>
 
 <div class="warnbox">
-  <span class="callout-t">對比 — AFPLL 與其他轉角移動者</span>
+  <span class="callout-t">對比 — AFPLL 與它的延遲鄰居</span>
   <ul style="margin:.3em 0 0">
-    <li><strong>對比 <a href="04-sspll.zh.html">SSPLL</a>：</strong>SSPLL <em>僅作用於輸入端</em> —
-    在固定頻寬下它不觸及 VCO 轉移
-    （$K_{\mathrm{sspll}}=K_{\mathrm{conv}}\approx11.97$）；它降低輸入折算的 PD/CP 雜訊，讓迴路
-    之後得以拓寬。AFPLL 則直接作用於 VCO 轉角。</li>
-    <li><strong>對比 <a href="06-fpec.zh.html">FPEC</a>（下一頁）：</strong>FPEC 透過<em>切換式 /
-    快速校正動態</em>（一個瞬態、時變的迴路）來拓寬有效頻寬，在 $\beta_{\mathrm{fpec}}=4$ 時達到
-    $(1{+}\beta_{\mathrm{fpec}})f_{\mathrm{BW}}=10\ \mathrm{MHz}$ — 略低的 $K\approx5.35$ —
-    代價是校正瞬態與切換假象，而非 AFPLL 的靜態類比匹配。</li>
+    <li><strong>對比 <a href="04-sspll.zh.html">SSPLL</a>：</strong>SSPLL <em>僅作用於輸入端</em>，
+    且帶有與傳統相同的迴路延遲（$L=0.10$），所以它的最大穩定轉角同為 $750\ \mathrm{MHz}$、
+    $K_{\mathrm{sspll}}=K_{\mathrm{conv}}\approx0.618$；它降低輸入折算的 PD/CP 雜訊。AFPLL 則改買回
+    延遲（$L=0.05$），所以把 VCO 轉角推到 $818\ \mathrm{MHz}$、$K\approx0.592$。</li>
+    <li><strong>對比 <a href="06-fpec.zh.html">FPEC</a>（下一頁）：</strong>FPEC 的快速校正本質上
+    <em>無延遲</em>（$L=0$），所以它的最大穩定轉角抵達裸半取樣之牆
+    $f_{\mathrm{ref}}/4=900\ \mathrm{MHz}$、$K\approx0.564$ — 比 AFPLL 再低一點，靠的是移除最後
+    那點校正延遲，而非靜態的類比增益匹配。</li>
     <li><strong>對比<a href="08-injection-locked.zh.html">注入鎖定</a>（第 8 頁）：</strong>
-    injection 完全捨棄迴路頻寬轉角，透過直接的振盪器牽引，以振盪器 <em>lock range</em>
-    $f_L=90.7\ \mathrm{MHz}\approx45\,f_{\mathrm{BW}}$ 取而代之 — 那是另一種物理機制
-    （Adler 動力學），而非類比前饋加總。想用 feedforward 追上那個轉角需要
-    $A_{\mathrm{ff}}\approx44$，遠超任何現實的匹配預算。</li>
+    injection 完全捨棄取樣迴路轉角，透過直接的振盪器牽引，以振盪器 <em>lock range</em>
+    $f_L=90.7\ \mathrm{MHz}$ 取而代之 — 那是另一種物理機制（Adler 動力學）、沒有分頻調變路徑，
+    這也是為什麼它落在 $K=1.78$，在固定 BW 的 VCO 軸上遠高於低延遲類比迴路。</li>
     <li><strong>對比 <a href="09-fir-fractional-n.zh.html">FIR Fractional-N</a>（第 9 頁）：</strong>
-    FIR fractional-N PLL 保留線性迴路，但用 VCO 時脈驅動的 FIR filter 移除 ΔΣ 頻寬上限，
-    讓迴路本身得以跑在 $f_{\mathrm{REF}}/4=900\ \mathrm{MHz}$ — AFPLL 要達到這個轉角需要
-    $A_{\mathrm{ff}}\approx449$。</li>
+    FIR fractional-N PLL 同樣是線性分頻迴路，但它的深 VCO 時脈驅動 FIR 管線帶來巨大延遲
+    （$L=0.90$），把最大穩定轉角拉到 $321\ \mathrm{MHz}$、$K=0.944$ — 居中，遠高於 AFPLL。它的量化
+    抵消在迴路/VCO 軸上買不到任何東西；它真正的價值（相位調變、輸入/突波抵消）展現在最佳 BW。</li>
   </ul>
 </div>
 
@@ -353,10 +356,12 @@ $$ f_{\mathrm{BW,opt}}=\sqrt{\frac{A}{(1+A_{\mathrm{ff}})\,B}},\qquad
   $\sigma_{\mathrm{total,min}}=\sqrt2\,(AB)^{1/4}\approx207.6\ \mathrm{fs}$。AFPLL（$A\to A/4$）：
   $f_{\mathrm{BW,opt}}\approx12.0/\sqrt4\approx5.98\ \mathrm{MHz}$ 且
   $\sigma_{\mathrm{total,min}}\approx207.6/4^{1/4}=207.6/\sqrt2\approx146.8\ \mathrm{fs}$。
-  引擎的 <code>PLL.optimumBW</code> 在從 $f_{\mathrm{ref}}/2000=1.8\ \mathrm{MHz}$ 到穩定度上限
-  $f_{\mathrm{ref}}/20=180\ \mathrm{MHz}$ 的 80 點對數網格上掃描，回報最近的網格點 —
-  $11.6\ \mathrm{MHz}$ / $207.6\ \mathrm{fs}$ 與 $6.1\ \mathrm{MHz}$ / $146.8\ \mathrm{fs}$；
-  四次方根的極小值極淺，網格量化的代價肉眼完全不可見。</p>
+  引擎的 <code>PLL.optimumBW</code> 在從 $f_{\mathrm{ref}}/2000=1.8\ \mathrm{MHz}$ 到各迴路延遲受限
+  最大穩定頻寬（conv 為 $750\ \mathrm{MHz}$，AFPLL 為 $818\ \mathrm{MHz}$）的 80 點對數網格上掃描，
+  回報最近的網格點 — $12.1\ \mathrm{MHz}$ / $207.6\ \mathrm{fs}$ 與
+  $6.2\ \mathrm{MHz}$ / $146.8\ \mathrm{fs}$；四次方根的極小值極淺，網格量化的代價肉眼完全不可見。
+  注意這幾 MHz 的最佳點遠低於 $750$–$818\ \mathrm{MHz}$ 的穩定之牆：你實際使用的工作點是由
+  <em>輸入雜訊</em>決定，而非最大穩定頻寬。</p>
 </div>
 
 <p>有兩點值得讀出。第一，這是貨真價實的<strong>直接</strong> VCO 雜訊改善 — 縮小的是 $A$ 項，
@@ -365,19 +370,19 @@ $$ f_{\mathrm{BW,opt}}=\sqrt{\frac{A}{(1+A_{\mathrm{ff}})\,B}},\qquad
 （約低 29%），而最佳頻寬本身減半 — 因為 feedforward 路徑包辦了高偏移端的工作，迴路可以更從容。
 也請注意，四次方根意味著線性架構之間的勝負由除數的<em>大小</em>決定：SSPLL 作用在 $B$ 上的
 $G_{ss}=6$ 勝過 AFPLL 作用在 $A$ 上的 $1+A_{\mathrm{ff}}=4$（$6^{1/4}\approx1.57$ 對
-$4^{1/4}\approx1.41$），因此在各自的最佳點上 SSPLL 達到 $132.6\ \mathrm{fs}$，險勝 AFPLL 的
+$4^{1/4}\approx1.41$），因此在各自的最佳點上 SSPLL 達到 $132.7\ \mathrm{fs}$，險勝 AFPLL 的
 $146.8\ \mathrm{fs}$，FPEC 以 $138.8\ \mathrm{fs}$ 居中 — 而離散修正的那一對則坐在
-$60\ \mathrm{fs}$ 附近，fractional-N 那一對則在約 $116$-MHz 的最佳點觸底於
+$60\ \mathrm{fs}$ 附近，fractional-N 那一對則在約 $\approx120$-MHz 的最佳點觸底於
 $\approx67.5\ \mathrm{fs}$（FIR $67.5$、DTC $67.7\ \mathrm{fs}$）；輸入端的參考過取樣迴路
 （<a href="11-reference-oversampling.zh.html">第 11 頁</a>）以 $111.5\ \mathrm{fs}$ 居中。
 後加入的三者落在 AFPLL 附近：全數位 PLL（<a href="12-adpll.zh.html">第 12 頁</a>）達
 $123\ \mathrm{fs}$，bang-bang PLL（<a href="13-bbpll.zh.html">第 13 頁</a>）達 $158\ \mathrm{fs}$ —
 兩者皆屬輸入端，與 OSPLL 同類 — 而串接式 PLL（<a href="14-cascaded.zh.html">第 14 頁</a>）落在
 $179\ \mathrm{fs}$，其寬頻輸出級被中間級的 jitter 地板抵銷。
-注意這個反轉：在固定 2-MHz 頻寬下它是十三者之中並列最佳（$K=0.564$，與
-<a href="10-dtc-fractional-n.zh.html">DTC-FracN</a> 並列），但當每個迴路都坐在自己的最佳點時，
-FIR fractional-N 迴路便被注入鎖定 PLL（$59.4\ \mathrm{fs}$）與 MDLL（$64.3\ \mathrm{fs}$）反超。
-完整的十三方對決見 <a href="17-optimum-bandwidth.zh.html">第 17 頁</a>。</p>
+注意兩種排序之間的重新定位：在固定 BW 的 VCO 軸上居中（$K=0.944$，被延遲課稅），FIR fractional-N
+迴路在最佳點才真正發揮，輸入雜訊與突波抵消把它拉到 $67.5\ \mathrm{fs}$ — 但即便在那裡，注入鎖定 PLL
+（$59.4\ \mathrm{fs}$）、MDLL（$64.3\ \mathrm{fs}$）與全站最佳冠軍 ILCM（$45.9\ \mathrm{fs}$）仍坐得
+更低。完整的十三方對決見 <a href="17-optimum-bandwidth.zh.html">第 17 頁</a>。</p>
 
 <div id="afpllOpt" class="chart"></div>
 <p class="figcap"><b>圖 5.4 — </b>傳統與 AFPLL 的總輸出 jitter 對迴路頻寬曲線，取自
@@ -398,16 +403,17 @@ for name, Aeff in [("conv ", A), ("afpll", A/(1+Aff))]:
     print("%s: fBW,opt = %5.2f MHz   sigma_total,min = %.1f fs"
           % (name, fopt/1e6, smin*1e15))
 # prints: conv 11.97 MHz / 207.6 fs;  afpll 5.98 MHz / 146.8 fs
-# engine grid (PLL.optimumBW): 11.63 MHz / 207.6 fs;  6.12 MHz / 146.8 fs</code></pre>
+# engine grid (PLL.optimumBW): 12.14 MHz / 207.6 fs;  6.22 MHz / 146.8 fs</code></pre>
 
 <h2>AFPLL 最終卡片</h2>
 <div class="key">
   <span class="callout-t">AFPLL 的五個答案（SPEC §11）</span>
   <ol style="margin:.3em 0 0">
     <li><strong>固定 BW 下的 $K$：</strong>
-      $K_{\mathrm{afpll}} = 0.141\sqrt{\dfrac{f_0}{(1+A_{\mathrm{ff}})\,f_{\mathrm{BW}}}}\approx 5.98$
-      於標準工作點（$A_{\mathrm{ff}}=3$）— 為 $K_{\mathrm{conv}}\approx11.97$ 的一半，即在
-      $\sigma_{\mathrm{VCO,c2c}}=30\ \mathrm{fs}$ 之下 $179.5$ 對 $359.0\ \mathrm{fs}$。</li>
+      $K_{\mathrm{afpll}} = 0.141\sqrt{\dfrac{f_0}{f_{c,\mathrm{afpll}}}}\approx 0.592$，於延遲受限
+      最大穩定轉角 $f_{c,\mathrm{afpll}}=818\ \mathrm{MHz}$（$L=0.05$）— 略低於
+      $K_{\mathrm{conv}}\approx0.618$（位於 $750\ \mathrm{MHz}$、$L=0.10$），即在
+      $\sigma_{\mathrm{VCO,c2c}}=30\ \mathrm{fs}$ 之下 $17.8$ 對 $18.5\ \mathrm{fs}$。</li>
     <li><strong>最佳 BW 下的 $F$：</strong>
       $F_{\mathrm{afpll}} = \sqrt{2}\,\big(AB/(1+A_{\mathrm{ff}})\big)^{1/4}$ — VCO 係數
       $A$ 被 $1+A_{\mathrm{ff}}$ 除掉；在標準工作點約 $146.8\ \mathrm{fs}$，對比傳統的約
@@ -421,10 +427,10 @@ for name, Aeff in [("conv ", A), ("afpll", A/(1+Aff))]:
   </ol>
 </div>
 
-<div class="note"><span class="callout-t">下一站？</span>下一個架構用切換式動態而非類比抵消來推
-同一個轉角：<a href="06-fpec.zh.html">FPEC，第 6 頁</a>（$\beta_{\mathrm{fpec}}=4$、轉角
-$10\ \mathrm{MHz}$、$K\approx5.35$）。十三種迴路在固定頻寬下的正面對決見
-<a href="16-fixed-bandwidth.zh.html">第 16 頁</a>，重新納入輸入雜訊後的比較見
+<div class="note"><span class="callout-t">下一站？</span>下一個架構不只把校正延遲減半，而是把它最後
+那一點也移除：<a href="06-fpec.zh.html">FPEC，第 6 頁</a>（$\beta_{\mathrm{fpec}}=4$、無延遲 $L=0$、
+轉角 $f_{\mathrm{ref}}/4=900\ \mathrm{MHz}$、$K\approx0.564$）。十三種迴路在各自最大穩定頻寬下的正面
+對決見 <a href="16-fixed-bandwidth.zh.html">第 16 頁</a>，重新納入輸入雜訊後的比較見
 <a href="17-optimum-bandwidth.zh.html">第 17 頁</a>。</div>
 
 <!-- ===== shared script stack (identical on every page) ===== -->

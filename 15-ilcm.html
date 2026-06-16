@@ -120,13 +120,16 @@ $$ \sigma_{\mathrm{PLL,VCO,ilcm}} = K_{\mathrm{ilcm}}\,\sigma_{\mathrm{VCO,c2c}}
         the doubler buys exactly a $\sqrt2$ reduction (1.78&nbsp;→&nbsp;1.26, 53.3&nbsp;→&nbsp;37.7 fs),
         the square root of the corner ratio, precisely as the cascade's $\sqrt{N_1}$ corner win works
         (<a href="14-cascaded.html">Page 14</a>, §3).</li>
-    <li><b>Among the thirteen at fixed BW:</b> ILCM's 1.26 sits <em>between</em> the MDLL (1.00, a
-        reset-to-$f_{\mathrm{ref}}$ corner) and plain injection (1.78). It does not beat the MDLL on
-        fixed-BW $K$ — the MDLL's reset corner is wider still — but it crushes the MDLL where it counts,
-        at optimum bandwidth (§6), because injection suppresses the VCO with far less added jitter than a
-        hard reset.</li>
-    <li><b>Vs conventional:</b> $K_{\mathrm{ilcm}}/K_{\mathrm{conv}}=1.26/11.97=\mathbf{0.105}$ — a
-        $9.5\times$ reduction of the VCO contribution from the 2-MHz conventional baseline.</li>
+    <li><b>Among the thirteen at fixed BW:</b> ILCM's 1.26 is near the <em>high</em> end — only plain
+        injection (1.78) sits above it. Under the latency-limited model the loops that sample and correct
+        fastest take the fixed-BW crown (cascade leads at 0.437), and the injection family — whose corner
+        is pinned at the mechanism's lock range, with no divider-modulation path — lands at the bottom.
+        ILCM does not win the fixed-BW contest; it wins the one that matters, at optimum bandwidth
+        (§6).</li>
+    <li><b>Vs the fixed-BW champion:</b> $K_{\mathrm{ilcm}}/K_{\mathrm{casc}}=1.26/0.437=\mathbf{2.9}$ —
+        the cascade's $1500$-MHz max-stable corner suppresses the VCO $2.9\times$ harder than the ILCM's
+        $181$-MHz injection corner. The fixed-BW axis rewards the lowest-latency divider loop, not the
+        injection mechanism.</li>
   </ul>
 </div>
 
@@ -228,13 +231,13 @@ $37.7$-fs VCO-fixed term and the $N\sigma_{\mathrm{inj}}=4\times3=12$-fs injecti
 <tbody>
 <tr><td><span class="chip c-ilcm"></span><b>Calibrated ILCM</b></td><td><b>1.8 MHz (floor)</b></td><td><b>45.9 fs</b></td><td><span class="tag good">champion</span></td></tr>
 <tr><td><span class="chip c-injpll"></span>Injection-Locked PLL</td><td>1.8 MHz (floor)</td><td>59.4 fs</td><td><span class="tag good">runner-up</span></td></tr>
-<tr><td><span class="chip c-firfn"></span>FIR Fractional-N PLL</td><td>116.4 MHz</td><td>67.5 fs</td><td><span class="tag good">best fixed-BW class</span></td></tr>
+<tr><td><span class="chip c-firfn"></span>FIR Fractional-N PLL</td><td>116.4 MHz</td><td>67.5 fs</td><td><span class="tag good">fractional-N pair</span></td></tr>
 <tr><td><span class="chip c-mdll"></span>MDLL</td><td>—</td><td>≈70 fs</td><td><span class="tag good">direct-VCO, reset</span></td></tr>
 <tr><td><span class="chip c-conv"></span>Conventional</td><td>11.6 MHz</td><td>207.6 fs</td><td><span class="tag bad">baseline</span></td></tr>
 </tbody></table></div>
 <p style="font-size:13px;color:var(--ink-dim);margin-top:-.6em">The full thirteen-architecture optimum
 ranking lives on <a href="17-optimum-bandwidth.html">Page 17</a>; the ILCM's 45.9&nbsp;fs is the lowest
-entry in the table. The contrast with its fixed-BW standing (1.26, only the fifth-lowest $K$) is the
+entry in the table. The contrast with its fixed-BW standing (1.26, second-from-last on $K$) is the
 lesson of §6.</p>
 
 <div id="ilcmU" class="chart"></div>
@@ -339,27 +342,31 @@ optimum-BW number rests on — the figure is the picture behind the $\sqrt2$.</p
 <h2>6. Two tables, one lesson — fixed-BW rank ≠ optimum-BW rank</h2>
 <p>The ILCM is the site's cleanest illustration of a theme that runs through the whole comparison: a
 fixed-bandwidth $K$ and an optimum-bandwidth total measure <em>different things</em>, and an architecture
-can place very differently on the two. At <b>fixed 2-MHz bandwidth</b> the ILCM is only the fifth-lowest
-$K$ of the thirteen — the fractional-N pair, the cascade and the MDLL all show a lower $K$, because they
-reach even wider corners (a ΔΣ-removed $f_{\mathrm{ref}}/4$, a split-N $f_{\mathrm{int}}/20$, a reset to
-$f_{\mathrm{ref}}$):</p>
+can place very differently on the two. The fixed-BW $K$ now scores each loop at its
+<b>latency-limited maximum stable bandwidth</b>, and that axis rewards the loop that samples and corrects
+<em>fastest, with the least delay</em>: the cascade leads (it samples at the high intermediate frequency
+$f_{\mathrm{int}}$, the least delay of all, $f_c=1500$&nbsp;MHz, $K=0.437$). The injection family is the
+opposite case — its corner is pinned at the mechanism's lock range with no divider-modulation path to push
+it wider — so the ILCM lands near the <em>bottom</em> on $K$, second-from-last, with only plain injection
+below it:</p>
 <div class="tablewrap"><table>
-<thead><tr><th>Architecture</th><th>corner $f_{c,\mathrm{arch}}$</th><th>$K=\sigma_{\mathrm{PLL,VCO}}/\sigma_{\mathrm{VCO,c2c}}$</th><th>rel. to conv</th></tr></thead>
+<thead><tr><th>Architecture</th><th>corner $f_{c,\mathrm{arch}}$</th><th>$K=\sigma_{\mathrm{PLL,VCO}}/\sigma_{\mathrm{VCO,c2c}}$</th><th>$\sigma_{\mathrm{VCO}}$ (fs)</th></tr></thead>
 <tbody>
-<tr><td><span class="chip c-firfn"></span>FIR / DTC Fractional-N</td><td>$f_{\mathrm{ref}}/4=900$ MHz</td><td>0.564</td><td>0.047</td></tr>
-<tr><td><span class="chip c-casc"></span>Cascaded PLL</td><td>$f_{\mathrm{int}}/20=360$ MHz</td><td>0.892</td><td>0.075</td></tr>
-<tr><td><span class="chip c-mdll"></span>MDLL</td><td>reset $\approx f_{\mathrm{ref}}=3.6$ GHz</td><td>1.00</td><td>0.084</td></tr>
-<tr><td><span class="chip c-ilcm"></span><b>Calibrated ILCM</b></td><td><b>$2f_L=181$ MHz</b></td><td><b>1.26</b></td><td><b>0.105</b></td></tr>
-<tr><td><span class="chip c-injpll"></span>Injection-Locked PLL</td><td>$f_L=90.7$ MHz</td><td>1.78</td><td>0.148</td></tr>
-<tr><td><span class="chip c-conv"></span>Conventional &amp; input-side family</td><td>$f_{\mathrm{BW}}=2$ MHz</td><td>11.97</td><td>1.00</td></tr>
+<tr><td><span class="chip c-casc"></span>Cascaded PLL (champion)</td><td>$f_{\mathrm{int}}$-sampled $=1500$ MHz</td><td>0.437</td><td>13.1</td></tr>
+<tr><td><span class="chip c-conv"></span>Conventional / SSPLL</td><td>max-stable $=750$ MHz</td><td>0.618</td><td>18.5</td></tr>
+<tr><td><span class="chip c-firfn"></span>FIR Fractional-N</td><td>max-stable $=321$ MHz</td><td>0.944</td><td>28.3</td></tr>
+<tr><td><span class="chip c-mdll"></span>MDLL</td><td>reset $\approx f_{\mathrm{ref}}=3.6$ GHz</td><td>1.00</td><td>30.0</td></tr>
+<tr><td><span class="chip c-dtcqnc"></span>DTC Fractional-N</td><td>max-stable $=225$ MHz</td><td>1.128</td><td>33.9</td></tr>
+<tr><td><span class="chip c-ilcm"></span><b>Calibrated ILCM</b></td><td><b>$2f_L=181$ MHz</b></td><td><b>1.26</b></td><td><b>37.7</b></td></tr>
+<tr><td><span class="chip c-injpll"></span>Injection-Locked PLL</td><td>$f_L=90.7$ MHz</td><td>1.78</td><td>53.3</td></tr>
 </tbody></table></div>
 <p>Yet at <b>each architecture's own optimum bandwidth</b> the ILCM is <em>first</em> (45.9 fs), and the
-fractional-N pair that beat it on fixed $K$ finish behind (67.5 fs). The reason is the whole point of §4:
-the ILCM suppresses the VCO <em>directly</em>, so it parks at the input-noise floor at a tiny loop
-bandwidth, while the fractional-N loops achieve their wide corner only by running a <em>wide loop</em>
-(116 MHz), which lets in proportionally more input noise. Direct-VCO suppression wins the metric that a
-real clock cares about — total jitter at the best operating point — even when it loses the fixed-BW
-beauty contest.</p>
+fractional-N pair, the cascade and the low-latency analog loops that beat it on fixed $K$ all finish
+behind (67.5 fs and up). The reason is the whole point of §4: the ILCM suppresses the VCO
+<em>directly</em>, so it parks at the input-noise floor at a tiny loop bandwidth, while the divider loops
+achieve their wide max-stable corner only by running a <em>wide loop</em>, which lets in proportionally
+more input noise. Direct-VCO suppression wins the metric that a real clock cares about — total jitter at
+the best operating point — even when it loses the fixed-BW beauty contest outright.</p>
 
 <div class="key">
   <span class="callout-t">The contrast to teach: the doubler raises the corner, the calibration keeps it, direct-VCO wins the optimum</span>
@@ -369,16 +376,16 @@ beauty contest.</p>
   $-46$-dBc spur to $-70$&nbsp;dBc — the difference between a lab demo and a product. And the underlying
   <b>direct-VCO</b> mechanism, inherited from the injection-locked PLL, is what lets the ILCM run its loop
   bandwidth at the floor and finish first at optimum bandwidth (45.9&nbsp;fs), ahead of every other
-  architecture on the site. Fixed-BW $K$ ranks it fifth; the metric that matters ranks it first.</p>
+  architecture on the site. Fixed-BW $K$ ranks it second-from-last; the metric that matters ranks it first.</p>
 </div>
 
 <div id="ilcmK" class="chart"></div>
 <p class="figcap"><b>Fig. 15.4 — fixed-bandwidth VCO-jitter ratio $K$, all thirteen architectures.</b>
-From <code>PLL.jitterRatioTable({})</code> at the canonical point. The ILCM's 1.26 (rose) sits between the
-MDLL (1.00) and plain injection (1.78) — its $2f_L=181$-MHz corner is twice the injpll's and $90\times$ the
-conventional 2-MHz corner. The fractional-N pair, cascade and MDLL show lower $K$ at fixed BW, but the
-ILCM overtakes all of them at <em>optimum</em> bandwidth (§6); the bar chart and the optimum ranking tell
-opposite stories on purpose.</p>
+From <code>PLL.jitterRatioTable({})</code> at the canonical point. The ILCM's 1.26 (rose) sits near the
+high end — only plain injection (1.78) is worse — because its $2f_L=181$-MHz injection corner, while twice
+the injpll's, is far short of the cascade's $1500$-MHz max-stable corner that leads the field ($K=0.437$).
+Almost every divider loop shows a lower fixed-BW $K$, but the ILCM overtakes all of them at <em>optimum</em>
+bandwidth (§6); the bar chart and the optimum ranking tell opposite stories on purpose.</p>
 <div class="readout" id="ilcmReadout">computing engine values…</div>
 
 <h2>7. Penalties — what the calibration and doubler cost</h2>
@@ -445,21 +452,24 @@ real, and dimensioning it is where a designer actually spends their time.</p>
 <h2>8. Standing among the thirteen</h2>
 <p>The ILCM closes the deep-dive sequence as the architecture that takes the best <em>mechanism</em> on
 the site — direct VCO suppression by injection — and removes the two practical limits that kept its plain
-form (the injection-locked PLL) out of the record books. At fixed bandwidth it ranks fifth on $K$ (1.26,
-between MDLL and injpll); at the bandwidth every architecture actually runs, it ranks <b>first</b> on
-total jitter (45.9 fs). The ordering at fixed BW (SPEC §9):</p>
-<p style="margin:.3em 0 1em"><b>FIR-FracN ≈ DTC-FracN &lt; Cascaded &lt; MDLL &lt; ILCM &lt; InjPLL ≪ FPEC ≲
-AFPLL ≪ SSPLL ≈ OSPLL ≈ ADPLL ≈ BangBang ≈ Conventional</b> — but at optimum BW the order inverts at the
-top, with ILCM the champion, injpll second, MDLL third, the fractional-N pair fourth.</p>
+form (the injection-locked PLL) out of the record books. At fixed bandwidth it ranks second-from-last on
+$K$ (1.26, just above plain injection); at the bandwidth every architecture actually runs, it ranks
+<b>first</b> on total jitter (45.9 fs). The ordering at fixed BW — each loop at its latency-limited maximum
+stable bandwidth (SPEC §9):</p>
+<p style="margin:.3em 0 1em"><b>Cascaded &lt; FPEC &lt; AFPLL &lt; Conv = SSPLL &lt; OSPLL &lt; FIR-FracN &lt;
+MDLL &lt; DTC-FracN = ADPLL &lt; BangBang &lt; ILCM &lt; InjPLL</b> — the loop that samples and corrects
+fastest (the cascade) wins the VCO-suppression crown; the injection family, with its corner pinned at the
+lock range, lands at the bottom. But at optimum BW the order inverts entirely at the top, with ILCM the
+champion, injpll second, MDLL third, the fractional-N pair fourth.</p>
 
 <h2>9. Final answer</h2>
 <div class="key">
   <span class="callout-t">Final-answer card — Calibrated ILCM (SPEC §11)</span>
   <ul style="margin:.3em 0 0">
   <li><b>Fixed-BW VCO ratio:</b> $K_{\mathrm{ilcm}}=0.141\sqrt{f_0/2f_L}\approx\mathbf{1.26}$ (37.7 fs) —
-      between the MDLL (1.00) and plain injection (1.78), the doubler-widened injection corner
-      $2f_L=181$ MHz; $0.105\times$ conventional. The doubler buys exactly a $\sqrt2$ reduction over the
-      injection-locked PLL's 1.78.</li>
+      the doubler-widened injection corner $2f_L=181$ MHz puts it second-from-last on $K$, just above plain
+      injection (1.78) and $2.9\times$ the fixed-BW champion (cascade, 0.437). The doubler still buys
+      exactly a $\sqrt2$ reduction over the injection-locked PLL's 1.78.</li>
   <li><b>Optimum-BW total:</b> direct-VCO, so the VCO term is flat and the loop runs at the bandwidth
       floor ⇒ $\sigma_{\mathrm{total,min}}\approx\mathbf{46}$ fs — <b>the lowest of all thirteen
       architectures</b>, ahead of injpll's 59.4 fs and the fractional-N pair's 67.5.</li>
@@ -480,7 +490,7 @@ with its two practical limits removed — see that page for the Adler model, the
 pseudo-locking and spur mechanisms this architecture calibrates away. Compare it against the other
 direct-VCO architectures — the <a href="07-mdll.html">MDLL</a>'s reset and the
 <a href="14-cascaded.html">cascade</a>'s split-N — and see where it lands against all twelve others at
-<a href="16-fixed-bandwidth.html">fixed bandwidth</a> (fifth-lowest $K$) and
+<a href="16-fixed-bandwidth.html">fixed bandwidth</a> (second-from-last on $K$) and
 <a href="17-optimum-bandwidth.html">optimum bandwidth</a> (the champion). Tune the doubler and calibration
 in the <a href="19-simulator.html">interactive simulator</a>, and find every equation and the full engine
 in the <a href="20-appendix.html">appendix</a>. With this thirteenth architecture the deep dives are

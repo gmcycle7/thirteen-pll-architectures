@@ -58,6 +58,15 @@ var PLL = (function () {
     // --- Calibrated Injection-Locked Clock Multiplier (Elkholy/Hanumolu 2015/2019; Helal/Perrott 2009) ---
     ilcmDoubler: 2,    // reference doubler: injects at 2*f_ref → ~2x the lock range → wider corner than injpll
     ilcmCalSpur_dBc: -70, // background frequency-tracking calibration centers f0,free → low reference spur
+    // --- Loop-latency model: the VCO-suppression corner is the delay-limited MAX STABLE bandwidth ---
+    // L = excess loop latency in units of T_ref, ON TOP of the universal half-sample (0.5·T_ref) PD/ZOH
+    // delay. Digital pipelines (TDC readout + digital loop filter + DCO update, all clocked) dominate;
+    // analog is just CP/comparator propagation. firBWfrac/osBWfrac below are now input-noise-only (the
+    // ΔΣ/oversampling tricks no longer buy loop bandwidth — they are not loop-dynamics mechanisms).
+    pmCT: 52,          // continuous-time phase margin set by the loop-filter zero [deg]
+    pmDesign: 7,       // design-margin floor defining "max stable BW" (L=0 ⇒ f_c=f_ref/4, Ch22's ragged edge)
+    latArch: { conv: 0.10, sspll: 0.10, afpll: 0.05, fpec: 0.00, ospll: 0.15,
+               casc: 0.10, firfn: 0.90, dtcqnc: 1.50, adpll: 1.50, bbpll: 1.60 }, // T_ref units (divider loops only)
     seed: 12345
   };
 
@@ -102,25 +111,42 @@ var PLL = (function () {
   function aInj(p) { p = merge(p); return clamp(TAU * fL(p) / p.fref, 0, 0.98); }
 
   // ============================================================
-  // 2. Effective VCO-suppression corner per architecture  (SPEC §3.1)
+  // 2a. Loop delay → MAXIMUM STABLE bandwidth  (the delay/latency wall, SPEC §3.1)
+  //   Every sampled feedback loop adds a half-sample ZOH delay (T_ref/2) plus architecture
+  //   latency L·T_ref (digital pipelines ≫ analog propagation). Total delay
+  //   T_d = T_ref·(0.5+L) adds an excess phase lag 360°·f_c·T_d that erodes the CT phase
+  //   margin linearly with bandwidth; the loop can be pushed only until PM hits pmDesign:
+  //       f_c,max = (pmCT − pmDesign) / (360·T_d).
+  //   A bare half-sample loop (L=0) lands at f_ref/4 (Ch22's ragged 7° edge). Cascaded loops
+  //   sample at f_int = N1·f_ref, so their T_ref is 1/N1 shorter ⇒ a proportionally higher wall.
+  // ============================================================
+  function loopLatency(arch, p) {                       // total loop delay T_d [s]
+    p = merge(p);
+    var L = (p.latArch && p.latArch[arch] !== undefined) ? p.latArch[arch] : 0.10;
+    var Tref = (arch === "casc") ? 1 / (p.cascN1 * p.fref) : 1 / p.fref;  // cascade samples at f_int
+    return Tref * (0.5 + L);
+  }
+  function maxStableBW(arch, p) {                        // delay-limited maximum stable loop BW [Hz]
+    p = merge(p); return (p.pmCT - p.pmDesign) / (360 * loopLatency(arch, p));
+  }
+  function delayLag(fc, arch, p) {                       // excess phase lag at crossover fc [deg]
+    p = merge(p); return 360 * fc * loopLatency(arch, p);
+  }
+
+  // ============================================================
+  // 2b. Effective VCO-suppression corner per architecture  (SPEC §3.1)
+  //   Divider-feedback loops sit at their delay-limited MAX STABLE bandwidth (the loop
+  //   dynamics, NOT quantization tricks). Reset/injection loops (mdll/injpll/ilcm) are not
+  //   sampled divider loops — they correct every reference/injection edge directly, so their
+  //   corner is set by the reset rate / lock range, not the sampling wall.
   // ============================================================
   function fcArch(arch, p) {
     p = merge(p);
     switch (arch) {
-      case "conv":  return p.fBW;
-      case "sspll": return p.fBW;                       // unchanged at fixed BW
-      case "afpll": return (1 + p.Aff) * p.fBW;
-      case "fpec":  return (1 + p.betaFpec) * p.fBW;
-      case "mdll":  return p.fref;                       // reset rate (corner ~ f_ref)
-      case "injpll":return p.injEnable ? Math.max(fL(p), p.fBW) : p.fBW;
-      case "firfn": return p.firBWfrac * p.fref;         // FIR enables BW ≈ f_ref/4 (widest)
-      case "dtcqnc":return p.firBWfrac * p.fref;         // DTC cancels ΔΣ → same wide BW as firfn
-      case "ospll": return p.fBW;                        // first-order HP; win is input-side at optimum BW
-      case "casc":  return p.cascN1 * p.fref / 20;       // output stage refs f_int=N1*fref → BW to f_int/20
-      case "adpll": return p.fBW;                        // conv VCO slot; win is digital input-side at optimum BW
-      case "bbpll": return p.fBW;                        // conv VCO slot; 1-bit-PD input-side win (nonlinear)
-      case "ilcm":  return p.injEnable ? Math.max(p.ilcmDoubler * fL(p), p.fBW) : p.fBW; // doubler widens f_L
-      default:      return p.fBW;
+      case "mdll":  return p.fref;                       // reset realigns every reference edge (corner ~ f_ref)
+      case "injpll":return p.injEnable ? Math.max(fL(p), p.fBW) : p.fBW;          // lock range
+      case "ilcm":  return p.injEnable ? Math.max(p.ilcmDoubler * fL(p), p.fBW) : p.fBW; // doubler lock range
+      default:      return maxStableBW(arch, p);         // divider loops: delay/latency-limited max stable BW
     }
   }
 
@@ -360,10 +386,7 @@ var PLL = (function () {
     }
     var np = 80, fbw = [], tot = [], vco = [], inp = [];
     var lo = p.fref / 2000;
-    var hi = (arch === "firfn" || arch === "dtcqnc") ? p.firBWfrac * p.fref // ΔΣ handled → BW to f_ref/4
-           : (arch === "ospll") ? p.osBWfrac * p.fref                       // oversampling lifts cap → f_ref/8
-           : (arch === "casc") ? p.cascN1 * p.fref / 20                     // output stage refs f_int → cap = f_int/20
-           : p.fref / 20;                                                   // conventional stability cap
+    var hi = maxFlatBW(arch, p);                                            // sweep ceiling = delay-limited max stable BW
     for (var i = 0; i < np; i++) {
       var fb = lo * Math.pow(hi / lo, i / (np - 1));
       var sv2 = vcoFixed != null ? vcoFixed : A / fb;
@@ -412,23 +435,17 @@ var PLL = (function () {
   // 8. Loop / modulation bandwidth — max-flat reference & divider-control (SPEC §13)
   //    The reference (φ_ref) and the divider divide-ratio word inject at the two PFD
   //    inputs, so H_ref(s)=N·T(s) and H_div(s)=−N·T(s) share the SAME closed-loop poles
-  //    (T=L/(1+L)). One max-flat 3-dB bandwidth therefore serves both paths; it is
-  //    capped by the sampled loop (crossover ≪ f_ref) and lifted by each architecture's
-  //    mechanism. mdll/injpll/ilcm are integer-N reset/injection (no divider-mod path).
+  //    (T=L/(1+L)). One max-flat 3-dB bandwidth therefore serves both paths; it equals each
+  //    architecture's delay-limited MAX STABLE bandwidth (§2a) — set by loop latency, not by
+  //    quantization tricks. mdll/injpll/ilcm are integer-N reset/injection (no divider-mod path).
   // ============================================================
-  function maxFlatBW(arch, p) {                       // max-flat closed-loop 3-dB BW ceiling [Hz]
+  function maxFlatBW(arch, p) {                       // max-flat closed-loop 3-dB BW = max stable BW [Hz]
     p = merge(p);
-    var cap = p.fref / 20;                            // sampled-loop stability ceiling (max-flat)
-    switch (arch) {
-      case "afpll": return (1 + p.Aff) * cap;          // feed-forward widens the corner ×(1+A_ff)
-      case "fpec":  return (1 + p.betaFpec) * cap;     // fast correction widens it ×(1+β)
-      case "ospll": return p.fref / 8;                 // oversampled PD lifts the sampled-loop cap
-      case "firfn": case "dtcqnc": return p.firBWfrac * p.fref; // ΔΣ-noise cap removed → f_ref/4
-      case "casc":  return p.cascN1 * cap;             // output stage references f_int = N1·f_ref
-      case "mdll":  return p.fref / 2;                 // reset realigns at f_ref → tracks to ~f_ref/2 (integer-N)
-      case "injpll":return fL(p);                      // lock range (integer-N)
-      case "ilcm":  return p.ilcmDoubler * fL(p);      // doubler lock range (integer-N)
-      default:      return cap;                         // conv/sspll/adpll/bbpll: bare sampled-loop cap
+    switch (arch) {                                   // reset/injection: integer-N, no divider-mod path
+      case "mdll":  return p.fref / 2;                 // reset realigns at f_ref → tracks to ~f_ref/2
+      case "injpll":return fL(p);                      // lock range
+      case "ilcm":  return p.ilcmDoubler * fL(p);      // doubler lock range
+      default:      return maxStableBW(arch, p);       // divider loops: delay/latency-limited max stable BW
     }
   }
   function hasDividerMod(arch) {                       // real divider-control (fractional) modulation path?
@@ -463,23 +480,25 @@ var PLL = (function () {
   // so it behaves like a half-sample transport delay e^{−jωT_ref/2}: an EXCESS phase lag
   // ω·T_ref/2 = π·(fc/fref) that the continuous-time (CT) model ignores. It erodes the phase
   // margin linearly with bandwidth; at f_c=f_ref/2 (Nyquist) the lag is 90° and the loop oscillates.
-  function samplingLag(fc, p) {                        // excess phase lag of the once-per-T_ref PD [deg]
-    p = merge(p); return 180 * fc / p.fref;           // ω·T_ref/2 = π·fc/fref
+  // Optional latency L (T_ref units) ADDS to the half-sample sampling delay: total delay
+  // T_d = T_ref·(0.5+L), lag = 180°·(fc/fref)·(1+2L). L omitted ⇒ pure sampling (Chapter 22).
+  function samplingLag(fc, p, L) {                     // excess phase lag of the sampled, latent loop [deg]
+    p = merge(p); return 180 * (fc / p.fref) * (1 + 2 * (L || 0));   // ω·T_d = π·(fc/fref)·(1+2L)
   }
-  function loopStability(p, pmCT) {                    // phase margin vs fc/fref: CT (flat) vs DT (eroded)
-    p = merge(p); pmCT = (pmCT === undefined) ? 52 : pmCT;   // CT margin set by the loop-filter zero
-    var n = 200, ratio = [], ct = [], dt = [], i;
+  function loopStability(p, pmCT, L) {                 // phase margin vs fc/fref: CT (flat) vs DT (eroded)
+    p = merge(p); pmCT = (pmCT === undefined) ? 52 : pmCT; L = L || 0;   // CT margin set by the loop-filter zero
+    var n = 200, ratio = [], ct = [], dt = [], i, m = 180 * (1 + 2 * L);
     for (i = 0; i < n; i++) {
       var r = 0.004 + (0.6 - 0.004) * i / (n - 1);
-      ratio.push(r); ct.push(pmCT); dt.push(pmCT - 180 * r);
+      ratio.push(r); ct.push(pmCT); dt.push(pmCT - m * r);
     }
-    return { ratio: ratio, pmCT: ct, pmDT: dt, pmCTval: pmCT, rZero: pmCT / 180 };  // rZero: DT margin=0
+    return { ratio: ratio, pmCT: ct, pmDT: dt, pmCTval: pmCT, rZero: pmCT / m };  // rZero: DT margin=0
   }
-  function loopBode(p, fcOverFref, pmCT) {             // CT vs DT closed-loop |T| at a target crossover
-    p = merge(p); pmCT = (pmCT === undefined) ? 52 : pmCT;
+  function loopBode(p, fcOverFref, pmCT, L) {          // CT vs DT closed-loop |T| at a target crossover
+    p = merge(p); pmCT = (pmCT === undefined) ? 52 : pmCT; L = L || 0;
     var fc = fcOverFref * p.fref, wc = 2 * Math.PI * fc;
     var wz = wc / Math.tan(pmCT * Math.PI / 180);     // loop-filter zero placed for the CT phase margin
-    var Tref = 1 / p.fref, K = wc * wc / Math.sqrt(1 + (wc / wz) * (wc / wz));
+    var Tref = 1 / p.fref, Td = Tref * (0.5 + L), K = wc * wc / Math.sqrt(1 + (wc / wz) * (wc / wz));
     var n = 260, f = [], ctMag = [], dtMag = [], i;
     for (i = 0; i < n; i++) {
       var ff = fc * Math.pow(40, (i / (n - 1) - 0.5) * 2), w = 2 * Math.PI * ff;
@@ -487,7 +506,7 @@ var PLL = (function () {
       var dr = 1 + lre, den = dr * dr + lim * lim;    // CT closed loop T = L/(1+L)
       var tre = (lre + lre * lre + lim * lim) / den, tim = lim / den;
       ctMag.push(10 * Math.log10(tre * tre + tim * tim));
-      var th = w * Tref / 2, c = Math.cos(th), s = Math.sin(th);   // DT: L_dt = L_ct·e^{−jωTref/2}
+      var th = w * Td, c = Math.cos(th), s = Math.sin(th);   // DT: L_dt = L_ct·e^{−jωT_d}, T_d = T_ref(0.5+L)
       var dl_re = lre * c + lim * s, dl_im = lim * c - lre * s;
       var ddr = 1 + dl_re, dden = ddr * ddr + dl_im * dl_im;
       var dtre = (dl_re + dl_re * dl_re + dl_im * dl_im) / dden, dtim = dl_im / dden;
@@ -496,27 +515,58 @@ var PLL = (function () {
     }
     return { f: f, ctMag: ctMag, dtMag: dtMag, fc: fc };
   }
-  function loopStep(p, fcOverFref) {                  // discrete-time loop step response: settle / ring / diverge
+  // Optional latency L (T_ref units) adds an integer transport delay d=round(L) to the feedback,
+  // so the loop corrects from a phase measured d extra cycles ago. L omitted ⇒ pure sampling (Ch 22).
+  function loopStep(p, fcOverFref, L) {               // discrete-time loop step response: settle / ring / diverge
     p = merge(p);
     var r = fcOverFref, w = 2 * Math.PI * r;          // normalized crossover (rad/sample)
     var Kp = w, Ki = w * w * 0.15;                     // type-II gains tuned so divergence onsets at ~f_ref/3.5 (the wall)
-    var N = 70, theta = 0, vint = 0, nn = [], dt = [], ct = [];
+    var d = Math.max(0, Math.round(L || 0));          // extra transport latency [reference cycles]
+    var N = 70, theta = 0, vint = 0, nn = [], dt = [], ct = [], hist = [];
     var zeta = 0.6, wd = w * Math.sqrt(1 - zeta * zeta), i;  // CT-predicted 2nd-order underdamped step
     for (i = 0; i < N; i++) {
       nn.push(i);
       ct.push(1 - Math.exp(-zeta * w * i) * (Math.cos(wd * i) + (zeta / Math.sqrt(1 - zeta * zeta)) * Math.sin(wd * i)));
       dt.push(Math.max(-1.5, Math.min(3, theta)));    // clamp blow-up for plotting
-      var e = 1 - theta; vint += Ki * e; theta += Kp * e + vint;  // sampled-and-held recursion
+      var fb = (hist.length > d) ? hist[hist.length - 1 - d] : 0;   // feedback delayed by d extra cycles
+      var e = 1 - fb; vint += Ki * e; theta += Kp * e + vint;       // sampled-and-held recursion (+latency)
       if (!isFinite(theta)) theta = 1e9;
+      hist.push(theta);
     }
     var tail = dt.slice(N - 10), settled = Math.abs(dt[N - 1] - 1) < 0.25 && Math.max.apply(null, tail) - Math.min.apply(null, tail) < 0.15;
     return { n: nn, dt: dt, ct: ct, fcOverFref: r, settled: settled };
+  }
+  // Closed-loop peaking (max |T| in dB) vs added latency, at a fixed crossover — the Ch 23 core figure.
+  // Once the DT phase margin reaches zero the loop is unstable; the on-axis |T(jω)| peak actually
+  // falls again past the boundary (the pole leaves the jω axis), so we RAIL it at the cap to mark
+  // "oscillation" — giving the monotone rise-then-rail curve that tells the latency story.
+  function peakingVsLatency(p, fcOverFref, pmCT) {
+    p = merge(p); pmCT = (pmCT === undefined) ? 52 : pmCT;
+    var Ls = [], peak = [], cap = 40, i;
+    for (i = 0; i <= 40; i++) {
+      var L = i / 40 * 2.5;                            // 0 .. 2.5 T_ref of added latency
+      var pmDT = pmCT - 180 * fcOverFref * (1 + 2 * L); // DT phase margin at the crossover [deg]
+      var pk = (pmDT <= 0) ? cap : Math.min(cap, Math.max.apply(null, loopBode(p, fcOverFref, pmCT, L).dtMag));
+      Ls.push(L); peak.push(pk);
+    }
+    return { L: Ls, peak: peak, cap: cap, fcOverFref: fcOverFref };
+  }
+  // Per-architecture latency, total delay, and max-stable BW (divider loops) — the Ch 23 bar table.
+  function latencyTable(p) {
+    p = merge(p);
+    return ["fpec", "afpll", "conv", "sspll", "ospll", "casc", "firfn", "adpll", "dtcqnc", "bbpll"]
+      .map(function (a) {
+        return { arch: a, L: (p.latArch[a] !== undefined ? p.latArch[a] : 0.10),
+                 Td: loopLatency(a, p), fc: maxStableBW(a, p), K: kArch(a, p) };
+      });
   }
 
   return {
     defaults: defaults, merge: merge, C_HP: C_HP,
     maxFlatBW: maxFlatBW, hasDividerMod: hasDividerMod, modTF: modTF, twoPointTF: twoPointTF, maxFlatTable: maxFlatTable,
+    loopLatency: loopLatency, maxStableBW: maxStableBW, delayLag: delayLag,
     samplingLag: samplingLag, loopStability: loopStability, loopBode: loopBode, loopStep: loopStep,
+    peakingVsLatency: peakingVsLatency, latencyTable: latencyTable,
     lockRange: lockRange, fL: fL, aInj: aInj, fcArch: fcArch,
     kArch: kArch, sigmaVco: sigmaVco, jitterRatioTable: jitterRatioTable,
     Sphi_vco: Sphi_vco, Sphi_srcOut: Sphi_srcOut, toDbc: toDbc, D_vco: D_vco,

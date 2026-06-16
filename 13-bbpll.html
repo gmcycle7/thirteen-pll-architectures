@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Bang-bang (binary-phase-detector) digital PLL deep dive (Da Dalt 2005): the 1-bit PD reports only the SIGN of the phase error, so its effective small-signal gain is the Gaussian-slicer gain √(2/π)/σ_in — enormous at small jitter, collapsing the input-referred PD noise at near-zero power. The catch: that gain is NONLINEAR (∝1/σ_in), so at fixed BW K = 11.97 (conv slot) and at optimum BW it reaches 158 fs at ≈21 MHz with a 12-fs limit-cycle/hunting floor. A low-power CDR/SerDes architecture, not a low-jitter record.">
+<meta name="description" content="Bang-bang (binary-phase-detector) digital PLL deep dive (Da Dalt 2005): the 1-bit PD reports only the SIGN of the phase error, so its effective small-signal gain is the Gaussian-slicer gain √(2/π)/σ_in — enormous at small jitter, collapsing the input-referred PD noise at near-zero power. The catch: that gain is NONLINEAR (∝1/σ_in), and its 1-bit pipeline is the SLOWEST of the digital loops (latency L=1.60), so its latency-limited maximum stable bandwidth is only 214 MHz — fixed-BW VCO-suppression K = 1.156, the WORST of the divider loops. At optimum BW it still reaches 158 fs at ≈21 MHz with a 12-fs limit-cycle/hunting floor. A low-power CDR/SerDes architecture, not a low-jitter record.">
 <link rel="icon" href="favicon.svg">
 <title>Bang-Bang PLL Deep Dive — Da Dalt 2005 TCAS-I | Thirteen PLL Architectures</title>
 <link rel="stylesheet" href="vendor/katex/katex.min.css">
@@ -25,9 +25,10 @@ input-referred PD noise collapses at essentially zero detector power, and the lo
 catch — and the entire lesson of this page — is that the gain is <strong>nonlinear</strong>: it scales
 as $1/\sigma_{\mathrm{in}}$, so the benefit holds only while input jitter is small, and the binary
 quantizer adds a deterministic <strong>limit-cycle / hunting</strong> jitter floor the master formula
-cannot see. On the VCO axis the bang-bang loop is the <span class="chip c-conv"></span>conventional
-slot — $f_{c}=f_{\mathrm{BW}}$, $K=11.97$ at fixed BW. It is a <strong>low-power</strong> digital
-clocking / CDR architecture, not a low-jitter record.</p>
+cannot see. On the VCO axis the bang-bang loop is the <em>worst of the divider loops</em>: its 1-bit
+pipeline is the slowest digital correction path (latency $L=1.60\,T_{\mathrm{ref}}$), so its
+latency-limited maximum stable bandwidth is only $f_{c}=214$ MHz and $K=1.156$ at fixed BW. It is a
+<strong>low-power</strong> digital clocking / CDR architecture, not a low-jitter record.</p>
 
 <div class="paper">
   <span class="callout-t">Grounded in</span>
@@ -140,21 +141,26 @@ represent. We return to that in Sections 4 and 5.</p>
   a comparator instead of a sampler.</p>
 </div>
 
-<h2>3. Master-formula placement: the VCO axis is the conventional slot</h2>
+<h2>3. Master-formula placement: a latency-limited corner, the lowest of the divider loops</h2>
 
-<p>Here is the honest point, and it mirrors the input-side family exactly. The 1-bit detector lives on
-the <em>input</em> branch — it changes how cleanly and how cheaply the loop measures phase. It does
-<strong>not</strong> change where the closed-loop VCO high-pass corner sits. Recall the spine of the
-whole site: every loop imposes a first-order high-pass on VCO phase with effective corner
-$f_{c,\mathrm{arch}}$, and the residual output VCO jitter is</p>
+<p>Here is the honest point. The 1-bit detector lives on the <em>input</em> branch — it changes how
+cleanly and how cheaply the loop measures phase. It does <strong>not</strong> buy any extra
+VCO-suppression bandwidth; on the contrary, the bang-bang pipeline is the <em>slowest</em> digital
+correction path on the site, so its VCO-suppression corner sits <em>lower</em> than the conventional
+loop's, not on top of it. Recall the spine of the whole site: every loop imposes a first-order
+high-pass on VCO phase with effective corner $f_{c,\mathrm{arch}}$, and the residual output VCO jitter
+is</p>
 
 $$ \sigma_{\mathrm{PLL,VCO,arch}} = K_{\mathrm{arch}}\,\sigma_{\mathrm{VCO,c2c}},
    \qquad K_{\mathrm{arch}} = \frac{1}{\sqrt{16\pi}}\sqrt{\frac{f_0}{f_{c,\mathrm{arch}}}}. $$
 
-<p>For the bang-bang loop the VCO-suppression corner is simply the loop bandwidth, exactly as in the
-conventional case: $f_{c,\mathrm{bbpll}}=f_{\mathrm{BW}}$. The slicer measures the error differently;
-the loop still corrects the VCO only as fast as its bandwidth allows. So the VCO-jitter derivation is
-the clean conventional chain — assumptions stated, no steps skipped:</p>
+<p>For the bang-bang loop the VCO-suppression corner is its <em>latency-limited maximum stable
+bandwidth</em>: the 1-bit detector samples once per reference (a half-sample delay) and feeds the
+slowest digital pipeline on the site ($L=1.60\,T_{\mathrm{ref}}$ of excess correction latency), so its
+maximum stable bandwidth is only $f_{c,\mathrm{bbpll}}=214$ MHz — the <em>lowest</em> of the divider
+loops, well below the conventional loop's $750$ MHz. The slicer measures the error differently; the
+loop still corrects the VCO only as fast as its (latency-limited) bandwidth allows. So the VCO-jitter
+derivation is the clean random-walk chain — assumptions stated, no steps skipped:</p>
 
 <p>Step 1 — from cycle-to-cycle to per-period jitter:
 $\sigma_{\mathrm{VCO,c2c}}^2=2\sigma_T^2$, i.e.
@@ -172,10 +178,10 @@ $$ S_{x,\mathrm{VCO}}(f) = \frac{D}{(2\pi f)^2},\qquad
 
 <p>the canonical $1/f^2$ slope ($-20$ dB/dec), its level fixed by the single number
 $\sigma_{\mathrm{VCO,c2c}}$. Step 4 — close the loop and integrate. The slicer acts on the input branch
-only, so the corner sits where the conventional loop puts it,
-$f_{c,\mathrm{bbpll}}=f_{\mathrm{BW}}=f_{c,\mathrm{conv}}$. Passing the free-running spectrum through the
-high-pass, the high-pass zero $f^2$ cancels the $1/f^2$ random-walk divergence, leaving a pure
-arctangent:</p>
+only, so the corner is set by the loop's latency-limited maximum stable bandwidth,
+$f_{c,\mathrm{bbpll}}=214$ MHz $< f_{c,\mathrm{conv}}=750$ MHz. Passing the free-running spectrum
+through the high-pass, the high-pass zero $f^2$ cancels the $1/f^2$ random-walk divergence, leaving a
+pure arctangent:</p>
 
 $$ \sigma_{\mathrm{PLL,VCO}}^2
    =\int_0^\infty \frac{f^2}{f^2+f_c^2}\cdot\frac{D}{4\pi^2 f^2}\,df
@@ -186,51 +192,57 @@ $$ \sigma_{\mathrm{PLL,VCO}}^2
 <p>Step 5 — substitute $D=\tfrac12\sigma_{\mathrm{VCO,c2c}}^2 f_0$ and take the square root:</p>
 
 $$ \boxed{\;K_{\mathrm{bbpll}}
-   =\frac{1}{\sqrt{16\pi}}\sqrt{\frac{f_0}{f_{\mathrm{BW}}}}
-   =0.141\sqrt{\frac{14.4\ \mathrm{GHz}}{2\ \mathrm{MHz}}}
-   =11.97 = K_{\mathrm{conv}}\;} $$
+   =\frac{1}{\sqrt{16\pi}}\sqrt{\frac{f_0}{f_{c,\mathrm{bbpll}}}}
+   =0.141\sqrt{\frac{14.4\ \mathrm{GHz}}{214\ \mathrm{MHz}}}
+   =1.156\;} $$
 
 <div class="note">
   <span class="callout-t">Worked example — $K$ and $\sigma$ at the canonical point</span>
-  <p style="margin:.2em 0 0">With $f_0=14.4$ GHz and $f_{\mathrm{BW}}=2$ MHz,
-  $K_{\mathrm{bbpll}}=0.141\sqrt{7200}=0.141\times84.85=11.97=K_{\mathrm{conv}}$. The chain in raw
-  numbers: $\sigma_T = 30\ \text{fs}/\sqrt2 = 21.21\ \text{fs}$;
+  <p style="margin:.2em 0 0">With $f_0=14.4$ GHz and the latency-limited corner
+  $f_{c,\mathrm{bbpll}}=214$ MHz,
+  $K_{\mathrm{bbpll}}=0.141\sqrt{14.4\times10^{9}/214\times10^{6}}=0.141\times8.20=1.156$. The chain in
+  raw numbers: $\sigma_T = 30\ \text{fs}/\sqrt2 = 21.21\ \text{fs}$;
   $D = (21.21\times10^{-15})^2\times14.4\times10^{9} = 6.48\times10^{-18}\ \text{s}$;
-  $\sigma^2 = D/(8\pi f_{\mathrm{BW}}) = 6.48\times10^{-18}/(8\pi\times2\times10^{6})
-  = 1.29\times10^{-25}\ \text{s}^2$
-  $\Rightarrow \sigma = 359\ \text{fs} = 11.97\times30\ \text{fs}$. The hand chain, the closed form,
-  and the engine’s <code>PLL.sigmaVco('bbpll',{})</code> all land on $359$ fs — identical to the
-  conventional, sub-sampling, oversampling and all-digital loops, because all five share the
-  $f_{\mathrm{BW}}$ corner at fixed bandwidth.</p>
+  $\sigma^2 = D/(8\pi f_{c,\mathrm{bbpll}}) = 6.48\times10^{-18}/(8\pi\times214\times10^{6})
+  = 1.20\times10^{-27}\ \text{s}^2$
+  $\Rightarrow \sigma = 34.7\ \text{fs} = 1.156\times30\ \text{fs}$. The hand chain, the closed form,
+  and the engine’s <code>PLL.sigmaVco('bbpll',{})</code> all land on $34.7$ fs — the
+  <em>highest</em> fixed-BW VCO jitter of the divider loops, because the bang-bang loop's 1-bit pipeline
+  is the slowest digital correction path and so has the lowest maximum stable bandwidth.</p>
 </div>
 
 <div class="warnbox">
   <span class="callout-t">Common misconception</span>
   <p style="margin:.2em 0 0">The 1-bit detector’s gigantic gain tempts a reader to expect a tiny $K$.
   It is <em>not</em> there. The gain is huge on the <em>input</em> branch; the VCO high-pass corner is
-  untouched. At fixed BW the bang-bang loop’s $K=11.97$, ratio $1.00$ vs conventional,
-  $\sigma=359$ fs — the same trap the <a href="04-sspll.html">SSPLL</a> and
+  set by latency, and the bang-bang pipeline is the slowest one on the site. At fixed BW the bang-bang
+  loop’s $K=1.156$, ratio $1.87$ vs conventional ($K_{\mathrm{conv}}=0.618$) — the <em>worst</em> of
+  the divider loops — $\sigma=34.7$ fs. It is the same trap the <a href="04-sspll.html">SSPLL</a> and
   <a href="11-reference-oversampling.html">oversampling</a> pages warn about, and the same one the
-  <a href="12-adpll.html">all-digital PLL</a> spells out for its TDC. A bang-bang loop is not a direct
-  VCO-noise suppressor.</p>
+  <a href="12-adpll.html">all-digital PLL</a> spells out for its TDC, but here it is worse: the 1-bit
+  pipeline latency drops the maximum stable bandwidth below every other feedback loop. A bang-bang loop
+  is not a direct VCO-noise suppressor.</p>
 </div>
 
-<p>The chart below makes the coincidence concrete: the engine’s output phase noise $L(f)$ for the
-<span class="chip c-bbpll"></span>bang-bang loop sits exactly on top of the
-<span class="chip c-conv"></span>conventional curve across the shoulder and the whole high-frequency
-tail (identical VCO transfer at fixed BW). The only difference is the isolated PD-floor component,
-drawn dashed: the bang-bang loop’s sits $10\log_{10}G_{\mathrm{bb}}=4.8$ dB lower, the input-side win
-the slicer gain buys.</p>
+<p>The chart below makes the latency penalty concrete: the engine’s output phase noise $L(f)$ for the
+<span class="chip c-bbpll"></span>bang-bang loop sits <em>above</em> the
+<span class="chip c-conv"></span>conventional curve across the shoulder, because the bang-bang
+VCO-suppression corner ($214$ MHz) sits well below the conventional one ($750$ MHz) — the loop corrects
+the VCO over a narrower band, so more VCO noise survives. The input-side win still shows up as a
+dashed PD-floor component drawn lower: the bang-bang loop’s sits $10\log_{10}G_{\mathrm{bb}}=4.8$ dB
+below the conventional floor, the cheap slicer-gain win — but it is buried by the wider VCO shoulder at
+this bandwidth.</p>
 
 <div id="bbPN" class="chart"></div>
-<p class="figcap"><b>Fig. 13.1 — output phase noise, bang-bang vs conventional at
-$f_{\mathrm{BW}}=2$ MHz.</b> Solid: full output $L(f)$ from <code>PLL.phaseNoise('bbpll',{})</code> and
-<code>PLL.phaseNoise('conv',{})</code> — they coincide, because at fixed BW the VCO high-pass corner,
-shoulder, and free-running tail (grey) are identical. Dashed: the isolated PD input-floor component;
-the bang-bang loop’s sits $10\log_{10}G_{\mathrm{bb}}$ dB lower (engine $G_{\mathrm{bb}}=3$). At this
-bandwidth the VCO shoulder buries the floor by tens of dB, so the cleaner input does not yet show up in
-the total — which is exactly why the benefit appears only once the bandwidth is allowed to move.
-x-axis log.</p>
+<p class="figcap"><b>Fig. 13.1 — output phase noise, bang-bang vs conventional at their
+latency-limited max stable bandwidths.</b> Solid: full output $L(f)$ from
+<code>PLL.phaseNoise('bbpll',{})</code> and <code>PLL.phaseNoise('conv',{})</code> — the bang-bang
+shoulder sits lower in frequency and its high-pass leaves more VCO noise, because its corner
+($f_{c}=214$ MHz) is the lowest of the divider loops while conventional sits at $750$ MHz; the
+free-running tail (grey) is shared. Dashed: the isolated PD input-floor component; the bang-bang loop’s
+sits $10\log_{10}G_{\mathrm{bb}}$ dB lower (engine $G_{\mathrm{bb}}=3$). At this bandwidth the VCO
+shoulder buries the floor by tens of dB, so the cleaner input does not yet show up in the total — which
+is exactly why the benefit appears only once the bandwidth is allowed to move. x-axis log.</p>
 
 <h2>4. The nonlinearity, honestly: $K_{\mathrm{bb}}\propto1/\sigma_{\mathrm{in}}$</h2>
 
@@ -356,9 +368,9 @@ $$ \boxed{\;F_{\mathrm{bbpll}}
   = \dfrac{14.4\times10^{9}\times(30\times10^{-15})^2}{16\pi}=2.58\times10^{-19}\ \text{s}^2\,\text{Hz}$,&ensp;
   $B = \dfrac{\sigma_{\mathrm{in}}^2}{f_{\mathrm{BW}}}\Big|_{2\,\mathrm{MHz}}
   = \dfrac{(60\times10^{-15})^2}{2\times10^{6}}=1.8\times10^{-33}\ \text{s}^2/\text{Hz}$.<br>
-  With $G_{\mathrm{bb}}=3$: the input coefficient becomes $B/G_{\mathrm{bb}}=6.0\times10^{-34}$, so
-  $f_{\mathrm{BW,opt}}=\sqrt{G_{\mathrm{bb}}A/B}=\sqrt3\times11.97=20.7$ MHz (engine grid $20.8$ MHz).
-  The geometric-mean part is
+  With $G_{\mathrm{bb}}=3$: the input coefficient becomes $B/G_{\mathrm{bb}}=6.0\times10^{-34}$, so the
+  floor-flattened U-curve bottoms at $f_{\mathrm{BW,opt}}\approx\sqrt{A/B}=20.7$ MHz (engine grid
+  $20.8$ MHz). The geometric-mean part is
   $\sqrt2\,(AB/G_{\mathrm{bb}})^{1/4}=3^{-1/4}\times207.6=0.760\times207.6=157.7$ fs (each of the VCO
   and input terms contributing $111.5$ fs).<br>
   Add the hunting floor in quadrature:
@@ -409,20 +421,25 @@ print(f"hunting floor alone = {hunt*1e15:.0f} fs  (irreducible; lifts {geo*1e15:
 
 <h2>7. Standing among the thirteen</h2>
 
-<p>At the canonical <em>fixed</em> comparison the master formula ranks by $f_{c,\mathrm{arch}}$ alone,
-and the bang-bang loop ties the input-side family at the top of the $K$ ladder: $K=11.97$, the same
-$f_{\mathrm{BW}}$ corner as conv, sspll, ospll and adpll. The full ordering (SPEC §9):
-<b>FIR-FracN ≈ DTC-FracN &lt; Cascaded &lt; MDLL &lt; ILCM &lt; InjPLL ≪ FPEC ≲ AFPLL ≪
-SSPLL ≈ OSPLL ≈ ADPLL ≈ BangBang ≈ Conventional.</b></p>
+<p>At the canonical <em>fixed</em> comparison the master formula ranks by $f_{c,\mathrm{arch}}$ alone —
+now each loop's <em>latency-limited maximum stable bandwidth</em> — and the bang-bang loop falls to the
+<em>bottom</em> of the divider-loop $K$ ladder: $K=1.156$, the worst VCO-suppression of any feedback
+loop, because its 1-bit pipeline ($L=1.60\,T_{\mathrm{ref}}$) is the slowest digital correction path
+and so caps the stable bandwidth lowest ($214$ MHz). The full ordering (SPEC §9):
+<b>Cascaded &lt; FPEC &lt; AFPLL &lt; Conventional ≈ SSPLL &lt; OSPLL &lt; FIR-FracN &lt; MDLL &lt;
+DTC-FracN ≈ ADPLL &lt; BangBang &lt; ILCM &lt; InjPLL.</b> The digital loops (FIR, DTC, ADPLL,
+BangBang) all pay a pipeline-latency tax; bang-bang pays the most.</p>
 
 <div id="bbK" class="chart"></div>
 <p class="figcap"><b>Fig. 13.4 — fixed-bandwidth VCO-jitter ratio $K$, all thirteen architectures.</b>
-From <code>PLL.jitterRatioTable</code> at the canonical point. The bang-bang loop (gold), all-digital,
-reference-oversampling, SSPLL and conventional sit together at $11.97$: at fixed bandwidth they share
-the conventional VCO transfer. The fractional-N pair (FIR, DTC) is the joint-lowest at $0.564$, the
-cascaded loop next at $0.892$, and the discrete-correction architectures (MDLL, injection-locked) sit
-between. The bang-bang win lives only on the input/optimum-BW axis
-(<a href="17-optimum-bandwidth.html">Page&nbsp;16</a>).</p>
+From <code>PLL.jitterRatioTable</code> at the canonical point. The bang-bang loop (gold) sits near the
+bottom of the ladder at $K=1.156$ — the worst VCO-suppression of any divider loop — because its 1-bit
+pipeline has the lowest latency-limited maximum stable bandwidth. The cascaded loop is the champion at
+$0.437$ (it samples fastest, least delay), the low-latency feedforward loops (FPEC $0.564$, AFPLL
+$0.592$) next, then plain analog (conv $=$ SSPLL $0.618$, OSPLL $0.643$); the digital loops climb
+through FIR ($0.944$), DTC $=$ ADPLL ($1.128$), to bang-bang ($1.156$) as the pipeline latency grows.
+The bang-bang win lives only on the input/optimum-BW axis
+(<a href="17-optimum-bandwidth.html">Page&nbsp;17</a>).</p>
 <div class="readout" id="bbKreadout">computing engine values…</div>
 
 <p>The honest comparison is at <em>optimum</em> bandwidth, where every architecture is re-optimized.
@@ -483,9 +500,10 @@ no interior minimum — the engine parks at the grid’s low edge.</p>
 <div class="key">
   <span class="callout-t">Bang-bang PLL final-answer card (SPEC §11)</span>
   <ul style="margin:.3em 0 0">
-  <li><b>$K$ at fixed BW:</b> $0.141\sqrt{f_0/f_{\mathrm{BW}}}\approx\mathbf{11.97}$ — ties conv
-  ($\sigma=359$ fs at the canonical point); the bang-bang loop sits in the conventional VCO slot and is
-  <em>not</em> a direct VCO-noise suppressor.</li>
+  <li><b>$K$ at fixed BW:</b> $0.141\sqrt{f_0/f_{c,\mathrm{bbpll}}}\approx\mathbf{1.156}$ at the
+  latency-limited corner $f_{c}=214$ MHz ($\sigma=34.7$ fs) — the <em>worst</em> VCO-suppression of any
+  divider loop, because the 1-bit pipeline ($L=1.60\,T_{\mathrm{ref}}$) is the slowest digital
+  correction path; the bang-bang loop is <em>not</em> a direct VCO-noise suppressor.</li>
   <li><b>$F$ at optimum BW:</b>
   $\sqrt{(\sqrt2(AB/G_{\mathrm{bb}})^{1/4})^2+\sigma_{\mathrm{bb,hunt}}^2}\approx\mathbf{158.2}$ fs at
   $f_{\mathrm{BW,opt}}\approx20.8$ MHz — input coefficient cut by $G_{\mathrm{bb}}=3$, plus a $12$-fs
@@ -503,17 +521,20 @@ no interior minimum — the engine parks at the grid’s low edge.</p>
 </div>
 
 <p style="margin-top:1.6em">So the bang-bang PLL is the architecture that gets enormous phase-detector
-gain from a single bit — but pays for it with nonlinearity. It does not bend the VCO high-pass at fixed
-bandwidth (at the canonical point $K_{\mathrm{bbpll}}=K_{\mathrm{conv}}=11.97$); its win is the
-input-side noise collapse the slicer gain $\sqrt{2/\pi}/\sigma_{\mathrm{in}}$ delivers at near-zero
-power, booked as $G_{\mathrm{bb}}=3$, which relocates the optimum to $20.8$ MHz / $158.2$ fs — modest,
-and floored by a $12$-fs hunting limit cycle. Its closest relative is the
-<a href="12-adpll.html">all-digital PLL</a> (Page&nbsp;12): both are digital input-side loops in the
-conventional VCO slot, and a bang-bang detector is in fact the most common phase detector inside a
-modern ADPLL. On the VCO axis it is twinned with the <a href="03-conventional-pll.html">conventional
-PLL</a> (Page&nbsp;3), which shares its $f_{\mathrm{BW}}$ corner and $K=11.97$. See it ranked at
-<a href="16-fixed-bandwidth.html">fixed bandwidth</a> (where it ties the input-side cluster) and at
-<a href="17-optimum-bandwidth.html">optimum bandwidth</a> (where it lands near the bottom of the field),
+gain from a single bit — but pays for it with nonlinearity. On the VCO axis it is the <em>worst</em> of
+the divider loops at fixed bandwidth ($K_{\mathrm{bbpll}}=1.156$ at $f_{c}=214$ MHz, against
+$K_{\mathrm{conv}}=0.618$ at $750$ MHz), because its 1-bit pipeline is the slowest digital correction
+path and caps the stable bandwidth lowest; its win is the input-side noise collapse the slicer gain
+$\sqrt{2/\pi}/\sigma_{\mathrm{in}}$ delivers at near-zero power, booked as $G_{\mathrm{bb}}=3$, which
+relocates the optimum to $20.8$ MHz / $158.2$ fs — modest, and floored by a $12$-fs hunting limit
+cycle. Its closest relative is the <a href="12-adpll.html">all-digital PLL</a> (Page&nbsp;12): both are
+digital input-side loops, and a bang-bang detector is in fact the most common phase detector inside a
+modern ADPLL — but bang-bang's pipeline latency is even higher, so its corner ($214$ MHz) sits just
+below the ADPLL's ($225$ MHz). On the VCO axis it is paired with the
+<a href="12-adpll.html">all-digital PLL</a>, both latency-limited digital loops near the bottom of the
+$K$ ladder. See it ranked at <a href="16-fixed-bandwidth.html">fixed bandwidth</a> (where it lands near
+the bottom) and at <a href="17-optimum-bandwidth.html">optimum bandwidth</a> (where it lands near the
+bottom of the field),
 sweep its gain and hunting floor in the <a href="19-simulator.html">interactive simulator</a>, and find
 every equation in the <a href="20-appendix.html">appendix</a>. Next, the
 <a href="14-cascaded.html">cascaded / two-stage PLL</a> splits the multiplication to raise the VCO

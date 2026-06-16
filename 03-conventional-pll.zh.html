@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="傳統電荷泵 PLL 的迴路結構與主公式完整推導：sigma_PLL,VCO = K*sigma_c2c，其中 K_conv = 0.141*sqrt(f0/f_BW) = 11.97（359 fs），於標準的 14.4-GHz、N=4 工作點。">
+<meta name="description" content="傳統電荷泵 PLL 的迴路結構與主公式完整推導：sigma_PLL,VCO = K*sigma_c2c，其中 K_conv = 0.141*sqrt(f0/f_c) = 0.618（18.5 fs），於延遲所限的最大穩定頻寬 f_c = 750 MHz、標準的 14.4-GHz、N=4 工作點。">
 <link rel="icon" href="favicon.svg">
 <title>傳統 PLL 推導 | 十三種 PLL 架構</title>
 <link rel="stylesheet" href="vendor/katex/katex.min.css">
@@ -18,15 +18,23 @@
 開迴路增益 $L(s)$、它所形成的兩個閉迴路轉移函數——VCO 雜訊看到的是<em>高通 high-pass</em>，
 而所有從輸入端進入的雜訊看到的是 $N\times$ 的<em>低通 low-pass</em>——然後把自由運行的
 隨機漫步 random walk 逐行積分通過那個高通。結果就是貫穿整個網站的那個關鍵數字：
-$K_{\mathrm{conv}}=0.141\sqrt{f_0/f_{\mathrm{BW}}}$，在標準的 $14.4\text{-GHz}$ 工作點上其值為
-<strong>11.97</strong>——一顆 $30\ \mathrm{fs}$ 的 VCO 出了迴路，身上就背著
-$359\ \mathrm{fs}$。</p>
+$K_{\mathrm{conv}}=0.141\sqrt{f_0/f_c}$，其中有效的 VCO 抑制轉折頻率 $f_c$ 是迴路的
+<strong>延遲所限最大穩定頻寬 latency-limited maximum stable bandwidth</strong>——對傳統迴路而言，
+由於它的類比回授延遲很小，$f_c = 750\ \mathrm{MHz}$。其值為 $K_{\mathrm{conv}}=$
+<strong>0.618</strong>：一顆 $30\ \mathrm{fs}$ 的 VCO 在迴路的<em>最佳 VCO 抑制</em>下，
+身上只背著 $18.5\ \mathrm{fs}$。請仔細讀這個標題數字——它衡量的是迴路在<em>能穩定運行的最快頻寬</em>
+下對 VCO 抖動的抑制能力，而不是在你實際操作的幾 MHz 處；那個操作點是由<em>輸入</em>雜訊決定的，
+而非迴路穩定性（<a href="17-optimum-bandwidth.zh.html">第 17 頁</a>），也正是下方 §4 所落腳之處。</p>
 
 <div class="note">
   <span class="callout-t">本頁所採用的工作點</span>
   <p style="margin:.2em 0 0">$f_0 = 14.4\ \mathrm{GHz}$、$f_{\mathrm{ref}} = 3.6\ \mathrm{GHz}$、
-  $N = f_0/f_{\mathrm{ref}} = 4$、$f_{\mathrm{BW}} = 2\ \mathrm{MHz}$、
-  $\sigma_{\mathrm{VCO,c2c}} = 30\ \mathrm{fs}$。下面會反覆用到的導出常數：
+  $N = f_0/f_{\mathrm{ref}} = 4$、$\sigma_{\mathrm{VCO,c2c}} = 30\ \mathrm{fs}$。
+  <strong>本頁出現兩個頻寬，切勿混淆。</strong>迴路的<em>操作</em>頻寬
+  $f_{\mathrm{BW,op}} \approx 2\ \mathrm{MHz}$ 是輸入雜訊的最佳點——總抖動在此最小化
+  （<a href="17-optimum-bandwidth.zh.html">第 17 頁</a>）。而<em>最大穩定</em>頻寬
+  $f_c = 750\ \mathrm{MHz}$ 是迴路延遲所限的上限，由取樣＋類比延遲決定（§4）；它正是報出標題
+  VCO 抑制值 $K_{\mathrm{conv}}=0.618$ 的那個轉折頻率。下面會反覆用到的導出常數：
   $T_{\mathrm{vco}} = 1/f_0 = 69.4\ \mathrm{ps}$、$T_{\mathrm{ref}} = 1/f_{\mathrm{ref}} = 277.8\ \mathrm{ps}$、
   $\sigma_T = \sigma_{\mathrm{VCO,c2c}}/\sqrt2 = 21.2\ \mathrm{fs}$。自由運行的 VCO 雜訊由
   單一數字 $\sigma_{\mathrm{VCO,c2c}}$（<a href="02-c2c-to-phase-noise.zh.html">第 2 頁</a>）所決定。</p>
@@ -133,11 +141,13 @@ $$ H_{\mathrm{in}}(s) = N\cdot\frac{L(s)}{1+L(s)}
 <div id="convPN" class="chart"></div>
 <p class="figcap"><b>圖 3.1 — </b>傳統迴路的輸出相位雜訊 $\mathcal{L}(f)$（引擎：<code>PLL.phaseNoise('conv',{})</code>）
 與自由運行 VCO 輪廓的對比，log–log 座標。自由運行線在 $1\ \mathrm{MHz}$ 偏移處通過
-$-91.7\ \mathrm{dBc/Hz}$，並以 $-20\ \mathrm{dB/dec}$ 下降（由下方程式片段驗證）。在
-$f_{\mathrm{BW}}=2\ \mathrm{MHz}$ 轉折頻率以下，高通將 VCO 的 $1/f^2$ 軌跡截斷至被抑制的帶內地板
+$-91.7\ \mathrm{dBc/Hz}$，並以 $-20\ \mathrm{dB/dec}$ 下降（由下方程式片段驗證）。在有效的
+VCO 抑制轉折頻率以下，高通將 VCO 的 $1/f^2$ 軌跡截斷至被抑制的帶內地板
 （即被抬高 $20\log_{10}N = 12.0\ \mathrm{dB}$ 的輸入側雜訊）；在其之上輸出重新回到自由運行線。
-虛線標記為迴路頻寬 loop bandwidth 轉折點，對此架構而言它<em>就是</em>有效的 VCO 抑制
-轉折頻率 $f_{c,\mathrm{conv}}$。</p>
+虛線標記即該轉折頻率 $f_{c,\mathrm{conv}}$，引擎將它置於迴路的<em>延遲所限最大穩定頻寬</em>
+$750\ \mathrm{MHz}$——即傳統迴路能穩定抑制 VCO 抖動的最快頻寬；標題值 $K_{\mathrm{conv}}=0.618$
+就是在這裡量得的。（你實際操作的 $\approx 2\ \mathrm{MHz}$ 點是輸入雜訊最佳點，而非這個穩定性
+轉折——見 §4 與<a href="17-optimum-bandwidth.zh.html">第 17 頁</a>。）</p>
 
 <p>自由運行軌跡由第 2 頁的擴散模型釘住：
 $S_{\phi,\mathrm{VCO}}(f) = (2\pi f_0)^2 D/(2\pi f)^2$，其中 $D=\tfrac12\sigma_{\mathrm{VCO,c2c}}^2 f_0$。
@@ -164,8 +174,9 @@ for fm in [1e6, 10e6, 90.71e6]:                 # 90.71 MHz = f_L, used on Page 
     <li><strong>一階高通。</strong>完整的 type-II 閉迴路會在 $f_c$ 附近產生峰化，峰化量由
     相位邊限 phase margin 決定；這裡採用的理想 $s/(s+\omega_c)$ 忽略了該峰化，這對每一種
     連續迴路架構都同等地稍微美化了結果。</li>
-    <li><strong>轉折頻率＝迴路頻寬。</strong>對傳統迴路而言
-    $f_{c,\mathrm{conv}}=f_{\mathrm{BW}}$ 恰好成立；後面的頁面移動的只有這個轉折頻率。</li>
+    <li><strong>轉折頻率＝最大穩定頻寬。</strong>標題 $K$ 是迴路在能穩定運行的最快頻寬下的 VCO 抑制。
+    對傳統迴路而言，該轉折頻率即延遲所限上限 $f_{c,\mathrm{conv}}=750\ \mathrm{MHz}$（§4）；後面的頁面
+    移動的只有這個轉折頻率。下面的積分以一般的 $f_c$ 寫出，再代入 $750\ \mathrm{MHz}$ 求值。</li>
   </ul>
 </div>
 
@@ -219,106 +230,136 @@ $$ \sigma_{\mathrm{PLL,VCO}}^2 = \frac{D}{(2\pi)^2}\cdot\frac{1}{f_c^2}\cdot f_c
   而非 $\sqrt{f_0/f_c}$ 的縮放關係。</strong></p>
 </div>
 
-<p>對於傳統迴路，高通的轉折頻率<em>就是</em>迴路頻寬，$f_{c,\mathrm{conv}}=f_{\mathrm{BW}}$。
-代入標準數值，每一步都寫出來：</p>
+<p>對於傳統迴路，高通的轉折頻率<em>就是</em>迴路的最大穩定頻寬，
+$f_{c,\mathrm{conv}}=750\ \mathrm{MHz}$（即 §4 推導的延遲牆——每參考週期一次的取樣，加上迴路微小的
+類比延遲）。代入標準數值，每一步都寫出來：</p>
 
-$$ K_{\mathrm{conv}} = \frac{1}{\sqrt{16\pi}}\sqrt{\frac{f_0}{f_{\mathrm{BW}}}}
-   = 0.141\sqrt{\frac{14.4\times10^9}{2\times10^6}} = 0.141\sqrt{7200}
-   = 0.141\times84.85 = \mathbf{11.97}, $$
+$$ K_{\mathrm{conv}} = \frac{1}{\sqrt{16\pi}}\sqrt{\frac{f_0}{f_c}}
+   = 0.141\sqrt{\frac{14.4\times10^9}{750\times10^6}} = 0.141\sqrt{19.2}
+   = 0.141\times4.38 = \mathbf{0.618}, $$
 
-$$ \sigma_{\mathrm{PLL,VCO,conv}} = 11.97 \times 30\ \mathrm{fs} = 359\ \mathrm{fs}. $$
+$$ \sigma_{\mathrm{PLL,VCO,conv}} = 0.618 \times 30\ \mathrm{fs} = 18.5\ \mathrm{fs}. $$
 
 <p>一個物理上的解讀能讓這個數字的大小變得直觀。把變異數改寫成
-$\sigma_{\mathrm{PLL,VCO}}^2=\sigma_T^2\cdot f_0/(8\pi f_{\mathrm{BW}})=\sigma_T^2\times286$：
-鎖定後的輸出抖動，就彷彿隨機漫步不受約束地跑了 $f_0/(8\pi f_{\mathrm{BW}})\approx286$
-個 VCO 週期——等效的自由運行窗口為 $1/(8\pi f_{\mathrm{BW}})\approx19.9\ \mathrm{ns}$，約為
-迴路時間常數的四分之一。迴路就是太慢，沒辦法更早看見這個漫步。這個
-$K_{\mathrm{conv}}$ 就是固定頻寬比較表
-（<a href="16-fixed-bandwidth.zh.html">第 16 頁</a>）中作為 $1.00$ 基準的那一欄；
-其他每一種架構的 $K$ 都是相對於它而報出的。</p>
+$\sigma_{\mathrm{PLL,VCO}}^2=\sigma_T^2\cdot f_0/(8\pi f_c)=\sigma_T^2\times0.764$：
+在其最大穩定頻寬下，鎖定後的輸出抖動就彷彿隨機漫步不受約束地只跑了
+$f_0/(8\pi f_c)\approx0.76$ 個 VCO 週期——等效的自由運行窗口為
+$1/(8\pi f_c)\approx53\ \mathrm{ps}$，遠不到一個參考週期。如此快的迴路幾乎不給 VCO 漂移的時間；
+殘餘的 VCO 抖動只有微小的 $18.5\ \mathrm{fs}$。這是 conv 的<em>最佳</em> VCO 抑制。請仔細注意：
+這個 $K_{\mathrm{conv}}=0.618$ 是 conv 在固定頻寬（最大穩定頻寬）比較表
+（<a href="16-fixed-bandwidth.zh.html">第 16 頁</a>）中的條目——它與 SSPLL 並列於 $0.618$，
+不再是 $1.00$ 基準；該比較現在以冠軍——串接迴路（$K=0.437$，取樣最快、延遲最少）為錨點。</p>
 
 <p>別把閉式解當作信仰——對精確的表達式做數值積分，然後比較：</p>
 
 <pre><code>import numpy as np
 
-# canonical point
-f0, fBW, sc2c = 14.4e9, 2e6, 30e-15          # Hz, Hz, s
+# canonical point; f_c = conv's max stable bandwidth (latency-limited), not the 2-MHz operating BW
+f0, fc, sc2c = 14.4e9, 750e6, 30e-15         # Hz, Hz, s
 sigT = sc2c / np.sqrt(2)                     # per-period jitter, 21.2 fs
 D    = sigT**2 * f0                          # diffusion rate, 6.48e-18 s
 
 # numerical quadrature of  sigma^2 = integral |H_hp|^2 * S_x df
 f  = np.logspace(0, 12, 200001)              # 1 Hz .. 1 THz, log grid
 Sx = D / (2*np.pi*f)**2                      # free-running timing PSD
-H2 = f**2 / (f**2 + fBW**2)                  # first-order high-pass, f_c = f_BW
+H2 = f**2 / (f**2 + fc**2)                   # first-order high-pass, corner f_c
 y  = H2 * Sx
 var_num = np.sum(0.5*(y[1:] + y[:-1]) * np.diff(f))   # trapezoid rule
 
-var_cf = D / (8*np.pi*fBW)                   # closed form D/(8 pi f_c)
-K_cf   = np.sqrt(f0/fBW) / np.sqrt(16*np.pi)
+var_cf = D / (8*np.pi*fc)                    # closed form D/(8 pi f_c)
+K_cf   = np.sqrt(f0/fc) / np.sqrt(16*np.pi)
 print(f"quadrature : sigma = {np.sqrt(var_num)*1e15:6.1f} fs")
-print(f"closed form: sigma = {np.sqrt(var_cf)*1e15:6.1f} fs, K = {K_cf:.2f}")
-# both print 359.0 fs, K = 11.97 — engine: PLL.kArch('conv',{}) = 11.97</code></pre>
+print(f"closed form: sigma = {np.sqrt(var_cf)*1e15:6.1f} fs, K = {K_cf:.3f}")
+# both print 18.5 fs, K = 0.618 — engine: PLL.kArch('conv',{}) = 0.618</code></pre>
 
-<h2>4. 為何 $K$ 在高頻時很大——以及為何你不能就這樣把迴路開大</h2>
-<p>主公式對高頻設計帶來一個直白的警告。在固定頻寬下
-$K_{\mathrm{conv}}\propto\sqrt{f_0}$，所以在<em>相同</em>的 $f_{\mathrm{BW}}$ 下將一個乾淨的時脈
-遷移到 $N\times$ 更高的輸出頻率，會使 VCO 雜訊貢獻增長 $\sqrt N$。顯而易見的修法是
-把迴路加寬到 $K$ 不再構成傷害為止。令 $K_{\mathrm{conv}}=1$ 並求解，</p>
+<h2>4. 延遲牆：最大穩定頻寬從何而來</h2>
+<p>標題值 $K_{\mathrm{conv}}=0.618$ 是在 $f_c=750\ \mathrm{MHz}$ 求得的，於是顯而易見的問題是：
+<em>為什麼恰好是 750 MHz，又為什麼不能更快？</em>答案是迴路<strong>延遲 latency</strong>，
+而它正是本網站上每一種分頻回授架構決定轉折頻率的唯一機制——下游唯一改變的，是每個迴路加入多少延遲。</p>
 
-$$ 0.141\sqrt{\frac{f_0}{f_{\mathrm{BW}}}} = 1
-   \;\Longrightarrow\; f_{\mathrm{BW}} = \frac{f_0}{16\pi} = \frac{14.4\times10^9}{50.3}
-   \approx 286\ \mathrm{MHz} $$
+<p>兩種延遲疊加起來。第一，PFD 只<em>每個參考週期</em>比較一次邊緣；取樣式的更新表現得像一個帶
+<strong>半取樣延遲</strong> $T_{\mathrm{ref}}/2$ 的零階保持
+（<a href="22-sampled-loop-limit.zh.html">第 22 章</a>，取樣迴路的頻寬極限）。第二，傳統迴路的
+類比回授路徑——電荷泵建立、濾波器、分頻器——加入一個微小的架構延遲 $L\,T_{\mathrm{ref}}$，此處
+$L=0.10$（<a href="22-sampled-loop-limit.zh.html">第 22 章</a>的延遲模型）。總迴路延遲為</p>
 
-<p>——這是傳統迴路達不到的頻寬，原因是下方方框中三個彼此獨立的理由。這就是
-高頻問題（論文導論，Eq. 4），它促成了本網站上的其他每一種架構。</p>
+$$ T_d = T_{\mathrm{ref}}\Big(\tfrac12 + L\Big)
+   = 277.8\ \mathrm{ps}\times(0.5+0.10) = 166.7\ \mathrm{ps}. $$
+
+<p>該延遲消耗的相位邊限與頻寬成正比：在穿越頻率 $f_c$ 處，多出的相位落後為
+$360°\,f_c\,T_d$。從連續時間相位邊限 $\mathrm{PM}_{\mathrm{CT}}=52°$ 出發，並拒絕跌破設計地板
+$\mathrm{PM}_{\mathrm{design}}=7°$（第 22 章那道粗糙的邊緣），迴路只能推到落後吃光可用 $45°$ 的那個頻寬：</p>
+
+$$ f_{c,\max} = \frac{\mathrm{PM}_{\mathrm{CT}}-\mathrm{PM}_{\mathrm{design}}}{360°\,T_d}
+   = \frac{52°-7°}{360°\times166.7\ \mathrm{ps}} \approx 750\ \mathrm{MHz}. $$
+
+<p>這就是 $f_c=750\ \mathrm{MHz}$ 的由來。一個<em>純粹</em>的半取樣迴路（$L=0$）會落在
+$f_{\mathrm{ref}}/4 = 900\ \mathrm{MHz}$——取樣牆本身；conv 適度的類比延遲把它拉回 $750\ \mathrm{MHz}$。
+數位架構付的管線延遲稅大得多（$L\ge1.5$），落在約 $f_{\mathrm{ref}}/16$。<strong>所以
+$K_{\mathrm{conv}}=0.618$ 不是你能靠「把迴路開大」就降低的數字：$750\ \mathrm{MHz}$ 已是能穩定運行的
+最快頻寬。</strong>而且它已經舒適地落在 $K=1$ 點之下——解 $K_{\mathrm{conv}}=1$ 得</p>
+
+$$ 0.141\sqrt{\frac{f_0}{f_c}} = 1
+   \;\Longrightarrow\; f_c = \frac{f_0}{16\pi} = \frac{14.4\times10^9}{50.3}
+   \approx 286\ \mathrm{MHz}, $$
+
+<p>它位於 $750\text{-MHz}$ 上限<em>之下</em>，所以傳統迴路的最佳 VCO 抑制舒適地落在 1 以下。
+唯一的問題是，你實際上無法把迴路運行到 $750\ \mathrm{MHz}$——不是因為穩定性，而是因為<em>輸入</em>
+雜訊早在那之前就湧入了。那才是真正的上限，也是本節其餘部分的主題。</p>
 
 <div id="kVsBW" class="chart"></div>
-<p class="figcap"><b>圖 3.2 — </b>$K_{\mathrm{conv}}$ 對迴路頻寬的關係（引擎：<code>PLL.kArch('conv',{fBW:v})</code> 掃描，
-semilog-$x$）。$K\propto f_{\mathrm{BW}}^{-1/2}$，所以降低 $K$ 意味著加寬轉折頻率。標準的
-$f_{\mathrm{BW}}=2\ \mathrm{MHz}$ 點位於 $K=11.97$；$K=1$ 需要
-$f_0/16\pi\approx286\ \mathrm{MHz}$（水平虛線），超出了陰影所示的穩定性上限
-$f_{\mathrm{BW}}\le f_{\mathrm{ref}}/20 = 180\ \mathrm{MHz}$——而且早在撞上這個上限之前，
-輸入雜訊就已經否決了這個做法。</p>
+<p class="figcap"><b>圖 3.2 — </b>$K_{\mathrm{conv}}$ 對頻寬的關係（引擎：<code>PLL.kArch('conv',{fBW:v})</code> 掃描，
+semilog-$x$）。$K\propto f_c^{-1/2}$，所以降低 $K$ 意味著加寬轉折頻率。標記位於迴路的<em>最大穩定頻寬</em>
+$f_c=750\ \mathrm{MHz}$，此處 $K_{\mathrm{conv}}=0.618$——conv 的最佳 VCO 抑制。$K=1$ 早在
+$f_0/16\pi\approx286\ \mathrm{MHz}$ 處就已越過（水平虛線），舒適地落在延遲所限上限之內。
+$750\ \mathrm{MHz}$ 以外的陰影區不可達：取樣＋類比延遲帶來的多餘相位落後會使相位邊限崩潰（§4）。
+你也無法真的把迴路運行到 $750\ \mathrm{MHz}$——輸入雜訊會否決任何超過幾 MHz 的頻寬
+（<a href="17-optimum-bandwidth.zh.html">第 17 頁</a>）——但按慣例，標題 $K$ 就是在這個最大穩定轉折頻率處的
+VCO 抑制值。</p>
 
 <div class="warnbox">
-  <span class="callout-t">頻寬有上限——三個獨立的天花板</span>
-  <p style="margin:.2em 0 0">你會想要持續將 $f_{\mathrm{BW}}$ 往右推以壓低 $K$，但是
-  傳統迴路會撞上硬限制：</p>
+  <span class="callout-t">兩道天花板，依此順序——輸入雜訊先咬，延遲最後</span>
+  <p style="margin:.2em 0 0">標題 $K$ 住在延遲牆上，但你永遠不會把迴路運行在那裡。將 $f_{\mathrm{BW}}$
+  往右推以壓低 $K$，會撞上兩個限制，而在本網站上它們綁住手腳的順序與教科書直覺相反：</p>
   <ul style="margin:.3em 0 0">
-    <li><strong>穩定性／離散時間取樣。</strong>PFD 每個參考週期只更新一次；取樣式的更新
-    表現得像半個週期的延遲，耗掉約
-    $180°\cdot f_{\mathrm{BW}}/f_{\mathrm{ref}}$ 的相位邊限 phase margin——在常用的經驗法則上限
-    $f_{\mathrm{BW}}\le f_{\mathrm{ref}}/20$ 處約為 $9°$。在 $f_{\mathrm{ref}}=3.6\ \mathrm{GHz}$ 時這個上限是
-    $180\ \mathrm{MHz}$——仍然達不到 $K=1$ 所要求的 $286\ \mathrm{MHz}$，不過在這個
-    高參考、低 $N$ 的工作點上，這個上限已不再是真正綁住手腳的限制。下一項才是。</li>
-    <li><strong>輸入雜訊湧入。</strong>$H_{\mathrm{in}}$ 是互補的低通，所以每多一赫茲的額外頻寬
-    都會引入更多參考／PFD／電荷泵雜訊，並被 $N$ 倍放大。本網站的輸入雜訊模型在標準的
-    $2\ \mathrm{MHz}$ 下釘住 $\sigma_{\mathrm{in}}=60\ \mathrm{fs}$，並令其按
-    $\sqrt{f_{\mathrm{BW}}}$ 縮放；在 $180\text{-MHz}$ 上限處，光是這一項就是
-    $60\sqrt{90}\approx569\ \mathrm{fs}$——VCO 殘餘會是漂亮至極的
-    $K=1.26 \Rightarrow \sigma\approx38\ \mathrm{fs}$，但總和 $\approx570\ \mathrm{fs}$ 反而仍然
-    <em>比</em>在 $2\ \mathrm{MHz}$ 時更差。超過最佳頻寬之後，總抖動 jitter 會再次上升
-    （<a href="17-optimum-bandwidth.zh.html">第 17 頁</a>）。</li>
+    <li><strong>輸入雜訊湧入——真正綁住手腳的限制。</strong>$H_{\mathrm{in}}$ 是互補的低通，所以每多一
+    赫茲的額外頻寬都會引入更多參考／PFD／電荷泵雜訊，並被 $N$ 倍放大。本網站的輸入雜訊模型在
+    $2\ \mathrm{MHz}$ 下釘住 $\sigma_{\mathrm{in}}=60\ \mathrm{fs}$，並令其按 $\sqrt{f_{\mathrm{BW}}}$
+    縮放。它增長得很快：在 $\approx12\ \mathrm{MHz}$ 的最佳點，它已等於 VCO 項（各 $146.8\ \mathrm{fs}$），
+    而在 $750\text{-MHz}$ 穩定牆處，它會是毀滅性的 $60\sqrt{375}\approx1162\ \mathrm{fs}$，而 VCO 殘餘
+    僅 $18.5\ \mathrm{fs}$。所以迴路被操作在幾 MHz 處，總抖動在那裡最小化——<em>而非</em>在穩定上限。
+    超過最佳點之後總和會再次上升（<a href="17-optimum-bandwidth.zh.html">第 17 頁</a>）。這就是為什麼
+    操作頻寬（~2 MHz）與決定標題 $K$ 的轉折頻率（750 MHz）是兩個不同的數字。</li>
+    <li><strong>穩定性／延遲——絕對上限。</strong>即使輸入雜訊為零，迴路也無法越過
+    $f_c=750\ \mathrm{MHz}$：每參考週期一次的取樣（半取樣延遲 $T_{\mathrm{ref}}/2$）加上迴路 $L=0.10$
+    的類比延遲，在該頻寬處貢獻 $360°\,f_c\,T_d=45°$ 的多餘相位落後，把連續時間相位邊限從 $52°$ 排乾到
+    $7°$ 地板（§4）。純粹的半取樣迴路可達 $f_{\mathrm{ref}}/4=900\ \mathrm{MHz}$；conv 微小的類比延遲把它
+    拉到 $750\ \mathrm{MHz}$。這正是標題 $K_{\mathrm{conv}}=0.618$ 所報出的轉折頻率——最佳抑制，
+    而非操作點。</li>
     <li><strong>參考 spur。</strong>更寬的迴路會把更多參考邊緣的內容（CP 漣波、位於
-    $f_{\mathrm{ref}}$ 及其諧波處的失配音調）傳遞至輸出端。</li>
+    $f_{\mathrm{ref}}$ 及其諧波處的失配音調）傳遞至輸出端——又一個把操作頻寬壓低的理由。</li>
   </ul>
 </div>
 
 <div class="paper">
   <span class="callout-t">問題咬得最痛的地方（Lee &amp; Wang, JSSC 2009）</span>
   <p style="margin:.2em 0 0">論文中的晶片 A 將 1-GHz 的參考倍頻到 20-GHz 的 VCO，
-  $N=20$。把 §2 與 §3 套到<em>他們的</em>工作點上：輸入雜訊的抬升是
-  $20\log_{10}20\approx26\ \mathrm{dB}$（相對於我們在 $N=4$ 時的 $12.0\ \mathrm{dB}$），穩定性上限
-  $f_{\mathrm{ref}}/20$ 落在 $50\ \mathrm{MHz}$，而 $K=1$ 需要 $f_0/16\pi\approx398\ \mathrm{MHz}$
-  ——差了八倍。這正是他們引入 subharmonic 注入鎖定 injection locking
-  （<a href="08-injection-locked.zh.html">第 8 頁</a>）的情境；我們較溫和的標準工作點
-  用較小的數字呈現同樣的物理。</p>
+  $N=20$。把 §2–§4 套到<em>他們的</em>工作點上：輸入雜訊的抬升是
+  $20\log_{10}20\approx26\ \mathrm{dB}$（相對於我們在 $N=4$ 時的 $12.0\ \mathrm{dB}$）。他們較慢的
+  參考也壓低了延遲牆——當 $T_{\mathrm{ref}}=1\ \mathrm{ns}$ 時，最大穩定頻寬為
+  $(52°-7°)/(360°\cdot0.6\ \mathrm{ns})\approx208\ \mathrm{MHz}$，此處 $K\approx1.38$——而 $K=1$ 需要
+  $f_0/16\pi\approx398\ \mathrm{MHz}$，幾乎是延遲上限的兩倍。在他們的工作點上，傳統迴路<em>連</em>
+  小於 1 的 VCO 抑制都達不到，更別說在 $26\ \mathrm{dB}$ 的輸入抬升下還負擔得起那個頻寬。這正是他們引入
+  subharmonic 注入鎖定 injection locking（<a href="08-injection-locked.zh.html">第 8 頁</a>）的情境；
+  我們較溫和的高參考、低 $N$ 標準工作點讓 conv 舒適地保持在 1 以下（$K=0.618$），並用較小的數字呈現
+  同樣的物理。</p>
 </div>
 
-<p>第二個天花板值得完整的方程式處理，因為它預告了
+<p>輸入雜訊天花板——也就是真正決定你操作點的那一道——值得完整的方程式處理，因為它預告了
 <a href="17-optimum-bandwidth.zh.html">第 17 頁的最佳頻寬分析</a>。把每一項變異數
-對頻寬的依賴關係整理出來：由 §3 可知 VCO 項以 $1/f_{\mathrm{BW}}$ 下降，而透過低通引入的
-輸入參考項則以 $f_{\mathrm{BW}}$ 增長（$\sigma_{\mathrm{in}}\propto\sqrt{f_{\mathrm{BW}}}$）：</p>
+對頻寬的依賴關係整理出來：VCO 項以 $1/f_{\mathrm{BW}}$ 下降（即 §3 那條 $A/f_c$ 的 Lorentzian，
+現在改讀作操作頻寬的函數），而透過低通引入的輸入參考項則以 $f_{\mathrm{BW}}$ 增長
+（$\sigma_{\mathrm{in}}\propto\sqrt{f_{\mathrm{BW}}}$）：</p>
 
 $$ \sigma_{\mathrm{PLL,VCO}}^2 = \frac{A}{f_{\mathrm{BW}}},\qquad
    A = \frac{f_0\,\sigma_{\mathrm{VCO,c2c}}^2}{16\pi},
@@ -351,11 +392,14 @@ $F_{\mathrm{conv}}=\sqrt2(AB)^{1/4}$ 是傳統迴路所能達到的最佳總抖�
   此時 VCO 項與輸入項相等，各為 $146.8\ \mathrm{fs}$。引擎的網格搜尋
   <code>PLL.optimumBW('conv',{})</code> 回傳 $11.6\ \mathrm{MHz}$／$207.6\ \mathrm{fs}$——頻寬與
   解析值相差不到 3%，最小值相同，因為這個最佳點很平坦（把 $f_{\mathrm{BW,opt}}$ 偏離
-  $2\times$ 只讓 $\sigma$ 多付 12%）。在標準釘死的 $f_{\mathrm{BW}}=2\ \mathrm{MHz}$ 下，總抖動為
-  $\sqrt{359^2+60^2}=364\ \mathrm{fs}$，亦即比迴路自身的最佳點高 $1.75\times$——網站仍然把頻寬
-  釘在 $2\ \mathrm{MHz}$，好讓十三種架構的 $K$ 值能夠在同樣條件下比較
-  （<a href="16-fixed-bandwidth.zh.html">第 16 頁</a>）；
-  <a href="17-optimum-bandwidth.zh.html">第 17 頁</a>則為每一種架構同時重新放開頻寬。</p>
+  $2\times$ 只讓 $\sigma$ 多付 12%）。作為參考，在較窄的 $f_{\mathrm{BW}}=2\ \mathrm{MHz}$ 下，光是 VCO
+  殘餘就是 $0.141\sqrt{f_0/2\,\mathrm{MHz}}\cdot30 = 359\ \mathrm{fs}$，總和 $\sqrt{359^2+60^2}=364\ \mathrm{fs}$
+  ——VCO 主導且遠高於最佳點，這正是你為何要加寬到 $\approx12\ \mathrm{MHz}$。注意這個 $359\ \mathrm{fs}$ 是
+  <em>2 MHz 頻寬下</em>的 VCO 項，與標題 VCO 抑制值 $18.5\ \mathrm{fs}$（在 $750\text{-MHz}$ 最大穩定頻寬處量得）
+  是不同的量。<strong>由此一分為二，產生兩張比較表：</strong>固定頻寬表
+  （<a href="16-fixed-bandwidth.zh.html">第 16 頁</a>）在每種架構<em>各自的</em>最大穩定頻寬處比較其 $K$
+  ——即最佳 VCO 抑制排名，conv 落在 $K=0.618$——而 <a href="17-optimum-bandwidth.zh.html">第 17 頁</a>
+  則重新放開頻寬，在每個迴路各自的輸入雜訊最佳點處比較總抖動。</p>
 </div>
 
 <pre><code>import numpy as np
@@ -366,17 +410,18 @@ sin0, fBW0     = 60e-15, 2e6                   # 60 fs input-referred at 2 MHz
 A = f0 * sc2c**2 / (16*np.pi)                  # sigma_vco^2 = A / fBW
 B = sin0**2 / fBW0                             # sigma_in^2  = B * fBW
 
-fBW = np.logspace(np.log10(fref/2000), np.log10(fref/20), 2000)
+fc_max = 750e6                                # latency-limited max stable BW (Td = Tref*0.6)
+fBW = np.logspace(np.log10(fref/2000), np.log10(fc_max), 2000)
 tot = np.sqrt(A/fBW + B*fBW)
 i   = tot.argmin()
 print(f"sweep    : fBW_opt = {fBW[i]/1e6:5.2f} MHz, sigma_min = {tot[i]*1e15:6.1f} fs")
 print(f"analytic : fBW_opt = {np.sqrt(A/B)/1e6:5.2f} MHz, "
       f"sigma_min = {np.sqrt(2)*(A*B)**0.25*1e15:6.1f} fs")
 print(f"canonical: fBW = 2 MHz, sigma_total = {np.sqrt(A/2e6+B*2e6)*1e15:6.1f} fs")
-print(f"at cap   : fBW = {fref/20/1e6:.0f} MHz, vco = {np.sqrt(A/(fref/20))*1e15:5.1f} fs, "
-      f"input = {np.sqrt(B*fref/20)*1e15:6.1f} fs")
+print(f"at wall  : fBW = {fc_max/1e6:.0f} MHz, vco = {np.sqrt(A/fc_max)*1e15:5.1f} fs (headline K), "
+      f"input = {np.sqrt(B*fc_max)*1e15:6.1f} fs (ruinous)")
 # import matplotlib.pyplot as plt; plt.loglog(fBW, tot*1e15); plt.show()
-# prints 11.97 MHz / 207.6 fs optimum; 364.0 fs at 2 MHz; 569.2 fs of input noise at the 180-MHz cap</code></pre>
+# prints 11.97 MHz / 207.6 fs optimum; 364.0 fs at 2 MHz; at the 750-MHz wall vco=18.5 fs but input=1162 fs</code></pre>
 
 <h2>5. 最終答案：傳統 PLL 卡片</h2>
 <div class="key">
@@ -384,17 +429,19 @@ print(f"at cap   : fBW = {fref/20/1e6:.0f} MHz, vco = {np.sqrt(A/(fref/20))*1e15
   <div class="tablewrap">
   <table>
     <tbody>
-      <tr><th>固定頻寬下的 $K_{\mathrm{arch}}$</th>
-          <td>$K_{\mathrm{conv}}=0.141\sqrt{f_0/f_{\mathrm{BW}}}$ ≈ <strong>11.97</strong>（標準工作點；
-          一顆 $30\text{-fs}$ 的 VCO 給出 $\sigma_{\mathrm{PLL,VCO}} = 359\ \mathrm{fs}$）——即 $1.00$ 的基準。</td></tr>
+      <tr><th>最大穩定頻寬下的 $K_{\mathrm{arch}}$</th>
+          <td>$K_{\mathrm{conv}}=0.141\sqrt{f_0/f_c}$ ≈ <strong>0.618</strong>，於延遲所限轉折頻率
+          $f_c=750\ \mathrm{MHz}$（一顆 $30\text{-fs}$ 的 VCO 給出 $\sigma_{\mathrm{PLL,VCO}} = 18.5\ \mathrm{fs}$）
+          ——最佳 VCO 抑制；與 SSPLL 並列，相對於 casc 冠軍（$0.437$）屬中段。</td></tr>
       <tr><th>最佳頻寬下的 $F_{\mathrm{arch}}$</th>
           <td>$F_{\mathrm{conv}}=\sqrt2\,(AB)^{1/4}\sim(\sigma_{\mathrm{VCO,c2c}}\,\sigma_{\mathrm{in}})^{1/2}$，於
-          $f_{\mathrm{BW,opt}}=\sqrt{A/B}$——此處數值為 $207.6\ \mathrm{fs}$，位於 $11.97\ \mathrm{MHz}$。</td></tr>
+          $f_{\mathrm{BW,opt}}=\sqrt{A/B}$——此處數值為 $207.6\ \mathrm{fs}$，位於 $11.97\ \mathrm{MHz}$
+          （十三種架構中總抖動最差——一個旋鈕服侍兩個主人）。</td></tr>
       <tr><th>是否直接降低 VCO 敏感度？</th>
           <td><span class="tag bad">兩者皆否</span>——它就是基準：既沒有 VCO 轉折頻率的延伸，也沒有迴路本身以外的輸入雜訊降低。</td></tr>
       <tr><th>主要代價</th>
-          <td>高 $f_0$ 時 VCO 雜訊主導；$f_{\mathrm{BW}}$ 受穩定性
-          （此處為 $f_{\mathrm{ref}}/20 = 180\ \mathrm{MHz}$）封頂，而且更早就被輸入雜訊封頂。</td></tr>
+          <td>一個旋鈕（$f_{\mathrm{BW}}$）同時服侍兩個雜訊源；VCO 抑制轉折頻率被延遲硬性封頂於
+          $f_c=750\ \mathrm{MHz}$，而可用的操作頻寬被輸入雜訊釘在遠低之處（~2 MHz），所以總抖動始終是全場最差。</td></tr>
       <tr><th>最佳適用情境</th>
           <td>低 $f_0$／中等 $N$，且沒有任何特定雜訊源主導。</td></tr>
     </tbody>
@@ -404,23 +451,26 @@ print(f"at cap   : fBW = {fref/20/1e6:.0f} MHz, vco = {np.sqrt(A/(fref/20))*1e15
 
 <div class="note">
   <span class="callout-t">要記住的一句話</span>
-  <p style="margin:.2em 0 0"><strong>降低 $K$ 意味著加寬有效的 VCO 抑制轉折頻率 $f_c$。</strong>
-  傳統迴路只能藉由提高 $f_{\mathrm{BW}}$ 來加寬 $f_c$，而 $f_{\mathrm{BW}}$ 受穩定性與
-  輸入雜訊封頂。其他每一種架構都是一種<em>不必</em>繳這筆頻寬稅就能加寬 $f_c$ 的
-  方法——feedforward 與快速修正會把轉折頻率倍乘（$\times(1{+}A_{\mathrm{ff}})=8\ \mathrm{MHz}$、
-  $\times(1{+}\beta_{\mathrm{fpec}})=10\ \mathrm{MHz}$，把 $K$ 減半或再好一些），MDLL 以重置速率
-  $f_{\mathrm{ref}}=3.6\ \mathrm{GHz}$ 取而代之（$K=1.00$，比傳統低約 $12\times$），注入鎖定
-  injection locking 則以鎖定範圍 lock range $f_L = 90.7\ \mathrm{MHz} \approx 45\,f_{\mathrm{BW}}$
-  取而代之（$K=1.78$，低約 $6.7\times$），而 <a href="09-fir-fractional-n.zh.html">FIR</a> 與
-  <a href="10-dtc-fractional-n.zh.html">DTC fractional-N</a> 迴路藉由消除／濾除 ΔΣ 雜訊，讓迴路本身能跑到
-  $f_{\mathrm{REF}}/4 = 900\ \mathrm{MHz}$（$K=0.564$，低約 $21\times$），而
-  <a href="11-reference-oversampling.zh.html">參考超取樣 reference oversampling</a> 則以平均 PD 雜訊
-  來突破頻寬天花板。另有三種以分裂轉折頻率或更換偵測器取勝：
-  <a href="14-cascaded.zh.html">串接 PLL cascaded</a> 藉由把 $N$ 分到兩個迴路來抬高轉折頻率（寬 $\times N_1$ 倍）、
-  <a href="12-adpll.zh.html">全數位 PLL all-digital</a> 以 TDC 量化雜訊換掉 CP 雜訊、而
-  <a href="13-bbpll.zh.html">bang-bang PLL</a> 則使用 1-bit 偵測器。在這個低 $N$ 的標準工作點上，離散修正型架構
-  不是邊際上的小贏——而是一個數量級；傳統迴路與另外四個固定頻寬的輸入側迴路
-  （conv/sspll/ospll/adpll/bbpll）並列於 $K=11.97$，所以致勝之處只在於移動轉折頻率。</p>
+  <p style="margin:.2em 0 0"><strong>降低 $K$ 意味著加寬有效的 VCO 抑制轉折頻率 $f_c$，而 $f_c$ 是每個迴路
+  延遲所限的最大穩定頻寬——由迴路能多快地以最少延遲取樣並修正所決定。</strong>傳統迴路坐在
+  $f_c=750\ \mathrm{MHz}$（$K=0.618$），即一道半取樣牆（純粹迴路為 $f_{\mathrm{ref}}/4=900\ \mathrm{MHz}$）
+  被它 $L=0.10$ 的類比延遲稍微拉回。其他每一種架構都在移動這個轉折頻率。兩個類比 feedforward 迴路藉由
+  削減自身延遲把牆往外推：<a href="06-fpec.zh.html">FPEC</a> 不加延遲（$L=0$、$f_c=900\ \mathrm{MHz}$、
+  $K=0.564$），<a href="05-afpll.zh.html">AFPLL</a> 幾乎追平（$L=0.05$、$818\ \mathrm{MHz}$、$K=0.592$）。
+  <a href="14-cascaded.zh.html">串接 PLL</a> 是<strong>冠軍</strong>——它在中頻 $f_{\mathrm{int}}=N_1 f_{\mathrm{ref}}$
+  取樣，所以半取樣延遲是所有架構中最短的，把牆抬到 $1500\ \mathrm{MHz}$（$K=0.437$）。
+  <a href="11-reference-oversampling.zh.html">參考超取樣</a> 緊跟在純類比之後（$692\ \mathrm{MHz}$、$K=0.643$）。
+  MDLL 則完全跳出分頻迴路的圖像：它的重置每個參考邊緣重新對齊 VCO，所以轉折頻率是重置速率
+  $f_{\mathrm{ref}}=3.6\ \mathrm{GHz}$（$K=1.00$）；注入鎖定在鎖定範圍 $f_L=91\ \mathrm{MHz}$ 修正（$K=1.78$）；
+  而 <a href="15-ilcm.zh.html">校正型 ILCM</a> 在倍頻器鎖定範圍 $2f_L=181\ \mathrm{MHz}$ 修正（$K=1.26$）。
+  <strong>數位</strong>迴路付的管線延遲稅會壓低它們的牆並<em>抬高</em> $K$：
+  <a href="09-fir-fractional-n.zh.html">FIR</a>（$L=0.90$、$321\ \mathrm{MHz}$、$K=0.944$）與
+  <a href="10-dtc-fractional-n.zh.html">DTC fractional-N</a>（$L=1.50$、$225\ \mathrm{MHz}$、$K=1.13$）迴路
+  失去了它們曾經擁有的 VCO 冠軍——ΔΣ 量化消除在迴路／VCO 軸上買<em>不到</em>任何東西；它們的價值在於相位
+  調變與輸入雜訊／spur 消除，那在最佳點才顯現（第 17 頁）。<a href="12-adpll.zh.html">全數位</a>（$K=1.13$）與
+  <a href="13-bbpll.zh.html">bang-bang</a>（$K=1.16$）迴路並列其旁。所以在這條固定頻寬的 VCO 抑制軸上，
+  傳統迴路屬中段——它與 SSPLL 並列於 $K=0.618$——而真正的分布從 casc 的 $0.437$ 一路到 injpll 的 $1.78$，
+  完全由取樣速率與管線延遲所驅動。</p>
 </div>
 
 <p>下一步：<a href="04-sspll.zh.html">SSPLL</a> 攻擊的是這個取捨的<em>輸入</em>側——
@@ -455,52 +505,64 @@ print(f"at cap   : fBW = {fref/20/1e6:.0f} MHz, vco = {np.sqrt(A/(fref/20))*1e15
       line: { color: C.conv, width: 2.4 }
     }
   ];
+  var fcConv = PLL.fcArch('conv', {});       // max stable BW corner (750 MHz), engine SPEC §3.1
   PLLCharts.plot('convPN', convTraces, {
     x: { type: 'log', title: 'offset frequency  f  [Hz]' },
     y: { title: 'L(f)  [dBc/Hz]' },
     legendH: true,
-    shapes: [PLLCharts.vline(Math.log10(P.fBW), C.conv)],
-    annotations: [PLLCharts.ann(Math.log10(P.fBW), 0.06,
-      'f_BW = f_c = ' + (P.fBW / 1e6) + ' MHz', C.conv)]
+    shapes: [PLLCharts.vline(Math.log10(fcConv), C.conv)],
+    annotations: [PLLCharts.ann(Math.log10(fcConv), 0.06,
+      'f_c = ' + (fcConv / 1e6).toFixed(0) + ' MHz (max stable BW)', C.conv)]
   });
 
-  // ---- (b) kVsBW: K_conv vs loop bandwidth, semilog-x ----
+  // ---- (b) kVsBW: K_conv = 0.141·√(f0/f_c) vs the corner f_c, semilog-x ----
+  // (kArch('conv') now returns K at the fixed max-stable-BW corner, so sweep the master
+  //  formula directly over the corner f_c using the engine's C_HP and f0 — engine-driven.)
   var fbw = [], kv = [], np = 90, lo = 2e5, hi = 2e9;
   for (var i = 0; i < np; i++) {
     var v = lo * Math.pow(hi / lo, i / (np - 1));
     fbw.push(v);
-    kv.push(PLL.kArch('conv', { fBW: v }));
+    kv.push(PLL.C_HP * Math.sqrt(P.f0 / v));
   }
-  var fCap = P.fref / 20;                    // stability cap f_ref/20 = 180 MHz
-  var kAtPoint = PLL.kArch('conv', {});      // 11.97 at canonical fBW
-  var fK1 = P.f0 / (16 * Math.PI);           // bandwidth where K = 1 (≈286 MHz)
+  var fWall = fcConv;                          // latency-limited max stable BW (750 MHz)
+  var fBare = P.fref / 4;                       // bare half-sample wall (f_ref/4 = 900 MHz)
+  var kAtWall = PLL.kArch('conv', {});          // 0.618 at the max stable BW corner
+  var fK1 = P.f0 / (16 * Math.PI);              // bandwidth where K = 1 (≈286 MHz)
   var kTraces = [
     {
-      x: fbw, y: kv, mode: 'lines', name: 'K_conv = 0.141·√(f0/f_BW)',
+      x: fbw, y: kv, mode: 'lines', name: 'K_conv = 0.141·√(f0/f_c)',
       line: { color: C.conv, width: 2.4 }
     },
     {
-      x: [P.fBW], y: [kAtPoint], mode: 'markers',
-      name: 'canonical: f_BW = ' + (P.fBW / 1e6) + ' MHz, K = ' + kAtPoint.toFixed(2),
+      x: [P.fBW], y: [PLL.C_HP * Math.sqrt(P.f0 / P.fBW)], mode: 'markers',
+      name: 'operating BW ≈ ' + (P.fBW / 1e6) + ' MHz (input-noise optimum, not the K corner)',
+      marker: { color: PLLCharts.DIM, size: 8, symbol: 'circle-open', line: { width: 1.6 } }
+    },
+    {
+      x: [fWall], y: [kAtWall], mode: 'markers',
+      name: 'max stable BW = ' + (fWall / 1e6).toFixed(0) + ' MHz, K = ' + kAtWall.toFixed(3),
       marker: { color: C.conv, size: 9, line: { color: '#e6edf3', width: 1 } }
     }
   ];
   PLLCharts.plot('kVsBW', kTraces, {
-    x: { type: 'log', title: 'loop bandwidth  f_BW  [Hz]' },
+    x: { type: 'log', title: 'bandwidth  f_c  [Hz]' },
     y: { title: 'K_conv  =  σ_PLL,VCO / σ_VCO,c2c' },
     legendH: true,
     shapes: [
-      { type: 'rect', xref: 'x', yref: 'paper', x0: Math.log10(fCap), x1: Math.log10(hi), y0: 0, y1: 1,
+      { type: 'rect', xref: 'x', yref: 'paper', x0: Math.log10(fWall), x1: Math.log10(hi), y0: 0, y1: 1,
         fillcolor: 'rgba(255,126,182,.06)', line: { width: 0 } },
       { type: 'line', xref: 'paper', x0: 0, x1: 1, yref: 'y', y0: 1, y1: 1,
         line: { color: PLLCharts.DIM, width: 1, dash: 'dot' } },
-      PLLCharts.vline(Math.log10(fCap), C.injpll),
-      PLLCharts.vline(Math.log10(P.fBW), C.conv)
+      PLLCharts.vline(Math.log10(fBare), PLLCharts.DIM, 'dot'),
+      PLLCharts.vline(Math.log10(fWall), C.injpll),
+      PLLCharts.vline(Math.log10(P.fBW), PLLCharts.DIM, 'dot')
     ],
     annotations: [
-      PLLCharts.ann(Math.log10(fCap), 0.9,
-        'stability cap  f_ref/20 = ' + (fCap / 1e6).toFixed(0) + ' MHz', C.injpll),
-      PLLCharts.ann(Math.log10(P.fBW), 0.5, 'K = ' + kAtPoint.toFixed(2), C.conv),
+      PLLCharts.ann(Math.log10(fWall), 0.9,
+        'max stable BW  f_c = ' + (fWall / 1e6).toFixed(0) + ' MHz', C.injpll),
+      PLLCharts.ann(Math.log10(fBare), 0.74,
+        'bare wall f_ref/4 = ' + (fBare / 1e6).toFixed(0) + ' MHz', PLLCharts.DIM),
+      PLLCharts.ann(Math.log10(fWall), 0.42, 'K = ' + kAtWall.toFixed(3), C.conv),
       PLLCharts.ann(Math.log10(fK1), 0.16,
         'K = 1 at ' + (fK1 / 1e6).toFixed(0) + ' MHz', PLLCharts.DIM)
     ]

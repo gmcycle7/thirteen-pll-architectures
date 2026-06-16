@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="FIR-filtered fractional-N PLL deep dive (Kong & Razavi 2018 JSSC) at the canonical 14.4-GHz, N=4 point: the ΔΣ bandwidth trap, the VCO-clocked 35-tap FIR, BW = 0.25 f_REF, K = 0.564 (16.9 fs), the 13.28-GHz fractional payoff, and the honest f_REF caveat.">
+<meta name="description" content="FIR-filtered fractional-N PLL deep dive (Kong & Razavi 2018 JSSC) at the canonical 14.4-GHz, N=4 point: the ΔΣ bandwidth trap, the VCO-clocked 35-tap FIR, the latency-limited max stable bandwidth, K = 0.944 (28.3 fs), the 13.28-GHz fractional payoff, and why the quantization fix buys input-noise — not loop-bandwidth — credit.">
 <link rel="icon" href="favicon.svg">
 <title>FIR Fractional-N PLL Deep Dive — Kong &amp; Razavi 2018 | Thirteen PLL Architectures</title>
 <link rel="stylesheet" href="vendor/katex/katex.min.css">
@@ -21,9 +21,13 @@ its divider with a ΔΣ modulator so the output can sit at a <b>non-integer</b> 
 $f_{\mathrm{REF}}$ — fractional synthesis, which only this and its cancel-twin (the DTC fractional-N
 PLL of <a href="10-dtc-fractional-n.html">Page 10</a>) can do — and then it removes
 the thing that normally strangles every fractional-N loop, the ΔΣ quantization noise, with a 35-tap
-digital FIR filter. With that noise gone, the loop bandwidth runs out to $f_{\mathrm{REF}}/4$ and
-crushes the VCO noise along the way: the widest suppression corner, and — tied with that DTC twin —
-the smallest fixed-bandwidth $K$ of all thirteen.</p>
+digital FIR filter. But that filter is the catch: it is a long, VCO-clocked delay line, and the
+latency it injects ($L=0.90\,T_{\mathrm{REF}}$, the longest of any loop here) drops the
+<b>maximum stable bandwidth</b> to ≈321 MHz — well short of the $f_{\mathrm{REF}}/4$ a bare
+half-sample loop could reach. So the FIR removes ΔΣ noise but buys <em>no</em> extra VCO-suppression
+bandwidth: its fixed-bandwidth $K=0.944$ lands <b>mid-pack</b>, not at the front. The quantization
+fix is an <em>input-noise / spur</em> tool, and firfn's real value is divider phase-modulation plus
+low spurs — paid back at the optimum bandwidth (§8), where it is still strong (67.5 fs).</p>
 
 <div class="paper">
   <span class="callout-t">The paper</span>
@@ -95,7 +99,7 @@ set by the $(1,-2,1)$ coefficients of $(1-z^{-1})^2$:</p>
 $$ \sigma_x=\sqrt{1^2+2^2+1^2}\,\sigma_q\,T_{\mathrm{vco}}
    =\sqrt{\tfrac{6}{12}}\;T_{\mathrm{vco}}=0.707\,T_{\mathrm{vco}}, $$
 <p>which at $T_{\mathrm{vco}}=1/13.28\,\mathrm{GHz}=75.3$ ps is <b>53.3&nbsp;ps RMS</b> — three
-decades above the 16.9-fs VCO budget this architecture is chasing. Second, the spectrum is shaped as
+decades above the 28.3-fs VCO budget this architecture is chasing. Second, the spectrum is shaped as
 $S_x(f)\propto|2\sin(\pi f/f_{\mathrm{REF}})|^4$: a fourth-power rise that <b>peaks at
 $f_{\mathrm{REF}}/2$</b> (the simulation puts 92.5% of the power in the top octave
 $f_{\mathrm{REF}}/4$–$f_{\mathrm{REF}}/2$). This noise enters where reference phase noise enters, so
@@ -117,9 +121,13 @@ directions, and the gap is two and a half orders of magnitude.</p>
     <li><b>What the cap costs:</b> at $f_{\mathrm{BW}}=2.52$ MHz the master formula gives
         $K=0.141\sqrt{14.4\times10^9/2.52\times10^6}=0.141\times75.6=10.7$, i.e.
         $\sigma_{\mathrm{PLL,VCO}}=10.7\times30=320$ fs of VCO jitter.</li>
-    <li><b>What the VCO wants:</b> a corner near $f_{\mathrm{REF}}/4=900$ MHz — $357\times$ above the
-        cap — where the same formula gives $K=0.564$ and <b>16.9 fs</b> (§5). The FIR's job is to make
-        that legal.</li>
+    <li><b>What the FIR unlocks — and what it does not:</b> the FIR lifts the ΔΣ ceiling, so the loop
+        is now limited only by its own <em>latency</em>. But the FIR delay line is the longest latency
+        of any loop here ($L=0.90\,T_{\mathrm{REF}}$), so the maximum stable bandwidth lands at only
+        <b>321 MHz</b> — not the $f_{\mathrm{REF}}/4=900$ MHz a bare half-sample loop reaches. There
+        the master formula gives $K=0.141\sqrt{14.4\times10^9/321\times10^6}=0.944$ and <b>28.3 fs</b>
+        (§5). Lifting the ΔΣ cap buys fractional synthesis and clean spurs — but, because the latency
+        wall bites first, it buys <em>no</em> extra VCO-suppression bandwidth.</li>
   </ul>
 </div>
 
@@ -152,18 +160,24 @@ inside the loop normally <em>is</em> the bandwidth limit. The resolution is the 
 in the paper:</p>
 
 <div class="key">
-  <span class="callout-t">Why the FIR does not limit the loop bandwidth</span>
+  <span class="callout-t">Why the FIR does not <em>frequency-shape</em> the loop — but still adds latency</span>
   The FIR's delay line is built from flip-flops <b>clocked by the VCO itself</b>. A perturbation in
   VCO phase shifts the clock of every flip-flop simultaneously, so it propagates straight through the
   delay line and appears at the phase detector <em>unfiltered</em> — from the VCO's point of view the
-  FIR is transparent. Only the ΔΣ phase pattern riding on the divider's <em>data</em> edges is averaged
-  across the 35 taps. <b>ΔΣ-noise rejection and loop bandwidth become independent knobs</b>: 62 dB of
-  suppression at $f_{\mathrm{REF}}/2$, and a loop free to run to $f_{\mathrm{REF}}/4$. The clock choice
-  is forced, too: clocking the line at $f_{\mathrm{REF}}$ would decouple it from the loop entirely (a
-  reference-clocked flip-flop output carries no feedback information — the loop cannot lock), and even
-  $f_{\mathrm{VCO}}/2$ would truncate the $\pm T_{\mathrm{vco}}$-quantized phase jumps to a
-  $2T_{\mathrm{vco}}$ grid, folding ΔΣ noise to baseband. Full-rate VCO clocking is the one choice
-  that filters the right signal and not the loop.
+  FIR adds no low-pass pole. Only the ΔΣ phase pattern riding on the divider's <em>data</em> edges is
+  averaged across the 35 taps. <b>ΔΣ-noise rejection and loop bandwidth are independent knobs in
+  frequency shape</b>: 62 dB of suppression at $f_{\mathrm{REF}}/2$ without inserting a loop pole.
+  What the delay line cannot avoid, though, is <em>pure delay</em>: the feedback edge the phase
+  detector compares is a sample that propagated through ≈34 unit delays, so the loop's correction
+  arrives late. That latency — $L\approx0.90\,T_{\mathrm{REF}}$, the longest of any architecture here
+  — is exactly what caps the <b>maximum stable bandwidth</b> at ≈321 MHz (it erodes phase margin and
+  grows closed-loop peaking; see <a href="23-latency-peaking.html">Chapter 23</a>). So the FIR frees
+  the loop from the ΔΣ ceiling but hands it a latency wall instead. The clock choice is still forced:
+  clocking the line at $f_{\mathrm{REF}}$ would decouple it from the loop entirely (a reference-clocked
+  flip-flop output carries no feedback information — the loop cannot lock), and even $f_{\mathrm{VCO}}/2$
+  would truncate the $\pm T_{\mathrm{vco}}$-quantized phase jumps to a $2T_{\mathrm{vco}}$ grid, folding
+  ΔΣ noise to baseband. Full-rate VCO clocking is the one choice that filters the right signal — but it
+  cannot filter away its own propagation delay.
 </div>
 
 <h2>4. A phase-domain FIR from XOR detectors and resistors</h2>
@@ -247,41 +261,48 @@ dotted line of Fig.&nbsp;9.1 and the floor term in §8.</p>
 
 <h2>5. Where it sits in the master formula</h2>
 <p>Strip the implementation away and what remains is precisely this site's spine. With the ΔΣ
-constraint lifted, the loop bandwidth rises until the <em>next</em> limit bites. It is not the
-classical $f_{\mathrm{REF}}/20$ stability rule — the XOR PD plus master–slave sampling filter (MSSF),
-inherited from the same group's integer-N work, keep a sampled loop well-behaved far beyond it — but
-ΔΣ peaking at the loop edge: at $f_{\mathrm{BW}}=f_{\mathrm{REF}}/2$ the output shows 7&nbsp;dB of
-peaking even with the FIR, so the paper backs the PD gain $K_{\mathrm{PD}}$ off until</p>
-$$ f_{c,\mathrm{firfn}} \;=\; f_{\mathrm{BW}} \;\approx\; \tfrac14 f_{\mathrm{REF}}
-   \;=\;900\ \mathrm{MHz}\ \text{at the canonical point}. $$
-<p>The VCO sees the same first-order high-pass as in every loop architecture, only with this far wider
-corner. Integrating the free-running random walk (<a href="02-c2c-to-phase-noise.html">Page 2</a>:
+constraint lifted, the loop bandwidth rises until the <em>next</em> limit bites — and that next limit
+is <b>loop latency</b>. Every once-per-reference loop already carries a half-sample delay
+($T_{\mathrm{REF}}/2$); on top of it the FIR delay line adds its own propagation, for a total
+$T_d=T_{\mathrm{REF}}(0.5+L)$ with $L=0.90$ — the largest latency on this site. The maximum stable
+bandwidth follows the site's latency wall, $f_{c,\mathrm{max}}=(\mathrm{PM_{CT}}-\mathrm{PM_{design}})
+/(360\,T_d)=(52^\circ-7^\circ)/(360\,T_d)$ (<a href="23-latency-peaking.html">Chapter 23</a>): excess
+phase lag erodes phase margin, grows closed-loop peaking, and forces $K_{\mathrm{PD}}$ down until</p>
+$$ f_{c,\mathrm{firfn}} \;=\; f_{c,\mathrm{max}} \;=\;\frac{45^\circ}{360\,T_{\mathrm{REF}}(0.5+0.90)}
+   \;\approx\;321\ \mathrm{MHz}\ \text{at the canonical point}. $$
+<p>This is well short of the $f_{\mathrm{REF}}/4=900$ MHz a bare half-sample loop ($L=0$) would reach:
+the FIR's quantization handling buys <em>nothing</em> on the loop/VCO axis, because the loop edge is
+set by delay, not by ΔΣ noise. The VCO sees the same first-order high-pass as in every loop
+architecture, only with this latency-set corner. Integrating the free-running random walk
+(<a href="02-c2c-to-phase-noise.html">Page 2</a>:
 $S_{x,\mathrm{VCO}}(f)=D/(2\pi f)^2$, $D=\tfrac12\sigma_{\mathrm{VCO,c2c}}^2 f_0$) against
 $|H_{\mathrm{hp}}|^2$ with $\int_0^\infty df/(f^2+f_c^2)=\pi/2f_c$:</p>
 $$ \sigma_{\mathrm{PLL,VCO}}^2=\int_0^\infty\frac{f^2}{f^2+f_c^2}\cdot\frac{D}{(2\pi f)^2}\,df
    =\frac{D}{8\pi f_c}=\frac{\sigma_{\mathrm{VCO,c2c}}^2\,f_0}{16\pi f_c}, $$
 $$ \boxed{\;\sigma_{\mathrm{PLL,VCO,firfn}}=K_{\mathrm{firfn}}\,\sigma_{\mathrm{VCO,c2c}},\qquad
-   K_{\mathrm{firfn}}=\frac{1}{\sqrt{16\pi}}\sqrt{\frac{f_0}{f_{\mathrm{REF}}/4}}
-   =0.141\sqrt{16}=0.564\;} $$
-<p>— the lowest $K$ of the thirteen (tied with the DTC fractional-N PLL,
-<a href="10-dtc-fractional-n.html">Page 10</a>, which reaches the same $f_{\mathrm{REF}}/4$ corner by
-cancelling the ΔΣ noise rather than filtering it; the cascaded PLL's 0.892 is the next-lowest, just
-above the fractional-N pair). Note what did <em>not</em> change: the $\sqrt{f_0/f_c}$ scaling law
-is untouched. The FIR wins by brute placement of $f_c$, not by new physics in the VCO path.</p>
+   K_{\mathrm{firfn}}=\frac{1}{\sqrt{16\pi}}\sqrt{\frac{f_0}{f_{c,\mathrm{firfn}}}}
+   =0.141\sqrt{\frac{14.4\,\mathrm{GHz}}{321\,\mathrm{MHz}}}=0.944\;} $$
+<p>— a <em>mid-pack</em> $K$, not the lowest of the thirteen. The fixed-BW VCO-suppression crown now
+belongs to the cascaded PLL ($K=0.437$, <a href="14-cascaded.html">Page 14</a>), which samples at the
+intermediate frequency with the least delay; the low-latency analog feedforward loops (FPEC 0.564,
+AFPLL 0.592) and the plain analog loops (conv = sspll 0.618, ospll 0.643) all beat firfn's 0.944,
+which sits with the other <em>digital</em> loops that pay a pipeline-latency tax (dtcqnc = adpll 1.128,
+bbpll 1.156). Note what did <em>not</em> change: the $\sqrt{f_0/f_c}$ scaling law is untouched. The
+only thing that moved is $f_c$ — and latency, not ΔΣ noise, is what places it.</p>
 
 <div class="note">
   <span class="callout-t">WORKED EXAMPLE — $K_{\mathrm{firfn}}$ at the canonical point, three ways</span>
   <ul style="margin:.2em 0 0">
-    <li><b>Master formula:</b> $f_0/(f_{\mathrm{REF}}/4)=14.4\times10^9/900\times10^6=16$, so
-        $K=0.141\sqrt{16}=0.141\times4=\mathbf{0.564}$ and
-        $\sigma_{\mathrm{PLL,VCO,firfn}}=0.564\times30=\mathbf{16.9}$ <b>fs</b>.</li>
+    <li><b>Master formula:</b> $f_0/f_{c,\mathrm{firfn}}=14.4\times10^9/321\times10^6=44.9$, so
+        $K=0.141\sqrt{44.9}=0.141\times6.70=\mathbf{0.944}$ and
+        $\sigma_{\mathrm{PLL,VCO,firfn}}=0.944\times30=\mathbf{28.3}$ <b>fs</b>.</li>
     <li><b>Direct integral:</b> $\sigma^2=D/(8\pi f_c)
-        =6.48\times10^{-18}/(8\pi\times9\times10^8)=2.86\times10^{-28}\ \mathrm{s^2}$ →
-        $\sigma=16.9$ fs. Same number; the snippet below reproduces it numerically.</li>
+        =6.48\times10^{-18}/(8\pi\times3.21\times10^8)=8.03\times10^{-28}\ \mathrm{s^2}$ →
+        $\sigma=28.3$ fs. Same number; the snippet below reproduces it numerically.</li>
     <li><b>Against conventional:</b> $K_{\mathrm{conv}}=0.141\sqrt{14.4\times10^9/2\times10^6}=11.97$
-        (359 fs), so $K_{\mathrm{firfn}}/K_{\mathrm{conv}}=\mathbf{0.047}$ — a <b>21.2×</b> reduction
+        (359 fs), so $K_{\mathrm{firfn}}/K_{\mathrm{conv}}=\mathbf{0.079}$ — a <b>12.7×</b> reduction
         of the VCO contribution at the canonical comparison, equivalently
-        $\sqrt{900\,\mathrm{MHz}/2\,\mathrm{MHz}}=21.2$, the square root of the corner ratio.</li>
+        $\sqrt{321\,\mathrm{MHz}/2\,\mathrm{MHz}}=12.7$, the square root of the corner ratio.</li>
   </ul>
 </div>
 
@@ -289,17 +310,20 @@ is untouched. The FIR wins by brute placement of $f_c$, not by new physics in th
 # K_firfn: closed form vs numerical integral, then the optimum-bandwidth point
 f0, fref, fBW = 14.4e9, 3.6e9, 2e6
 sig_c2c, sig_in = 30e-15, 60e-15
-fc = 0.25*fref                             # FIR-enabled corner, 900 MHz
+L_firfn = 0.90                             # FIR delay-line latency (T_REF units), longest here
+Td = (0.5 + L_firfn)/fref                  # total loop delay = T_REF*(0.5+L)
+fc = (52 - 7)/(360*Td)                     # latency-limited max stable BW = 321 MHz (Ch.23)
 D  = 0.5*sig_c2c**2*f0                     # diffusion rate, 6.48e-18 s^2/s
 f  = np.logspace(2, 13, 600001)            # 100 Hz .. 10 THz (wide corner needs the tail)
 var = np.trapezoid(f**2/(f**2 + fc**2) * D/(2*np.pi*f)**2, f)   # (np.trapz on NumPy &lt; 2)
-print(f"K closed form : 0.141*sqrt(f0/(0.25*fref)) = {np.sqrt(f0/(16*np.pi*fc)):.4f}"
+print(f"latency wall  : f_c = {fc/1e6:.0f} MHz  (L={L_firfn}, vs bare half-sample f_REF/4 = 900 MHz)")
+print(f"K closed form : 0.141*sqrt(f0/fc) = {np.sqrt(f0/(16*np.pi*fc)):.4f}"
       f" -&gt; sigma = {np.sqrt(f0/(16*np.pi*fc))*sig_c2c*1e15:.1f} fs")
-print(f"K numerical   : {np.sqrt(var)/sig_c2c:.4f}   (engine PLL.kArch('firfn') = 0.5642)")
+print(f"K numerical   : {np.sqrt(var)/sig_c2c:.4f}   (engine PLL.kArch('firfn') = 0.9438)")
 print(f"K conventional: {np.sqrt(f0/(16*np.pi*fBW)):.2f} at f_BW = 2 MHz"
       f"  (ratio {np.sqrt(fBW/fc):.4f})")
 print(f"K paper-native: {np.sqrt(2.4e9/(16*np.pi*0.25*22.6e6)):.2f}"
-      f"  (2.4 GHz out, 22.6-MHz ref)")
+      f"  (2.4 GHz out, 22.6-MHz ref, paper's measured BW = f_REF/4)")
 # optimum bandwidth with input noise and the residual DSM floor (SPEC sec. 10)
 A = f0*sig_c2c**2/(16*np.pi)               # VCO term      sigma_VCO^2 = A/f_BW
 B = sig_in**2/fBW                          # input term    sigma_in^2  = B*f_BW
@@ -311,32 +335,36 @@ print(f"f_BW,opt      : {fopt/1e6:.1f} MHz = f_REF/{fref/fopt:.1f}"
       f"   (engine grid: 116.4 MHz)")
 print(f"sigma_total,min: {smin*1e15:.1f} fs   (engine grid: 67.5 fs)")
 print(f"vs ilcm 45.9 fs, injpll 59.4 fs, mdll 64.3 fs at their optima -&gt; firfn is NOT the optimum-BW winner")
-# prints: K = 0.5642 (closed) = 0.5642 (numerical) -&gt; 16.9 fs ;  K_conv = 11.97 (ratio 0.0471)
+# prints: f_c = 321 MHz ;  K = 0.9438 (closed) = 0.9438 (numerical) -&gt; 28.3 fs ;  K_conv = 11.97 (ratio 0.0789)
 #         K paper-native = 2.91 ;  f_BW,opt = 119.7 MHz = f_REF/30.1 ;  sigma_min = 67.5 fs
 </code></pre>
 
 <div class="warnbox">
-  <span class="callout-t">Read $K=0.564$ honestly — it rides on $f_{\mathrm{REF}}$</span>
-  <p style="margin:.2em 0 0">The 900-MHz corner exists only because this site's canonical reference is
-  an aggressive 3.6&nbsp;GHz. That is an <em>extreme extrapolation</em> of the paper's demonstrated
-  scaling: at its <b>native</b> point (2.4&nbsp;GHz out, $f_{\mathrm{REF}}=22.6$ MHz) the same
-  $0.25f_{\mathrm{REF}}$ rule gives a 5.65-MHz corner — matching the measured 5.6-MHz bandwidth — and
-  $K=0.141\sqrt{2.4\times10^9/5.65\times10^6}=\mathbf{2.9}$, which would slot <em>between</em> the
-  MDLL (1.00) and well above the injection-locked PLL (1.78) in our table, not below them. Nobody has
-  demonstrated a 900-MHz, VCO-clocked, 35-tap loop at 14.4&nbsp;GHz; the delay line alone would be
-  clocked at 14.4&nbsp;GHz and the XOR/MSSF dynamics at these speeds are unproven. The honest,
-  durable claim is this: <b>FIR filtering unlocks a loop bandwidth equal to a fixed fraction of
-  $f_{\mathrm{REF}}$ that ΔΣ noise normally forbids</b> (the no-FIR cap $0.0007f_{\mathrm{REF}}$
-  becomes $0.25f_{\mathrm{REF}}$ — a 357× unlock <em>at any</em> $f_{\mathrm{REF}}$). Its standing in
-  the fixed-bandwidth table rises and falls with the reference you can afford.</p>
+  <span class="callout-t">Read $K=0.944$ honestly — the FIR lifts the ΔΣ cap, latency sets the corner</span>
+  <p style="margin:.2em 0 0">Two ceilings sit above this loop, and they must not be confused. The
+  <b>ΔΣ cap</b> ($0.0007f_{\mathrm{REF}}$ without the FIR) is the one the FIR demolishes — that unlock
+  is real <em>at any</em> $f_{\mathrm{REF}}$ and is the architecture's headline contribution. But the
+  <b>VCO-suppression corner</b> is then set by the <em>next</em> ceiling, loop latency, and the FIR
+  delay line is itself the largest latency on the site ($L=0.90$). At the canonical point that latency
+  wall lands at <b>321 MHz</b> ($K=0.944$) — far short of the $f_{\mathrm{REF}}/4=900$ MHz a bare
+  half-sample loop reaches. So the FIR's quantization handling buys <em>fractional synthesis and clean
+  spurs, but no VCO-suppression bandwidth</em>: on the loop/VCO axis firfn lands mid-pack. (The paper's
+  own chip is consistent with this: at its <b>native</b> point — 2.4&nbsp;GHz out,
+  $f_{\mathrm{REF}}=22.6$ MHz — the measured 5.6-MHz bandwidth sits at $\approx f_{\mathrm{REF}}/4$
+  because at that modest reference the latency wall is far above $f_{\mathrm{REF}}/4$; the
+  corresponding $K=0.141\sqrt{2.4\times10^9/5.65\times10^6}=\mathbf{2.9}$, mid-table.) Nobody has
+  demonstrated a 321-MHz, VCO-clocked, 35-tap loop at 14.4&nbsp;GHz; the delay line alone would be
+  clocked at 14.4&nbsp;GHz and the XOR/MSSF dynamics at these speeds are unproven. The honest, durable
+  claim is this: <b>FIR filtering unlocks the bandwidth ΔΣ noise normally forbids — but the loop's own
+  latency, not the reference, decides how much VCO suppression that buys</b>.</p>
 </div>
 
 <div id="firPN" class="chart tall"></div>
 <p class="figcap"><b>Fig. 9.2 — output phase noise, with and without the FIR.</b> From
 <code>PLL.phaseNoise('firfn')</code>, <code>PLL.phaseNoise('firfn',{firRej_dB:0})</code> and
 <code>PLL.phaseNoise('conv')</code>. The conventional loop (grey) hands the spectrum back to the
-free-running line (dashed) at 2&nbsp;MHz; the FIR loop (lime) holds the VCO down to the 900-MHz corner
-— 450× further — leaving only a small FIR-suppressed ΔΣ shoulder near $f_{\mathrm{REF}}/2=1.8$ GHz.
+free-running line (dashed) at 2&nbsp;MHz; the FIR loop (lime) holds the VCO down to the latency-limited
+321-MHz corner — 160× further — leaving only a small FIR-suppressed ΔΣ shoulder near $f_{\mathrm{REF}}/2=1.8$ GHz.
 The red dotted curve is the same wide loop with the FIR <em>off</em>: the unfiltered ΔΣ mountain
 (engine-calibrated to the paper's measured ≈−76&nbsp;dBc/Hz at 10-MHz offset in its 2-tap
 configuration) buries the entire benefit, 62&nbsp;dB above the shoulder. The diamond is the −60-dBc
@@ -363,29 +391,31 @@ meets the knee: less rejection costs jitter rapidly, more buys almost nothing.</
 
 <h2>7. Standing among the thirteen — fixed bandwidth</h2>
 <p>At the canonical fixed comparison ($f_{\mathrm{BW}}=2$ MHz for the loop-defined architectures,
-each architecture keeping its own suppression corner), the master formula ranks the thirteen by
-$f_{c,\mathrm{arch}}$ alone — and the two fractional-N PLLs, with the widest corner, land lowest:
-$K=0.564$, tied with the DTC fractional-N PLL (<a href="10-dtc-fractional-n.html">Page 10</a>) and
-ahead of the cascaded PLL's two-loop split ($K=0.892$, <a href="14-cascaded.html">Page 14</a>), the
-MDLL's reset ($K=\tfrac12\sqrt N=1.00$) and the injection-locked PLL's pull
-($K=1.78$ at $f_L=90.7$ MHz). The full ordering (SPEC §9): <b>FIR-FracN ≈ DTC-FracN &lt; Cascaded &lt; MDLL ≲
-InjPLL ≪ FPEC ≲ AFPLL ≪ SSPLL ≈ OSPLL ≈ ADPLL ≈ BangBang ≈ Conventional</b>. It belongs to the same family
-as SSPLL / AFPLL / FPEC — “enable a
-wider effective bandwidth” — but it enables the widest, and it is one of the two members whose enabling
-trick simultaneously buys fractional synthesis. Keep §5's warnbox in mind while reading the bar
-chart: the gap to the MDLL and the injection-locked PLL is a property of the 3.6-GHz reference, not
-of the architecture in all worlds.</p>
+each architecture keeping its own <em>latency-limited</em> suppression corner), the master formula
+ranks the thirteen by $f_{c,\mathrm{arch}}$ alone — and the corners are set by loop delay, not by the
+FIR. The fixed-BW crown belongs to the <b>cascaded PLL</b> ($K=0.437$, corner ≈1500 MHz,
+<a href="14-cascaded.html">Page 14</a>): it samples at the intermediate frequency $f_{\mathrm{int}}=N_1
+f_{\mathrm{REF}}$, the least delay of any loop, so it reaches the widest stable bandwidth. firfn lands
+<b>mid-pack</b> instead: its 35-tap, VCO-clocked FIR delay line is the longest latency on the site
+($L=0.90\,T_{\mathrm{REF}}$), pinning the max stable bandwidth at 321 MHz and the ratio at
+$K=0.944$ — <em>worse</em> than the plain analog loops (conv = sspll 0.618, ospll 0.643), the
+feedforward loops (FPEC 0.564, AFPLL 0.592) and of course the cascaded PLL, and tied roughly with the
+other digital, pipeline-latency loops. The DTC fractional-N PLL (<a href="10-dtc-fractional-n.html">Page
+10</a>) shares firfn's latency tax (also $K\approx0.944$). The point that survives: the FIR's
+quantization handling buys fractional synthesis and clean spurs, but <em>nothing</em> on the fixed-BW
+VCO-suppression axis — that axis is owned by whoever has the least loop latency, and the FIR delay line
+is the most. Keep §5's warnbox in mind while reading the bar chart.</p>
 
 <div id="firK" class="chart"></div>
 <p class="figcap"><b>Fig. 9.4 — fixed-bandwidth VCO-jitter ratio $K$, all thirteen architectures.</b>
-From <code>PLL.jitterRatioTable</code> at the canonical point. The FIR fractional-N PLL's 0.564 is the
-smallest among the first-order-high-pass loops (tied with the DTC fractional-N PLL, which shares the
-$f_{\mathrm{REF}}/4$ corner; the cascaded PLL's 0.892 is the next-lowest) because its corner
-$f_{\mathrm{REF}}/4=900$ MHz is the
-widest of them — 450× the conventional loop's 2-MHz corner and 10× the injection-locked PLL's 90.7-MHz
-lock range. The MDLL's reset rate (≈$f_{\mathrm{ref}}=3.6$ GHz, a 4× wider corner) is broader still, yet
-its $K=1.00$ is larger than firfn's 0.564 because its discrete reset carries a different constant
-($\tfrac12$ instead of $1/\sqrt{16\pi}$), hence its different scaling.</p>
+From <code>PLL.jitterRatioTable</code> at the canonical point. The FIR fractional-N PLL's 0.944 sits
+<em>mid-pack</em> among the first-order-high-pass loops (tied with the DTC fractional-N PLL, which
+shares its $L=0.90$ latency wall) because its latency-limited corner is only 321 MHz — the FIR delay
+line is the longest latency on the site. The fixed-BW leader is the cascaded PLL ($K=0.437$, corner
+≈1500 MHz), which samples at the intermediate frequency $f_{\mathrm{int}}=N_1 f_{\mathrm{REF}}$ with the
+least delay. The MDLL's reset rate (≈$f_{\mathrm{ref}}=3.6$ GHz) acts on the oscillator directly, yet
+its $K=1.00$ carries a different constant ($\tfrac12$ instead of $1/\sqrt{16\pi}$), hence its different
+scaling.</p>
 <div class="readout" id="firKreadout">computing engine values…</div>
 
 <h2>8. The optimum-bandwidth story — and the honest contrast</h2>
@@ -414,9 +444,9 @@ $$ f_{\mathrm{BW,opt}}=\sqrt{\frac{G_{\mathrm{FIR}}\,A}{B}},\qquad
   <ul style="margin:.2em 0 0">
     <li>$f_{\mathrm{BW,opt}}=\sqrt{100\times2.58\times10^{-19}/1.8\times10^{-33}}
         =\mathbf{119.7}$ <b>MHz</b> $\approx f_{\mathrm{REF}}/30$ — the engine's 80-point grid lands at
-        116.4&nbsp;MHz, the same point to grid resolution. Comfortably below the 900-MHz ΔΣ-peaking
-        limit, so the optimum is <em>interior</em>: past ≈120 MHz the wide loop admits more input noise
-        than it removes VCO noise.</li>
+        116.4&nbsp;MHz, the same point to grid resolution. Comfortably below the 321-MHz latency-limited
+        max stable bandwidth, so the optimum is <em>interior</em>: past ≈120 MHz the wide loop admits
+        more input noise than it removes VCO noise.</li>
     <li>$2\sqrt{AB/G_{\mathrm{FIR}}}=4.31\times10^{-27}\ \mathrm{s^2}$, plus the floor
         $(15.9\,\mathrm{fs})^2=2.5\times10^{-28}$:
         $\sigma_{\mathrm{total,min}}=\sqrt{4.56\times10^{-27}}=\mathbf{67.5}$ <b>fs</b>
@@ -449,14 +479,18 @@ injection-locked PLL's pull and the calibrated ILCM's doubler-widened injection 
 parks at the grid's low edge and the loop stays narrow (see <a href="08-injection-locked.html">Page 8</a>, §10).</p>
 
 <div class="key">
-  <span class="callout-t">The contrast to teach: best fixed-BW $K$ ≠ optimum-BW winner</span>
-  <p style="margin:.2em 0 0">At <b>fixed 2-MHz bandwidth</b> the FIR fractional-N PLL has the best
-  VCO-noise ratio of all thirteen ($K=0.564$, 16.9 fs — tied with its DTC cancel-twin). At <b>each
-  architecture's own optimum</b> it finishes <em>fourth</em> (67.5&nbsp;fs), behind the calibrated
-  ILCM (45.9&nbsp;fs), the injection-locked PLL (59.4&nbsp;fs) and the MDLL (64.3&nbsp;fs). The reason is structural, not numerical. The FIR loop is still a <em>loop</em>: its
-  VCO suppression is purchased with bandwidth, and bandwidth admits input-referred noise — even
-  suppressed by $G_{\mathrm{FIR}}$, the $\sqrt{2}(AB/G_{\mathrm{FIR}})^{1/4}$ geometric-mean tax and
-  the ΔΣ floor remain. The MDLL and the injection-locked PLL suppress VCO noise <em>without spending
+  <span class="callout-t">The contrast to teach: the FIR fixes input noise, not loop bandwidth</span>
+  <p style="margin:.2em 0 0">At <b>fixed 2-MHz bandwidth</b> the FIR fractional-N PLL is <em>mid-pack</em>
+  on the VCO-noise ratio ($K=0.944$, 28.3 fs — tied with its DTC cancel-twin, behind the cascaded PLL's
+  0.437 and the analog loops at 0.6). At <b>each architecture's own optimum</b> it finishes
+  <em>fourth</em> (67.5&nbsp;fs), behind the calibrated ILCM (45.9&nbsp;fs), the injection-locked PLL
+  (59.4&nbsp;fs) and the MDLL (64.3&nbsp;fs). The reason is structural, not numerical. The FIR loop is
+  still a <em>loop</em>: its VCO suppression is purchased with bandwidth, the bandwidth is capped by loop
+  latency (the FIR delay line is the worst on the site), and the bandwidth that survives admits
+  input-referred noise — even suppressed by $G_{\mathrm{FIR}}$, the
+  $\sqrt{2}(AB/G_{\mathrm{FIR}})^{1/4}$ geometric-mean tax and the ΔΣ floor remain. The 62-dB FIR is an
+  <em>input-noise and spur</em> tool; it buys nothing on the loop/VCO-suppression axis, which is set
+  purely by latency. The MDLL and the injection-locked PLL suppress VCO noise <em>without spending
   bandwidth at all</em> — reset and pulling act on the oscillator directly, so they pay no input-noise
   tax for their VCO suppression. Two different questions, two different winners; a fixed-BW table
   alone would have sold you the wrong architecture for a jitter-critical integer-N clock. (And the
@@ -468,9 +502,9 @@ parks at the grid's low edge and the loop stays narrow (see <a href="08-injectio
 <div class="tablewrap"><table>
 <thead><tr><th>Item</th><th><span class="chip c-firfn"></span>FIR Fractional-N PLL</th><th><span class="chip c-sspll"></span>SSPLL</th><th><span class="chip c-fpec"></span>FPEC / AFPLL</th></tr></thead>
 <tbody>
-<tr><td>What it removes to widen the BW</td><td><b>ΔΣ fractional quantization noise</b> (62-dB FIR)</td><td>PD/CP &amp; divider noise (sub-sampling gain)</td><td>extends effective correction / loop gain</td></tr>
+<tr><td>What it removes to widen the BW</td><td><b>ΔΣ fractional quantization noise</b> (62-dB FIR) — an <em>input-noise</em> ceiling, not the loop limit</td><td>PD/CP &amp; divider noise (sub-sampling gain)</td><td>extends effective correction / loop gain</td></tr>
 <tr><td>Operation</td><td>fractional-N; VCO-clocked FIR between divider and PD</td><td>integer-N here; sub-sampling PD</td><td>integer-N; feedforward / switched filter</td></tr>
-<tr><td>Enabled corner</td><td>$\approx f_{\mathrm{REF}}/4$ — the widest of the thirteen</td><td>unchanged at fixed BW; raised <em>optimum</em> BW</td><td>$(1{+}A_{\mathrm{ff}})f_{\mathrm{BW}}$ or $(1{+}\beta_{\mathrm{fpec}})f_{\mathrm{BW}}$</td></tr>
+<tr><td>Enabled corner</td><td>latency-limited 321 MHz ($L=0.90$, longest FIR delay) — <em>not</em> the widest</td><td>unchanged at fixed BW; raised <em>optimum</em> BW</td><td>$(1{+}A_{\mathrm{ff}})f_{\mathrm{BW}}$ or $(1{+}\beta_{\mathrm{fpec}})f_{\mathrm{BW}}$</td></tr>
 <tr><td>Linearity</td><td><b>linear</b> — XORs + resistors, no noise folding</td><td>sampling nonlinearity / aliasing spur</td><td>switch glitch / matching artifacts</td></tr>
 <tr><td>Fractional capability</td><td><b>non-integer ratios</b> (§1) — shared only with the DTC twin (<a href="10-dtc-fractional-n.html">Page 10</a>)</td><td>—</td><td>—</td></tr>
 <tr><td>Main penalty</td><td>delay-line power, XOR nonmonotonicity, fractional spurs, resistor spread</td><td>sampling/reference spur, needs pulser</td><td>correction transient, feedforward matching</td></tr>
@@ -480,10 +514,13 @@ move $f_{\mathrm{BW,opt}}$ up by reducing what the wider loop admits. The FIR fr
 distinguished by (i) targeting the <em>fractional-N ΔΣ</em> noise specifically — the one noise source
 the other three cannot even encounter, since they are integer-N; (ii) being a linear, mostly-digital,
 matching-tolerant filter that scales with CMOS (resistors and flip-flops, not matched analog paths);
-and (iii) reaching the widest corner of the group. Where the SSPLL lowers the input-noise coefficient
+and (iii) suppressing the input-side ΔΣ + reference noise by $G_{\mathrm{FIR}}$, which raises its
+<em>optimum</em> bandwidth. What it does <em>not</em> do is widen the VCO-suppression corner — that is
+set by loop latency, and the FIR delay line is the longest on the site, so firfn's fixed-BW corner
+(321 MHz) is mid-pack, not the widest. Where the SSPLL lowers the input-noise coefficient
 $B$ (<a href="04-sspll.html">Page 4</a>) and AFPLL/FPEC raise the VCO corner by a fixed small factor
 (<a href="05-afpll.html">Pages 5</a>–<a href="06-fpec.html">6</a>), the FIR removes a <em>hard
-ceiling</em> — a different kind of win.</p>
+input-noise ceiling</em> — the ΔΣ cap — a different kind of win, paid for in loop latency.</p>
 
 <h2>10. Penalties — what the FIR costs</h2>
 <ul>
@@ -538,24 +575,27 @@ locking starts with only the center tap $\alpha_{17}$ enabled, the other 34 swit
 <div class="key">
   <span class="callout-t">Final-answer card — FIR Fractional-N PLL (SPEC §11)</span>
   <ul style="margin:.3em 0 0">
-  <li><b>Fixed-BW VCO ratio:</b> $K_{\mathrm{firfn}}=0.141\sqrt{f_0/(f_{\mathrm{REF}}/4)}\approx
-      \mathbf{0.564}$ at the canonical point (16.9 fs) — the lowest of the thirteen, tied with the DTC
-      fractional-N PLL (<a href="10-dtc-fractional-n.html">Page 10</a>; the cascaded PLL's 0.892 is
-      next-lowest), 0.047× conventional —
-      but ≈2.9 at the paper's native 2.4-GHz / 22.6-MHz point: <b>$K$ rides on
-      $f_{\mathrm{REF}}$</b> (§5 warnbox).</li>
+  <li><b>Fixed-BW VCO ratio:</b> $K_{\mathrm{firfn}}=0.141\sqrt{f_0/f_{c,\mathrm{firfn}}}\approx
+      \mathbf{0.944}$ at the canonical point (28.3 fs, corner 321 MHz) — <em>mid-pack</em>, tied with
+      the DTC fractional-N PLL (<a href="10-dtc-fractional-n.html">Page 10</a>); the fixed-BW leader is
+      the cascaded PLL ($K=0.437$, <a href="14-cascaded.html">Page 14</a>). The FIR delay line's latency
+      ($L=0.90$), not ΔΣ noise, sets this corner; at the paper's native 2.4-GHz / 22.6-MHz point
+      $K\approx2.9$ because there the latency wall sits above $f_{\mathrm{REF}}/4$: <b>$K$ rides on loop
+      latency</b> (§5 warnbox).</li>
   <li><b>Optimum-BW total:</b> $F_{\mathrm{firfn}}=\sqrt{A/f_{\mathrm{BW}}
       +(B/G_{\mathrm{FIR}})f_{\mathrm{BW}}+(\sigma_{\Delta\Sigma}10^{-\mathrm{Rej}/20})^2}$, minimized
       near $f_{\mathrm{BW}}\approx f_{\mathrm{REF}}/30$ canonical — engine: 116.4 MHz, <b>67.5 fs</b>;
       fourth behind the calibrated ILCM (45.9 fs), the injection-locked PLL (59.4 fs) and MDLL (64.3 fs),
       because its VCO suppression is still bandwidth-bought (§8).</li>
-  <li><b>Mechanism:</b> <span class="tag good">direct VCO reduction</span> by enabling the widest
-      bandwidth of all thirteen — the FIR removes the fractional-N ΔΣ cap without filtering the VCO.</li>
-  <li><b>Main penalty:</b> FIR delay-line power, XOR nonmonotonicity/folding, fractional spurs,
-      resistor spread.</li>
-  <li><b>Best for:</b> <b>fractional-N RF synthesis with a ring VCO</b>, where ΔΣ noise — not the
-      reference — caps the bandwidth; a clean, all-digital, matching-tolerant fix that scales with
-      CMOS. One of the two architectures (with the DTC fractional-N PLL, <a href="10-dtc-fractional-n.html">Page
+  <li><b>Mechanism:</b> <span class="tag good">fractional synthesis + input-noise/spur fix</span> — the
+      35-tap FIR removes the fractional-N ΔΣ <em>input</em> noise (and divider-side phase-modulation),
+      <em>not</em> the VCO. The VCO-suppression corner (321 MHz, $K=0.944$) is set by loop latency, on
+      which the FIR buys nothing.</li>
+  <li><b>Main penalty:</b> FIR delay-line power and its latency wall (longest on the site), XOR
+      nonmonotonicity/folding, fractional spurs, resistor spread.</li>
+  <li><b>Best for:</b> <b>fractional-N RF synthesis with a ring VCO</b>, where ΔΣ <em>input</em> noise
+      and spurs — not VCO suppression — are the binding problem; a clean, all-digital, matching-tolerant
+      fix that scales with CMOS. One of the two architectures (with the DTC fractional-N PLL, <a href="10-dtc-fractional-n.html">Page
       10</a>) that can hit a non-integer ratio in a single loop:
       $3.6\,\mathrm{GHz}\times3.68889=13.28$ GHz (§1).</li>
   </ul>
@@ -566,8 +606,8 @@ locking starts with only the center tap $\alpha_{17}$ enabled, the other 34 swit
 <a href="17-optimum-bandwidth.html">optimum bandwidth</a>, sweep its rejection and reference yourself
 in the <a href="19-simulator.html">interactive simulator</a>, and find every equation — and the full
 engine — collected in the <a href="20-appendix.html">appendix</a>. Its cancel-twin — the DTC
-fractional-N PLL that reaches the same $f_{\mathrm{REF}}/4$ corner by nulling the ΔΣ noise instead of
-filtering it — is next, on <a href="10-dtc-fractional-n.html">Page 10</a>. The MDLL and
+fractional-N PLL that lifts the same ΔΣ cap (and shares the same latency-limited corner) by nulling the
+ΔΣ noise instead of filtering it — is next, on <a href="10-dtc-fractional-n.html">Page 10</a>. The MDLL and
 injection-locked PLL it dueled with in §8 are on <a href="07-mdll.html">Page 7</a> and
 <a href="08-injection-locked.html">Page 8</a>.</p>
 

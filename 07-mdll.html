@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Multiplying DLL: replacing every Nth edge truncates the accumulated VCO random walk, giving K_mdll = ½√(N·r_mux) = 1.00 at N = 4 — bandwidth-independent, 0.084× the conventional PLL's VCO jitter.">
+<meta name="description" content="Multiplying DLL: replacing every Nth edge truncates the accumulated VCO random walk, giving K_mdll = ½√(N·r_mux) = 1.00 at N = 4 — bandwidth-independent, but only mid-pack at fixed BW now that latency-limited loops (casc 0.437 champion) set their own corners; the MDLL's edge is at the optimum operating point.">
 <link rel="icon" href="favicon.svg">
 <title>MDLL Deep Dive | Thirteen PLL Architectures</title>
 <link rel="stylesheet" href="vendor/katex/katex.min.css">
@@ -57,9 +57,10 @@ $f_{\mathrm{ref}} = 3.6\;\mathrm{GHz}$, $N = 4$, $f_{\mathrm{BW}} = 2\;\mathrm{M
 $\sigma_{\mathrm{VCO,c2c}} = 30\;\mathrm{fs}$. Note the scale separation: the reset rate
 $f_{\mathrm{ref}} = 3.6\;\mathrm{GHz}$ is <em>1800&times; larger</em> than the loop bandwidth — which is
 precisely why the MDLL's VCO-noise corner sits at $\approx f_{\mathrm{ref}}$ and is utterly independent
-of $f_{\mathrm{BW}}$. A conventional loop cannot even approach that corner: stability caps it at
-$f_{\mathrm{BW}} \le f_{\mathrm{ref}}/20 = 180\;\mathrm{MHz}$, a factor of 20 below the reset rate the
-MDLL gets structurally, for free.</p>
+of $f_{\mathrm{BW}}$. A conventional loop cannot even approach that corner: latency caps its maximum
+stable bandwidth at $f_{c,\mathrm{conv}} = 750\;\mathrm{MHz}$ (once-per-reference sampling plus loop
+latency erode the phase margin — see <a href="22-sampled-loop-limit.html">Page 22</a>), still a factor
+of $\approx 4.8$ below the reset rate the MDLL gets structurally, for free.</p>
 
 <h2>Starting point: the free-running VCO line</h2>
 <p>Every architecture on this site starts from the same spine
@@ -141,20 +142,26 @@ $\sqrt{r_{\mathrm{mux}}}$.</p>
   Mean-square over one reference period:
   $\tfrac{N+1}{2}\sigma_T^2 = 2.5\times(21.21\;\mathrm{fs})^2 = 2.5\times450\;\mathrm{fs}^2
   = 1125\;\mathrm{fs}^2 \Rightarrow \sigma = 33.5\;\mathrm{fs}$ exact, $30\;\mathrm{fs}$ in the
-  $\tfrac12\sqrt N$ form ($K_{\mathrm{mdll}} = \tfrac12\sqrt4 = 1.00$). The conventional loop at the
-  same point: $K_{\mathrm{conv}} = 0.141\sqrt{f_0/f_{\mathrm{BW}}}
-  = 0.141\sqrt{14.4\times10^9/2\times10^6} = 0.141\sqrt{7200} = 0.141\times84.85 = 11.97$, i.e.
-  $\sigma = 11.97\times30\;\mathrm{fs} = 359\;\mathrm{fs}$. The MDLL's output VCO jitter is
-  <strong>0.084&times;</strong> the conventional value.</p>
+  $\tfrac12\sqrt N$ form ($K_{\mathrm{mdll}} = \tfrac12\sqrt4 = 1.00$). The conventional loop, evaluated
+  at its <em>latency-limited maximum stable bandwidth</em> $f_{c,\mathrm{conv}} = 750\;\mathrm{MHz}$:
+  $K_{\mathrm{conv}} = 0.141\sqrt{f_0/f_{c,\mathrm{conv}}}
+  = 0.141\sqrt{14.4\times10^9/750\times10^6} = 0.141\sqrt{19.2} = 0.141\times4.38 = 0.618$, i.e.
+  $\sigma = 0.618\times30\;\mathrm{fs} = 18.5\;\mathrm{fs}$. So at fixed BW the MDLL's output VCO jitter
+  is now <strong>1.62&times;</strong> the conventional value — the conventional loop's max-stable-BW
+  corner ($750\;\mathrm{MHz}$) sits below the reset rate, so it suppresses the VCO line <em>more</em>
+  than the reset's $\tfrac12\sqrt N$ floor at $N=4$. The MDLL's advantage reappears only at the optimum
+  operating point, where input noise forces the conventional loop down to a few-MHz bandwidth (see the
+  optimum-BW section below).</p>
 </div>
 
 <div class="note">
   <span class="callout-t">Number, from the engine</span>
   <p style="margin:.2em 0 0"><code>PLL.kArch('mdll',{})</code> returns $K_{\mathrm{mdll}} = 1.00$, versus
-  <code>PLL.kArch('conv',{})</code> $= 11.97$ — and <code>PLL.kArch('mdll',{fBW:20e6})</code>
-  <em>still</em> returns $1.00$: a 10&times; bandwidth change does not touch the MDLL at all. With mux
-  mismatch $r_{\mathrm{mux}}=1.5$ it rises to $K_{\mathrm{mdll}} = \tfrac12\sqrt6 = 1.22$
-  ($36.7\;\mathrm{fs}$, still $0.10\times$ conv).</p>
+  <code>PLL.kArch('conv',{})</code> $= 0.618$ (conv at its $750\;\mathrm{MHz}$ max stable BW) — and
+  <code>PLL.kArch('mdll',{fBW:20e6})</code> <em>still</em> returns $1.00$: a 10&times; bandwidth change
+  does not touch the MDLL at all (the MDLL has no bandwidth-limited corner — its corner is the reset
+  rate). With mux mismatch $r_{\mathrm{mux}}=1.5$ it rises to $K_{\mathrm{mdll}} = \tfrac12\sqrt6 = 1.22$
+  ($36.7\;\mathrm{fs}$, $1.98\times$ conv at fixed BW).</p>
 </div>
 
 <p>Two things are worth dwelling on. First, this is a <em>discrete-reset</em> result: the constant is
@@ -172,29 +179,34 @@ frequency/temperature drift; it does <em>nothing</em> for VCO phase noise.</p>
      \;\Rightarrow\; f_{c,\mathrm{equiv}} = \frac{f_0}{4\pi N} = \frac{f_{\mathrm{ref}}}{4\pi}
      = \frac{14.4\;\mathrm{GHz}}{4\pi\times4} = \frac{14.4\;\mathrm{GHz}}{50.27} \approx 286\;\mathrm{MHz}. $$
   <p style="margin:.3em 0 0">The hard reset at $3.6\;\mathrm{GHz}$ acts like a continuous first-order
-  high-pass cornered at $\approx 286\;\mathrm{MHz}$ — <b>143&times;</b> the conventional 2-MHz corner,
-  and still 1.6&times; above the $f_{\mathrm{ref}}/20 = 180\;\mathrm{MHz}$ stability cap that no
-  conventional loop may even reach. This reconciles the SPEC §3.1 table entry
-  “corner $\approx f_{\mathrm{ref}}$”: the corner is of order $f_{\mathrm{ref}}$, with the
-  $1/4\pi$ absorbed into the $\tfrac12$ constant.</p>
+  high-pass cornered at $\approx 286\;\mathrm{MHz}$ — <b>143&times;</b> the conventional loop's $2$-MHz
+  <em>operating</em> point, though now <em>below</em> the conventional loop's latency-limited maximum
+  stable bandwidth of $750\;\mathrm{MHz}$, which is exactly why the conventional loop edges out the MDLL
+  on the fixed-BW VCO axis ($K_{\mathrm{conv}}=0.618 &lt; K_{\mathrm{mdll}}=1.00$). This reconciles the
+  SPEC §3.1 table entry “corner $\approx f_{\mathrm{ref}}$”: the corner is of order $f_{\mathrm{ref}}$,
+  with the $1/4\pi$ absorbed into the $\tfrac12$ constant.</p>
 </div>
 
 <h3>Why the jitter grows as $\sqrt N$</h3>
 <p>Higher $N$ means more free-running cycles between resets, so the walk wanders further before it is
 truncated — hence the $\sqrt N$ growth. This is the opposite of a conventional PLL, whose
-$K_{\mathrm{conv}}=0.141\sqrt{f_0/f_{\mathrm{BW}}}$ is independent of $N$ at fixed $f_{\mathrm{BW}}$ and
-$f_0$. The pure random-jitter crossover $\tfrac12\sqrt N = K_{\mathrm{conv}}$ would sit only near
-$N = (2K_{\mathrm{conv}})^2 \approx 573$, but the edge-replacement spur and reset DJ erode the win long
-before that. At the canonical $N=4$ the MDLL is nowhere near the crossover — it is operating deep in
-its sweet spot. The chart below sweeps $N$ through the engine to show the law directly, for both the
-ideal mux and $r_{\mathrm{mux}} = 1.5$.</p>
+$K_{\mathrm{conv}}=0.141\sqrt{f_0/f_c}$ is independent of $N$ once its corner $f_c$ is pinned at the
+latency-limited max stable bandwidth ($750\;\mathrm{MHz}\Rightarrow K_{\mathrm{conv}}=0.618$). Because
+that fixed-BW conv corner now sits <em>below</em> the reset rate, the pure random-jitter crossover
+$\tfrac12\sqrt N = K_{\mathrm{conv}}$ sits at only $N = (2K_{\mathrm{conv}})^2 \approx 1.5$ — i.e. the
+MDLL is already above the conventional loop's fixed-BW $K$ at every $N\ge 2$. The MDLL no longer wins on
+the fixed-BW VCO axis; what keeps it interesting is the optimum operating point (where conv is dragged
+to a few MHz by input noise) and the $\sqrt N$ law itself, which the chart below sweeps through the
+engine for both the ideal mux and $r_{\mathrm{mux}} = 1.5$.</p>
 
 <div id="mdllK" class="chart"></div>
 <p class="figcap"><b>Fig. 7.1 — $K_{\mathrm{mdll}}$ grows as $\sqrt N$.</b> From
 <code>PLL.kArch('mdll',{N:v})</code> swept over $N = 2..64$, with the mismatched case
-($r_{\mathrm{mux}}=1.5$, dotted) and $K_{\mathrm{conv}} = 11.97$ (flat, $N$-independent) for reference.
-The MDLL wins by 12&times; at the canonical $N=4$ (open marker), but the gap closes as $\sqrt N$ as more
-cycles accumulate between resets — at $N=64$, $K_{\mathrm{mdll}}$ has already quadrupled to 4.</p>
+($r_{\mathrm{mux}}=1.5$, dotted) and $K_{\mathrm{conv}} = 0.618$ (flat, $N$-independent — conv at its
+$750\;\mathrm{MHz}$ max stable BW) for reference. At the canonical $N=4$ (open marker) the MDLL sits at
+$1.00$, already $1.62\times$ <em>above</em> the conventional fixed-BW $K$; the lines crossed near
+$N\approx1.5$, so the MDLL never wins on this fixed-BW axis. The $\sqrt N$ growth continues regardless —
+at $N=64$, $K_{\mathrm{mdll}}$ has quadrupled to 4.</p>
 
 <h2>Watching the reset truncate the walk</h2>
 <p>The clearest way to see the mechanism is to run the timing trajectories from the
@@ -319,7 +331,7 @@ hertz of bandwidth only buys more input noise.</p>
   $\sigma_{\mathrm{in}} = 60\;\mathrm{fs}\times\sqrt{1.8/2} = 56.9\;\mathrm{fs}$ and
   $\sigma_{\mathrm{total}} = \sqrt{30^2 + 56.9^2} = \sqrt{4140} = 64.3\;\mathrm{fs}$. Compare the
   conventional loop's best effort, $207.6\;\mathrm{fs}$ at its interior optimum
-  $f_{\mathrm{BW,opt}} = 11.6\;\mathrm{MHz}$: the MDLL lands at <b>0.31&times;</b> the conventional
+  $f_{\mathrm{BW,opt}} = 12.1\;\mathrm{MHz}$: the MDLL lands at <b>0.31&times;</b> the conventional
   minimum. With $r_{\mathrm{mux}}=1.5$ the VCO term rises to $36.7\;\mathrm{fs}$ and a mux-DJ floor of
   $7.5\;\mathrm{fs}$ appears, giving $68.2\;\mathrm{fs}$ — the penalty is mild on RMS, brutal on the
   spur.</p>
@@ -343,9 +355,13 @@ ideal(ish) <em>reset</em>: edge replacement, truncation. Injection locking is <e
 an AR(1) pole, never an ideal reset. At the canonical $N=4$ the lock range from Eq. 7 is wide,
 $f_L = \tfrac{f_0}{2Q}\cdot\tfrac{0.125}{\sqrt{1-0.125^2}} = 90.7\;\mathrm{MHz}$ ($Q=10$,
 $I_{\mathrm{inj}}/I_{\mathrm{osc}}=0.5$, so $I_{\mathrm{inj}}/(N I_{\mathrm{osc}}) = 0.125$) —
-$45\times$ the loop bandwidth — which puts the injection-locked PLL <em>much closer</em> to the MDLL
-than the loop-based trio of Pages 4–6 gets: $K_{\mathrm{inj}} = 1.78$ vs $K_{\mathrm{mdll}} = 1.00$, only a
-1.8&times; gap.</p>
+$45\times$ the loop bandwidth — so the injection-locked PLL is the MDLL's nearest <em>discrete-correction</em>
+cousin in mechanism, even though at fixed BW it is the worst suppressor of all thirteen
+($K_{\mathrm{inj}} = 1.78$ vs $K_{\mathrm{mdll}} = 1.00$, a 1.8&times; gap, because its corner is the
+$90.7\;\mathrm{MHz}$ lock range — well below the loop-based architectures' latency-limited corners). The
+loop-based trio of Pages 4–6 (conv $0.618$, SSPLL $0.618$, AFPLL $0.592$) now sit <em>below</em> the MDLL
+at fixed BW: their latency-limited corners ($750$–$818\;\mathrm{MHz}$) suppress the VCO line slightly
+harder than the reset's $\tfrac12\sqrt N = 1.00$ floor at $N=4$.</p>
 
 <div class="tablewrap">
 <table>
@@ -437,7 +453,7 @@ print(f"reset (events) : {x_rs.std()*1e15:6.1f} fs | closed form "
 <thead><tr><th>Question (SPEC §11)</th><th>MDLL answer</th></tr></thead>
 <tbody>
 <tr><td><b>(1) $K_{\mathrm{arch}}$ at fixed BW</b></td>
-  <td>$K_{\mathrm{mdll}}=\tfrac12\sqrt{N} = 1.00$ at $N=4$ (ideal mux; exact $\tfrac12\sqrt{N+1}=1.12$); $0.084\times$ conventional</td></tr>
+  <td>$K_{\mathrm{mdll}}=\tfrac12\sqrt{N} = 1.00$ at $N=4$ (ideal mux; exact $\tfrac12\sqrt{N+1}=1.12$); mid-pack — $1.62\times$ the conventional loop's fixed-BW $0.618$, champion is casc $0.437$</td></tr>
 <tr><td><b>(2) $F_{\mathrm{arch}}$ at optimum BW</b></td>
   <td>$F = \sqrt{\big(\tfrac{\sqrt N}{2}\sigma_{c2c}\big)^2 + \sigma_{\mathrm{ref}}^2 + \sigma_{\mathrm{mux}}^2}$ — the VCO term is fixed at $30\;\mathrm{fs}$, BW only tracks frequency</td></tr>
 <tr><td><b>(3) Direct VCO reduction?</b></td>
@@ -452,30 +468,37 @@ print(f"reset (events) : {x_rs.std()*1e15:6.1f} fs | closed form "
 
 <div class="key">
   <span class="callout-t">Where MDLL sits in the ranking</span>
-  <p style="margin:.2em 0 0">At fixed bandwidth (SPEC §9, <a href="16-fixed-bandwidth.html">Page 16</a>),
+  <p style="margin:.2em 0 0">At fixed bandwidth — where every loop is run at its <em>latency-limited
+  maximum stable bandwidth</em> (SPEC §9, <a href="16-fixed-bandwidth.html">Page 16</a>) —
   best&rarr;worst VCO suppression is
-  <b>FIR-FracN ≈ DTC-FracN &lt; Cascaded &lt; MDLL &lt; ILCM &lt; InjPLL ≪ FPEC ≲ AFPLL ≪ SSPLL ≈ OSPLL ≈ ADPLL ≈ BangBang ≈ Conventional</b>. The MDLL is
-  the strongest <em>reset-based</em> suppressor at the canonical $N=4$ ($0.084\times$ conv, $30\;\mathrm{fs}$),
-  and the <strong>fourth-lowest fixed-BW $K$ of the thirteen — the two fractional-N PLLs (0.564) and the cascaded PLL (0.892) are lower</strong>. The FIR
-  loop of <a href="09-fir-fractional-n.html">Page 9</a> and the DTC loop of
-  <a href="10-dtc-fractional-n.html">Page 10</a> (both $K = 0.564$, $16.9\;\mathrm{fs}$) win not
-  by resetting anything, but by removing the ΔΣ cap so the loop itself can run at $f_{\mathrm{REF}}/4$; the
-  <a href="14-cascaded.html">cascaded PLL</a> ($K = 0.892$) sits just below the MDLL by a related
-  structural trick — splitting $N$ across two loops to raise the effective corner rather than resetting it. (At
-  each architecture's own optimum bandwidth the order shifts: the MDLL's $64.3\;\mathrm{fs}$ is second only
-  to injection locking's $59.4\;\mathrm{fs}$, edging just ahead of the FIR/DTC loops' $\approx67.5\;\mathrm{fs}$ —
-  <a href="17-optimum-bandwidth.html">Page 17</a>.) The low $N$ that keeps the MDLL's $\sqrt N$ term small
-  is the <em>same</em> low $N$ that widens the injection-locked PLL's lock range, which is why the two
-  discrete-correction architectures sit close together ($0.084$ vs $0.148$) and far ahead of every
-  loop-based design that keeps the 2-MHz bandwidth.</p>
+  <b>Cascaded (0.437) &lt; FPEC (0.564) &lt; AFPLL (0.592) &lt; Conventional ≈ SSPLL (0.618) &lt; OSPLL (0.643) &lt; FIR-FracN (0.944) &lt; MDLL (1.00) &lt; DTC-FracN ≈ ADPLL (1.13) &lt; BangBang (1.16) &lt; ILCM (1.26) &lt; InjPLL (1.78)</b>. The MDLL is
+  the strongest <em>reset-based</em> suppressor at the canonical $N=4$ ($30\;\mathrm{fs}$), but on this
+  axis it is only <strong>eighth-lowest of the thirteen</strong>: the new champion is the
+  <a href="14-cascaded.html">cascaded PLL</a> ($K = 0.437$, $13.1\;\mathrm{fs}$), because it samples at
+  the higher intermediate rate $f_{\mathrm{int}} = N_1 f_{\mathrm{ref}}$ and so pays the least sampling
+  delay, pushing its max-stable corner to $1500\;\mathrm{MHz}$. Low-latency analog feedforward
+  (<a href="06-fpec.html">FPEC</a> $0.564$, <a href="05-afpll.html">AFPLL</a> $0.592$) comes
+  next, then the plain analog loops (conv/sspll/ospll $\approx0.62$). The two fractional-N PLLs have
+  <em>lost</em> the fixed-BW VCO crown they used to hold — the <a href="09-fir-fractional-n.html">FIR
+  loop</a> is now $K = 0.944$ ($28.3\;\mathrm{fs}$) and the <a href="10-dtc-fractional-n.html">DTC
+  loop</a> $K = 1.13$ ($33.9\;\mathrm{fs}$), mid-pack, because the loop is latency-limited and
+  quantization cancellation buys nothing on the loop/VCO axis (their real value is phase-modulation and
+  input-noise/spur cancellation, which shows up at the optimum BW). So the MDLL now <em>edges out</em>
+  the DTC loop but sits just below the FIR loop. (At each architecture's own optimum bandwidth the order
+  is different and unchanged from before: the MDLL's $64.3\;\mathrm{fs}$ is third — behind ILCM's
+  $45.9\;\mathrm{fs}$ and injection locking's $59.4\;\mathrm{fs}$, just ahead of the FIR/DTC loops'
+  $\approx67.5\;\mathrm{fs}$ — <a href="17-optimum-bandwidth.html">Page 17</a>.) The low $N$ that keeps
+  the MDLL's $\sqrt N$ term small is the <em>same</em> low $N$ that widens the injection-locked PLL's
+  lock range, which is why the two discrete-correction architectures share a mechanism even though they
+  bracket opposite ends of the fixed-BW ranking ($1.00$ vs $1.78$).</p>
 </div>
 
 <div class="note"><span class="callout-t">Where next</span> The soft-pulling counterpart — injection
 locking with a PLL underneath, Adler dynamics, lock range, pseudo-locking — is
-<a href="08-injection-locked.html">Page 8</a>; the two fractional-N PLLs that beat the MDLL at fixed BW are
-the FIR loop on <a href="09-fir-fractional-n.html">Page 9</a> and the DTC loop on
-<a href="10-dtc-fractional-n.html">Page 10</a>, and the reference-oversampling PLL is on
-<a href="11-reference-oversampling.html">Page 11</a>. The thirteen architectures meet head-to-head on
+<a href="08-injection-locked.html">Page 8</a>; the two fractional-N PLLs — the FIR loop on
+<a href="09-fir-fractional-n.html">Page 9</a> ($K=0.944$, just below the MDLL at fixed BW) and the DTC
+loop on <a href="10-dtc-fractional-n.html">Page 10</a> ($K=1.13$, just above) — and the
+reference-oversampling PLL is on <a href="11-reference-oversampling.html">Page 11</a>. The thirteen architectures meet head-to-head on
 <a href="16-fixed-bandwidth.html">Page 16</a> (fixed BW) and
 <a href="17-optimum-bandwidth.html">Page 17</a> (optimum BW); try the MDLL knobs ($N$,
 $r_{\mathrm{mux}}$) live in the <a href="19-simulator.html">simulator</a>. Every equation is collected
@@ -496,13 +519,14 @@ in the <a href="20-appendix.html">appendix</a>.</div>
    All labels are COMPUTED from the engine so they can never drift.
    Roster: thirteen architectures — conv, sspll, afpll, fpec, mdll, injpll, firfn,
    dtcqnc (Page 10), ospll (Page 11), adpll (Page 12), bbpll (Page 13), casc (Page 14).
-   MDLL is 4th-lowest fixed-BW K of the thirteen (firfn≈dtcqnc 0.564 < casc 0.892 < mdll 1.00). */
+   MDLL is 8th-lowest fixed-BW K of the thirteen (casc 0.437 champion < fpec 0.564 < afpll 0.592
+   < conv=sspll 0.618 < ospll 0.643 < firfn 0.944 < mdll 1.00 < dtcqnc=adpll 1.13 < ...). */
 (function(){
   var C = PLL.COLORS;
   var P = PLL.defaults;
   var Ncanon = P.N;                              // 4 at the canonical point
   var kCanon = PLL.kArch("mdll", {});            // 1.00
-  var kConv0 = PLL.kArch("conv", {});            // 11.97
+  var kConv0 = PLL.kArch("conv", {});            // 0.618 (conv at its 750 MHz max stable BW)
 
   // ---- Figure 1: K_mdll vs N (sqrt N growth), ideal + mismatched, conv reference ----
   var Nvals = [], kMdll = [], kMdllMis = [], kConv = [];

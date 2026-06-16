@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="FIR-filtered fractional-N PLL 深入剖析（Kong & Razavi 2018 JSSC），在標準工作點 14.4 GHz、N=4 下：ΔΣ 頻寬陷阱、由 VCO 計時的 35-tap FIR、BW = 0.25 f_REF、K = 0.564（16.9 fs）、13.28-GHz fractional 的回報，以及對 f_REF 誠實的警語。">
+<meta name="description" content="FIR-filtered fractional-N PLL 深入剖析（Kong & Razavi 2018 JSSC），在標準工作點 14.4 GHz、N=4 下：ΔΣ 頻寬陷阱、由 VCO 計時的 35-tap FIR、latency 限制的最大穩定頻寬、K = 0.944（28.3 fs，轉角 321 MHz）、13.28-GHz fractional 的回報，以及為何 quantization 修法買到的是輸入雜訊而非迴路頻寬。">
 <link rel="icon" href="favicon.svg">
 <title>FIR Fractional-N PLL 深入剖析 — Kong &amp; Razavi 2018 | 十三種 PLL 架構</title>
 <link rel="stylesheet" href="vendor/katex/katex.min.css">
@@ -19,9 +19,12 @@
 它用一個 ΔΣ modulator 對除頻器做 dither，讓輸出能停在 $f_{\mathrm{REF}}$ 的<b>非整數</b>倍——
 fractional synthesis，只有它與它的 cancel-twin（<a href="10-dtc-fractional-n.zh.html">第 10 頁</a>
 的 DTC fractional-N PLL）能做到——接著它再移除那個通常會掐死每一個 fractional-N 迴路的東西：
-ΔΣ quantization noise，用的是一個 35-tap 的數位 FIR filter。雜訊一旦消失，迴路頻寬就能一路跑到
-$f_{\mathrm{REF}}/4$，沿途把 VCO 雜訊輾平：十三種之中最寬的抑制轉角，以及——與那個 DTC 雙生兄弟並列——
-最小的固定頻寬 $K$。</p>
+ΔΣ quantization noise，用的是一個 35-tap 的數位 FIR filter。但那個濾波器正是陷阱：它是一條長長的、
+由 VCO 計時的延遲線，它注入的 latency（$L=0.90\,T_{\mathrm{REF}}$，本站所有迴路中最長的）把
+<b>最大穩定頻寬</b>壓到僅 ≈321 MHz——遠不及一個裸的 half-sample 迴路所能達到的 $f_{\mathrm{REF}}/4$。
+所以 FIR 移除了 ΔΣ 雜訊，卻<em>沒有</em>買到任何額外的 VCO 抑制頻寬：它的固定頻寬 $K=0.944$ 落在
+<b>中段</b>，而非前排。那個 quantization 修法是一個<em>輸入雜訊／spur</em> 工具，而 firfn 的真正價值
+在於 divider 側的相位調變能力與低 spur——回報落在最佳頻寬上（§8），在那裡它依然強（67.5 fs）。</p>
 
 <div class="paper">
   <span class="callout-t">這篇論文</span>
@@ -86,7 +89,7 @@ $(1,-2,1)$ 係數決定：</p>
 $$ \sigma_x=\sqrt{1^2+2^2+1^2}\,\sigma_q\,T_{\mathrm{vco}}
    =\sqrt{\tfrac{6}{12}}\;T_{\mathrm{vco}}=0.707\,T_{\mathrm{vco}}, $$
 <p>在 $T_{\mathrm{vco}}=1/13.28\,\mathrm{GHz}=75.3$ ps 下即為 <b>53.3&nbsp;ps RMS</b>——比這個架構
-所追逐的 16.9-fs VCO 預算高出三個數量級。第二，頻譜被整形為
+所追逐的 28.3-fs VCO 預算高出三個數量級。第二，頻譜被整形為
 $S_x(f)\propto|2\sin(\pi f/f_{\mathrm{REF}})|^4$：一個在 <b>$f_{\mathrm{REF}}/2$ 達到尖峰</b>的
 四次方上升（模擬把 92.5% 的功率放在最高八度音程
 $f_{\mathrm{REF}}/4$–$f_{\mathrm{REF}}/2$ 內）。這個雜訊從參考相位雜訊進入的地方進入，所以迴路會把它
@@ -105,8 +108,12 @@ $$ f_{\mathrm{BW}}\;\lesssim\;0.0007\,f_{\mathrm{REF}}, $$
     <li><b>這個上限的代價：</b>在 $f_{\mathrm{BW}}=2.52$ MHz 下，主公式給出
         $K=0.141\sqrt{14.4\times10^9/2.52\times10^6}=0.141\times75.6=10.7$，亦即
         $\sigma_{\mathrm{PLL,VCO}}=10.7\times30=320$ fs 的 VCO jitter。</li>
-    <li><b>VCO 想要的：</b>一個接近 $f_{\mathrm{REF}}/4=900$ MHz 的轉角——比上限高 $357\times$——
-        在那裡同一個公式給出 $K=0.564$ 與 <b>16.9 fs</b>（§5）。FIR 的工作就是讓那件事合法。</li>
+    <li><b>FIR 解鎖了什麼——又沒解鎖什麼：</b>FIR 抬掉 ΔΣ 天花板，於是迴路只剩它自己的 <em>latency</em>
+        在限制它。但 FIR 延遲線是本站所有迴路中最長的 latency（$L=0.90\,T_{\mathrm{REF}}$），所以最大穩定
+        頻寬只落在 <b>321 MHz</b>——而非一個裸的 half-sample 迴路能達到的 $f_{\mathrm{REF}}/4=900$ MHz。
+        在那裡主公式給出 $K=0.141\sqrt{14.4\times10^9/321\times10^6}=0.944$ 與 <b>28.3 fs</b>（§5）。
+        抬掉 ΔΣ 上限買到的是 fractional synthesis 與乾淨的 spur——但因為 latency 牆先咬住，它<em>沒有</em>
+        買到任何額外的 VCO 抑制頻寬。</li>
   </ul>
 </div>
 
@@ -133,16 +140,20 @@ DTC 把它減掉。Cancellation 的成敗繫於兩個不同電路之間的 gain 
 在迴路<em>之內</em>，而迴路內的低通通常<em>就是</em>頻寬上限。論文最精彩的單一手筆就是化解了它：</p>
 
 <div class="key">
-  <span class="callout-t">為什麼這個 FIR 不限制迴路頻寬</span>
+  <span class="callout-t">為什麼這個 FIR 不<em>頻率整形</em>迴路——卻仍加上 latency</span>
   FIR 的 delay line 由 <b>被 VCO 自己計時</b>的 flip-flop 構成。VCO 相位上的一個擾動同時偏移了每個
   flip-flop 的時脈，所以它直接穿過 delay line，<em>未經濾波</em>地出現在 phase detector——從 VCO
-  的視角看，FIR 是透明的。只有騎在 divider 的<em>資料</em>邊緣上的 ΔΣ 相位圖案，才會被 35 個 taps
-  做平均。<b>ΔΣ 雜訊抑制與迴路頻寬於是成為兩個獨立的旋鈕</b>：在 $f_{\mathrm{REF}}/2$ 抑制 62 dB，
-  迴路則自由跑到 $f_{\mathrm{REF}}/4$。時脈的選擇也是被逼出來的：以 $f_{\mathrm{REF}}$ 計時這條線會
-  讓它完全脫離迴路（一個 reference-clocked flip-flop 的輸出不帶任何 feedback 資訊——迴路無法鎖定），
-  即使用 $f_{\mathrm{VCO}}/2$ 也會把 $\pm T_{\mathrm{vco}}$ 量化的相位跳變截斷到一個
-  $2T_{\mathrm{vco}}$ 的格點，把 ΔΣ 雜訊折回基頻。全速率的 VCO 計時是唯一能濾對訊號、又不濾迴路的
-  選擇。
+  的視角看，FIR 沒有加上任何低通極點。只有騎在 divider 的<em>資料</em>邊緣上的 ΔΣ 相位圖案，才會被
+  35 個 taps 做平均。<b>ΔΣ 雜訊抑制與迴路頻寬於是在頻率形狀上成為兩個獨立的旋鈕</b>：在
+  $f_{\mathrm{REF}}/2$ 抑制 62 dB，而不插入任何迴路極點。但 delay line 無法迴避的是<em>純粹的延遲</em>：
+  phase detector 比較的那個 feedback 邊緣，是一個穿過了 ≈34 個單位延遲的樣本，所以迴路的修正<em>遲到</em>了。
+  那個 latency——$L\approx0.90\,T_{\mathrm{REF}}$，本站所有架構中最長的——正是把<b>最大穩定頻寬</b>
+  封在 ≈321 MHz 的東西（它侵蝕 phase margin、長出閉迴路 peaking；見<a href="23-latency-peaking.zh.html">第 23 章</a>）。
+  所以 FIR 把迴路從 ΔΣ 天花板釋放出來，卻轉手遞給它一堵 latency 牆。時脈的選擇仍是被逼出來的：以
+  $f_{\mathrm{REF}}$ 計時這條線會讓它完全脫離迴路（一個 reference-clocked flip-flop 的輸出不帶任何
+  feedback 資訊——迴路無法鎖定），即使用 $f_{\mathrm{VCO}}/2$ 也會把 $\pm T_{\mathrm{vco}}$ 量化的
+  相位跳變截斷到一個 $2T_{\mathrm{vco}}$ 的格點，把 ΔΣ 雜訊折回基頻。全速率的 VCO 計時是唯一能濾對
+  訊號的選擇——但它無法濾掉它自己的傳播延遲。
 </div>
 
 <h2>4. 由 XOR detectors 與電阻構成的相位域 FIR</h2>
@@ -218,40 +229,46 @@ $\sigma_{\Delta\Sigma}10^{-\mathrm{Rej}/20}=20\,\mathrm{ps}\times10^{-62/20}=15.
 圖&nbsp;9.1 的紅點線，也是 §8 的底層項。</p>
 
 <h2>5. 它在主公式中的位置</h2>
-<p>把實作剝掉，剩下的恰好是本站的脊樑。ΔΣ 約束一旦解除，迴路頻寬就上升，直到<em>下一個</em>限制咬住。
-那不是經典的 $f_{\mathrm{REF}}/20$ 穩定度規則——XOR PD 加上 master–slave sampling filter（MSSF），
-承襲自同一團隊的 integer-N 工作，把一個 sampled 迴路在遠超該規則之外仍維持得規規矩矩——而是迴路邊緣的
-ΔΣ peaking：在 $f_{\mathrm{BW}}=f_{\mathrm{REF}}/2$ 時，即便有 FIR，輸出仍顯示 7&nbsp;dB 的 peaking，
-所以論文把 PD 增益 $K_{\mathrm{PD}}$ 退到</p>
-$$ f_{c,\mathrm{firfn}} \;=\; f_{\mathrm{BW}} \;\approx\; \tfrac14 f_{\mathrm{REF}}
-   \;=\;900\ \mathrm{MHz}\ \text{at the canonical point}. $$
-<p>VCO 看到的是和每一種迴路型架構相同的一階高通，只是配上這個遠更寬的轉角。把自由運行的 random walk
+<p>把實作剝掉，剩下的恰好是本站的脊樑。ΔΣ 約束一旦解除，迴路頻寬就上升，直到<em>下一個</em>限制咬住——
+而那個下一個限制是<b>迴路 latency</b>。每一個 once-per-reference 迴路本就帶著一個 half-sample 延遲
+（$T_{\mathrm{REF}}/2$）；在它之上，FIR 延遲線再加上自己的傳播，總延遲
+$T_d=T_{\mathrm{REF}}(0.5+L)$，其中 $L=0.90$——本站最大的 latency。最大穩定頻寬遵循本站的 latency 牆，
+$f_{c,\mathrm{max}}=(\mathrm{PM_{CT}}-\mathrm{PM_{design}})/(360\,T_d)=(52^\circ-7^\circ)/(360\,T_d)$
+（<a href="23-latency-peaking.zh.html">第 23 章</a>）：過量的相位滯後侵蝕 phase margin、長出閉迴路
+peaking，並把 $K_{\mathrm{PD}}$ 逼下，直到</p>
+$$ f_{c,\mathrm{firfn}} \;=\; f_{c,\mathrm{max}} \;=\;\frac{45^\circ}{360\,T_{\mathrm{REF}}(0.5+0.90)}
+   \;\approx\;321\ \mathrm{MHz}\ \text{at the canonical point}. $$
+<p>這遠不及一個裸的 half-sample 迴路（$L=0$）能達到的 $f_{\mathrm{REF}}/4=900$ MHz：FIR 的 quantization
+處理在迴路／VCO 軸上<em>什麼也沒</em>買到，因為迴路邊緣是由延遲、而非 ΔΣ 雜訊所決定。VCO 看到的是和
+每一種迴路型架構相同的一階高通，只是配上這個由 latency 設定的轉角。把自由運行的 random walk
 （<a href="02-c2c-to-phase-noise.zh.html">第 2 頁</a>：
 $S_{x,\mathrm{VCO}}(f)=D/(2\pi f)^2$，$D=\tfrac12\sigma_{\mathrm{VCO,c2c}}^2 f_0$）對
 $|H_{\mathrm{hp}}|^2$ 積分，並用 $\int_0^\infty df/(f^2+f_c^2)=\pi/2f_c$：</p>
 $$ \sigma_{\mathrm{PLL,VCO}}^2=\int_0^\infty\frac{f^2}{f^2+f_c^2}\cdot\frac{D}{(2\pi f)^2}\,df
    =\frac{D}{8\pi f_c}=\frac{\sigma_{\mathrm{VCO,c2c}}^2\,f_0}{16\pi f_c}, $$
 $$ \boxed{\;\sigma_{\mathrm{PLL,VCO,firfn}}=K_{\mathrm{firfn}}\,\sigma_{\mathrm{VCO,c2c}},\qquad
-   K_{\mathrm{firfn}}=\frac{1}{\sqrt{16\pi}}\sqrt{\frac{f_0}{f_{\mathrm{REF}}/4}}
-   =0.141\sqrt{16}=0.564\;} $$
-<p>——十三種之中最低的 $K$，與 DTC fractional-N PLL（<a href="10-dtc-fractional-n.zh.html">第 10 頁</a>）
-並列，後者以抵消 ΔΣ 雜訊而非濾波的方式抵達同一個 $f_{\mathrm{REF}}/4$ 轉角；cascaded PLL 的 0.892 是
-次低、就在這對 fractional-N 之上。注意有什麼<em>沒有</em>改變：
-$\sqrt{f_0/f_c}$ 的標度律原封不動。FIR 靠的是蠻力擺放 $f_c$ 取勝，而不是在 VCO 路徑上動了新物理。</p>
+   K_{\mathrm{firfn}}=\frac{1}{\sqrt{16\pi}}\sqrt{\frac{f_0}{f_{c,\mathrm{firfn}}}}
+   =0.141\sqrt{\frac{14.4\,\mathrm{GHz}}{321\,\mathrm{MHz}}}=0.944\;} $$
+<p>——一個<em>中段</em>的 $K$，而非十三種之中最低的。固定頻寬的 VCO 抑制冠軍如今屬於 cascaded PLL
+（$K=0.437$，<a href="14-cascaded.zh.html">第 14 頁</a>），它在中頻取樣、延遲最少；低延遲的類比
+feedforward 迴路（FPEC 0.564、AFPLL 0.592）與單純的類比迴路（conv = sspll 0.618、ospll 0.643）也全都
+勝過 firfn 的 0.944，後者與其他付出 pipeline-latency 稅的<em>數位</em>迴路坐在一起（dtcqnc = adpll
+1.128、bbpll 1.156）。注意有什麼<em>沒有</em>改變：$\sqrt{f_0/f_c}$ 的標度律原封不動。唯一移動的是
+$f_c$——而擺放它的是 latency，不是 ΔΣ 雜訊。</p>
 
 <div class="note">
   <span class="callout-t">算例 — 標準工作點的 $K_{\mathrm{firfn}}$，三種算法</span>
   <ul style="margin:.2em 0 0">
-    <li><b>主公式：</b>$f_0/(f_{\mathrm{REF}}/4)=14.4\times10^9/900\times10^6=16$，所以
-        $K=0.141\sqrt{16}=0.141\times4=\mathbf{0.564}$，且
-        $\sigma_{\mathrm{PLL,VCO,firfn}}=0.564\times30=\mathbf{16.9}$ <b>fs</b>。</li>
+    <li><b>主公式：</b>$f_0/f_{c,\mathrm{firfn}}=14.4\times10^9/321\times10^6=44.9$，所以
+        $K=0.141\sqrt{44.9}=0.141\times6.70=\mathbf{0.944}$，且
+        $\sigma_{\mathrm{PLL,VCO,firfn}}=0.944\times30=\mathbf{28.3}$ <b>fs</b>。</li>
     <li><b>直接積分：</b>$\sigma^2=D/(8\pi f_c)
-        =6.48\times10^{-18}/(8\pi\times9\times10^8)=2.86\times10^{-28}\ \mathrm{s^2}$ →
-        $\sigma=16.9$ fs。同一個數字；下方的程式碼以數值重現它。</li>
+        =6.48\times10^{-18}/(8\pi\times3.21\times10^8)=8.03\times10^{-28}\ \mathrm{s^2}$ →
+        $\sigma=28.3$ fs。同一個數字；下方的程式碼以數值重現它。</li>
     <li><b>對照傳統：</b>$K_{\mathrm{conv}}=0.141\sqrt{14.4\times10^9/2\times10^6}=11.97$
-        （359 fs），所以 $K_{\mathrm{firfn}}/K_{\mathrm{conv}}=\mathbf{0.047}$——在標準對比下 VCO
-        貢獻降低 <b>21.2×</b>，等價於
-        $\sqrt{900\,\mathrm{MHz}/2\,\mathrm{MHz}}=21.2$，即轉角比的平方根。</li>
+        （359 fs），所以 $K_{\mathrm{firfn}}/K_{\mathrm{conv}}=\mathbf{0.079}$——在標準對比下 VCO
+        貢獻降低 <b>12.7×</b>，等價於
+        $\sqrt{321\,\mathrm{MHz}/2\,\mathrm{MHz}}=12.7$，即轉角比的平方根。</li>
   </ul>
 </div>
 
@@ -259,17 +276,20 @@ $\sqrt{f_0/f_c}$ 的標度律原封不動。FIR 靠的是蠻力擺放 $f_c$ 取�
 # K_firfn: closed form vs numerical integral, then the optimum-bandwidth point
 f0, fref, fBW = 14.4e9, 3.6e9, 2e6
 sig_c2c, sig_in = 30e-15, 60e-15
-fc = 0.25*fref                             # FIR-enabled corner, 900 MHz
+L_firfn = 0.90                             # FIR delay-line latency (T_REF units), longest here
+Td = (0.5 + L_firfn)/fref                  # total loop delay = T_REF*(0.5+L)
+fc = (52 - 7)/(360*Td)                     # latency-limited max stable BW = 321 MHz (Ch.23)
 D  = 0.5*sig_c2c**2*f0                     # diffusion rate, 6.48e-18 s^2/s
 f  = np.logspace(2, 13, 600001)            # 100 Hz .. 10 THz (wide corner needs the tail)
 var = np.trapezoid(f**2/(f**2 + fc**2) * D/(2*np.pi*f)**2, f)   # (np.trapz on NumPy &lt; 2)
-print(f"K closed form : 0.141*sqrt(f0/(0.25*fref)) = {np.sqrt(f0/(16*np.pi*fc)):.4f}"
+print(f"latency wall  : f_c = {fc/1e6:.0f} MHz  (L={L_firfn}, vs bare half-sample f_REF/4 = 900 MHz)")
+print(f"K closed form : 0.141*sqrt(f0/fc) = {np.sqrt(f0/(16*np.pi*fc)):.4f}"
       f" -&gt; sigma = {np.sqrt(f0/(16*np.pi*fc))*sig_c2c*1e15:.1f} fs")
-print(f"K numerical   : {np.sqrt(var)/sig_c2c:.4f}   (engine PLL.kArch('firfn') = 0.5642)")
+print(f"K numerical   : {np.sqrt(var)/sig_c2c:.4f}   (engine PLL.kArch('firfn') = 0.9438)")
 print(f"K conventional: {np.sqrt(f0/(16*np.pi*fBW)):.2f} at f_BW = 2 MHz"
       f"  (ratio {np.sqrt(fBW/fc):.4f})")
 print(f"K paper-native: {np.sqrt(2.4e9/(16*np.pi*0.25*22.6e6)):.2f}"
-      f"  (2.4 GHz out, 22.6-MHz ref)")
+      f"  (2.4 GHz out, 22.6-MHz ref, paper's measured BW = f_REF/4)")
 # optimum bandwidth with input noise and the residual DSM floor (SPEC sec. 10)
 A = f0*sig_c2c**2/(16*np.pi)               # VCO term      sigma_VCO^2 = A/f_BW
 B = sig_in**2/fBW                          # input term    sigma_in^2  = B*f_BW
@@ -281,30 +301,32 @@ print(f"f_BW,opt      : {fopt/1e6:.1f} MHz = f_REF/{fref/fopt:.1f}"
       f"   (engine grid: 116.4 MHz)")
 print(f"sigma_total,min: {smin*1e15:.1f} fs   (engine grid: 67.5 fs)")
 print(f"vs ilcm 45.9 fs, injpll 59.4 fs, mdll 64.3 fs at their optima -&gt; firfn is NOT the optimum-BW winner")
-# prints: K = 0.5642 (closed) = 0.5642 (numerical) -&gt; 16.9 fs ;  K_conv = 11.97 (ratio 0.0471)
+# prints: f_c = 321 MHz ;  K = 0.9438 (closed) = 0.9438 (numerical) -&gt; 28.3 fs ;  K_conv = 11.97 (ratio 0.0789)
 #         K paper-native = 2.91 ;  f_BW,opt = 119.7 MHz = f_REF/30.1 ;  sigma_min = 67.5 fs
 </code></pre>
 
 <div class="warnbox">
-  <span class="callout-t">誠實地讀 $K=0.564$——它騎在 $f_{\mathrm{REF}}$ 之上</span>
-  <p style="margin:.2em 0 0">那個 900-MHz 轉角之所以存在，只因為本站的標準參考是一個激進的
-  3.6&nbsp;GHz。這是對論文展示過的 scaling 的一次<em>極端外推</em>：在它的<b>原生</b>工作點
-  （2.4&nbsp;GHz 輸出、$f_{\mathrm{REF}}=22.6$ MHz）上，同樣的 $0.25f_{\mathrm{REF}}$ 規則給出
-  5.65-MHz 的轉角——與量測到的 5.6-MHz 頻寬吻合——而
-  $K=0.141\sqrt{2.4\times10^9/5.65\times10^6}=\mathbf{2.9}$，在我們的表中會卡<em>在</em>
-  MDLL（1.00）之間、並遠高於 injection-locked PLL（1.78），而不是低於它們。沒有人在 14.4&nbsp;GHz
-  示範過一個 900-MHz、VCO-clocked、35-tap 的迴路；光是 delay line 就得以 14.4&nbsp;GHz 計時，而
-  XOR/MSSF 在這些速度下的動態尚未被證實。誠實而耐久的主張是這個：<b>FIR filtering 解鎖了一個等於
-  $f_{\mathrm{REF}}$ 固定比例、而 ΔΣ 雜訊通常禁止的迴路頻寬</b>（沒有 FIR 的上限
-  $0.0007f_{\mathrm{REF}}$ 變成 $0.25f_{\mathrm{REF}}$——<em>在任意</em> $f_{\mathrm{REF}}$ 下都是
-  357× 的解鎖）。它在固定頻寬表中的地位，會隨著你買得起的參考而起落。</p>
+  <span class="callout-t">誠實地讀 $K=0.944$——FIR 抬掉 ΔΣ 上限，latency 設定轉角</span>
+  <p style="margin:.2em 0 0">這個迴路之上坐著兩道天花板，兩者不可混為一談。<b>ΔΣ 上限</b>
+  （沒有 FIR 時的 $0.0007f_{\mathrm{REF}}$）是 FIR 拆掉的那一道——這個解鎖<em>在任意</em>
+  $f_{\mathrm{REF}}$ 下都成立，是這個架構的招牌貢獻。但<b>VCO 抑制轉角</b>接著由<em>下一道</em>天花板
+  ——迴路 latency——設定，而 FIR 延遲線本身就是本站最大的 latency（$L=0.90$）。在標準工作點，那堵
+  latency 牆落在 <b>321 MHz</b>（$K=0.944$）——遠不及一個裸的 half-sample 迴路能達到的
+  $f_{\mathrm{REF}}/4=900$ MHz。所以 FIR 的 quantization 處理買到的是<em>fractional synthesis 與乾淨的
+  spur，卻沒有 VCO 抑制頻寬</em>：在迴路／VCO 軸上 firfn 落在中段。（論文自己的晶片與此一致：在它的
+  <b>原生</b>工作點——2.4&nbsp;GHz 輸出、$f_{\mathrm{REF}}=22.6$ MHz——量測到的 5.6-MHz 頻寬坐在
+  $\approx f_{\mathrm{REF}}/4$，因為在那個溫和的參考下 latency 牆遠高於 $f_{\mathrm{REF}}/4$；對應的
+  $K=0.141\sqrt{2.4\times10^9/5.65\times10^6}=\mathbf{2.9}$，落在表的中段。）沒有人在 14.4&nbsp;GHz
+  示範過一個 321-MHz、VCO-clocked、35-tap 的迴路；光是 delay line 就得以 14.4&nbsp;GHz 計時，而
+  XOR/MSSF 在這些速度下的動態尚未被證實。誠實而耐久的主張是這個：<b>FIR filtering 解鎖了 ΔΣ 雜訊
+  通常禁止的頻寬——但迴路自己的 latency、而非參考，決定了那買到多少 VCO 抑制</b>。</p>
 </div>
 
 <div id="firPN" class="chart tall"></div>
 <p class="figcap"><b>圖 9.2 — 輸出相位雜訊，有 FIR 與沒有 FIR。</b>取自
 <code>PLL.phaseNoise('firfn')</code>、<code>PLL.phaseNoise('firfn',{firRej_dB:0})</code> 與
 <code>PLL.phaseNoise('conv')</code>。conventional 迴路（灰）在 2&nbsp;MHz 把頻譜交還給自由運行線
-（虛線）；FIR 迴路（萊姆綠）把 VCO 一路壓到 900-MHz 轉角——遠 450× ——只在
+（虛線）；FIR 迴路（萊姆綠）把 VCO 一路壓到 latency 限制的 321-MHz 轉角——遠 160× ——只在
 $f_{\mathrm{REF}}/2=1.8$ GHz 附近留下一個被 FIR 抑制的小 ΔΣ 肩部。紅點線是同一個寬迴路但 FIR
 <em>關閉</em>：未濾波的 ΔΣ 山脈（引擎校準到論文在 2-tap 組態下量測的、10-MHz 偏移
 ≈−76&nbsp;dBc/Hz）把整個效益埋掉，比肩部高 62&nbsp;dB。菱形是位於 $f_{\mathrm{REF}}$ 偏移處的
@@ -329,25 +351,27 @@ y 軸取對數。左側隨 rejection 以 1:1（dB）下降——純 ΔΣ 底層�
 再多一點則幾乎買不到什麼。</p>
 
 <h2>7. 它在十三種之中的地位——固定頻寬</h2>
-<p>在標準的固定對比下（對迴路型架構 $f_{\mathrm{BW}}=2$ MHz，每種架構各自保有自己的抑制轉角），
-主公式僅以 $f_{c,\mathrm{arch}}$ 為十三種排序——而兩個 fractional-N PLL，以最寬的轉角，落到最低：
-$K=0.564$，與 DTC fractional-N PLL（<a href="10-dtc-fractional-n.zh.html">第 10 頁</a>）並列，
-領先 cascaded PLL 的雙迴路拆分（$K=0.892$，<a href="14-cascaded.zh.html">第 14 頁</a>）、MDLL 的重置
-（$K=\tfrac12\sqrt N=1.00$）與 injection-locked PLL 的拉動
-（$K=1.78$，在 $f_L=90.7$ MHz）。完整順序（SPEC §9）：<b>FIR-FracN ≈ DTC-FracN &lt; Cascaded &lt; MDLL ≲
-InjPLL ≪ FPEC ≲ AFPLL ≪ SSPLL ≈ OSPLL ≈ ADPLL ≈ BangBang ≈ Conventional</b>。它與 SSPLL / AFPLL / FPEC
-同屬一族——「啟用更寬的有效頻寬」——
-但它啟用的是最寬的那一個，而且它是兩個其啟用手法同時買到 fractional synthesis 的成員之一。讀長條圖時
-要記著 §5 的警告框：到 MDLL 與 injection-locked PLL 的落差，是 3.6-GHz 參考的性質，而不是這個架構
-在所有世界裡都成立的性質。</p>
+<p>在標準的固定對比下（對迴路型架構 $f_{\mathrm{BW}}=2$ MHz，每種架構各自保有自己的
+<em>latency 限制</em>抑制轉角），主公式僅以 $f_{c,\mathrm{arch}}$ 為十三種排序——而那些轉角是由
+迴路延遲、而非 FIR 設定的。固定頻寬的冠冕屬於 <b>cascaded PLL</b>（$K=0.437$，轉角 ≈1500 MHz，
+<a href="14-cascaded.zh.html">第 14 頁</a>）：它在中頻 $f_{\mathrm{int}}=N_1 f_{\mathrm{REF}}$ 取樣，
+延遲是所有迴路中最少的，所以達到最寬的穩定頻寬。firfn 則落在<b>中段</b>：它那條 35-tap、由 VCO
+計時的 FIR 延遲線是本站最長的 latency（$L=0.90\,T_{\mathrm{REF}}$），把最大穩定頻寬釘在 321 MHz、
+把比值釘在 $K=0.944$——<em>劣於</em>單純的類比迴路（conv = sspll 0.618、ospll 0.643）、feedforward
+迴路（FPEC 0.564、AFPLL 0.592），當然也劣於 cascaded PLL，而與其他付出 pipeline-latency 稅的數位
+迴路大致並列。DTC fractional-N PLL（<a href="10-dtc-fractional-n.zh.html">第 10 頁</a>）與 firfn 共享
+這份 latency 稅（同樣 $K\approx0.944$）。能存活下來的重點是：FIR 的 quantization 處理買到了
+fractional synthesis 與乾淨的 spur，卻在固定頻寬的 VCO 抑制軸上<em>什麼也沒</em>買到——那條軸屬於
+誰的迴路延遲最少，而 FIR 延遲線是最多的。讀長條圖時要記著 §5 的警告框。</p>
 
 <div id="firK" class="chart"></div>
 <p class="figcap"><b>圖 9.4 — 固定頻寬的 VCO-jitter 比值 $K$，十三種架構。</b>取自
-<code>PLL.jitterRatioTable</code>，在標準工作點。FIR fractional-N PLL 的 0.564 在一階高通迴路中最小
-（與 DTC fractional-N PLL 並列，後者共用 $f_{\mathrm{REF}}/4$ 轉角；cascaded PLL 的 0.892 為次低），因為它的轉角
-$f_{\mathrm{REF}}/4=900$ MHz 是其中最寬的——是 conventional 迴路 2-MHz 轉角的 450×、injection-locked PLL
-90.7-MHz lock range 的 10×。MDLL 的重置率（≈$f_{\mathrm{ref}}=3.6$ GHz，是 4× 更寬的轉角）還更寬，
-但它的 $K=1.00$ 大於 firfn 的 0.564，因為它的離散重置帶有不同的常數（$\tfrac12$ 而非 $1/\sqrt{16\pi}$），因而有不同的標度。</p>
+<code>PLL.jitterRatioTable</code>，在標準工作點。FIR fractional-N PLL 的 0.944 在一階高通迴路中坐落於
+<em>中段</em>（與 DTC fractional-N PLL 並列，後者共用它 $L=0.90$ 的 latency 牆），因為它 latency 限制的
+轉角只有 321 MHz——FIR 延遲線是本站最長的 latency。固定頻寬的領先者是 cascaded PLL（$K=0.437$，
+轉角 ≈1500 MHz），它在中頻 $f_{\mathrm{int}}=N_1 f_{\mathrm{REF}}$ 以最少延遲取樣。MDLL 的重置率
+（≈$f_{\mathrm{ref}}=3.6$ GHz）直接作用在振盪器上，但它的 $K=1.00$ 帶有不同的常數（$\tfrac12$ 而非
+$1/\sqrt{16\pi}$），因而有不同的標度。</p>
 <div class="readout" id="firKreadout">computing engine values…</div>
 
 <h2>8. 最佳頻寬的故事——以及那份誠實的對比</h2>
@@ -375,8 +399,8 @@ $$ f_{\mathrm{BW,opt}}=\sqrt{\frac{G_{\mathrm{FIR}}\,A}{B}},\qquad
   <ul style="margin:.2em 0 0">
     <li>$f_{\mathrm{BW,opt}}=\sqrt{100\times2.58\times10^{-19}/1.8\times10^{-33}}
         =\mathbf{119.7}$ <b>MHz</b> $\approx f_{\mathrm{REF}}/30$——引擎的 80 點格點落在
-        116.4&nbsp;MHz，同一點到格點解析度。舒適地低於 900-MHz 的 ΔΣ-peaking 極限，所以最佳點是
-        <em>內部解</em>：越過 ≈120 MHz 後，寬迴路放進的輸入雜訊比它移除的 VCO 雜訊還多。</li>
+        116.4&nbsp;MHz，同一點到格點解析度。舒適地低於 321-MHz 的 latency 限制最大穩定頻寬，所以
+        最佳點是<em>內部解</em>：越過 ≈120 MHz 後，寬迴路放進的輸入雜訊比它移除的 VCO 雜訊還多。</li>
     <li>$2\sqrt{AB/G_{\mathrm{FIR}}}=4.31\times10^{-27}\ \mathrm{s^2}$，加上底層
         $(15.9\,\mathrm{fs})^2=2.5\times10^{-28}$：
         $\sigma_{\mathrm{total,min}}=\sqrt{4.56\times10^{-27}}=\mathbf{67.5}$ <b>fs</b>
@@ -409,13 +433,16 @@ firfn 67.5 ≈ dtcqnc 67.7 &lt; ospll 111 &lt; adpll 123 &lt; sspll 132.6 &lt; �
 迴路保持狹窄（見<a href="08-injection-locked.zh.html">第 8 頁</a>，§10）。</p>
 
 <div class="key">
-  <span class="callout-t">要教的對比：固定 BW 的最佳 $K$ ≠ 最佳 BW 的冠軍</span>
-  <p style="margin:.2em 0 0">在<b>固定 2-MHz 頻寬</b>下，FIR fractional-N PLL 有十三種之中最好的 VCO
-  雜訊比值（$K=0.564$，16.9 fs——與它的 DTC cancel-twin 並列）。在<b>各架構自己的最佳點</b>，它落到
-  <em>第四</em>（67.5&nbsp;fs），落後校正型 ILCM（45.9&nbsp;fs）、injection-locked PLL（59.4&nbsp;fs）與 MDLL（64.3&nbsp;fs）。原因是結構性的，而非數值性的。
-  FIR 迴路仍是一個<em>迴路</em>：它的 VCO 抑制是用頻寬買來的，而頻寬會放進 input-referred 的雜訊——
-  即使被 $G_{\mathrm{FIR}}$ 抑制，$\sqrt{2}(AB/G_{\mathrm{FIR}})^{1/4}$ 的幾何平均稅與 ΔΣ 底層仍然
-  存在。MDLL 與 injection-locked PLL <em>根本不花費任何頻寬</em>就抑制 VCO 雜訊——重置與拉動直接
+  <span class="callout-t">要教的對比：FIR 修的是輸入雜訊，不是迴路頻寬</span>
+  <p style="margin:.2em 0 0">在<b>固定 2-MHz 頻寬</b>下，FIR fractional-N PLL 的 VCO 雜訊比值落在
+  <em>中段</em>（$K=0.944$，28.3 fs——與它的 DTC cancel-twin 並列，落後 cascaded PLL 的 0.437 與
+  0.6 級的類比迴路）。在<b>各架構自己的最佳點</b>，它落到<em>第四</em>（67.5&nbsp;fs），落後校正型
+  ILCM（45.9&nbsp;fs）、injection-locked PLL（59.4&nbsp;fs）與 MDLL（64.3&nbsp;fs）。原因是結構性的，
+  而非數值性的。FIR 迴路仍是一個<em>迴路</em>：它的 VCO 抑制是用頻寬買來的，而頻寬被迴路 latency 封頂
+  （FIR 延遲線是本站最糟的），存活下來的頻寬又會放進 input-referred 的雜訊——即使被 $G_{\mathrm{FIR}}$
+  抑制，$\sqrt{2}(AB/G_{\mathrm{FIR}})^{1/4}$ 的幾何平均稅與 ΔΣ 底層仍然存在。那 62-dB 的 FIR 是一個
+  <em>輸入雜訊與 spur</em> 工具；它在迴路／VCO 抑制軸上什麼也沒買到，那條軸純粹由 latency 設定。
+  MDLL 與 injection-locked PLL <em>根本不花費任何頻寬</em>就抑制 VCO 雜訊——重置與拉動直接
   作用在振盪器上，所以它們的 VCO 抑制不付任何輸入雜訊稅。兩個不同的問題、兩個不同的冠軍；一張固定 BW
   的表單獨拿出來，會在一個 jitter 攸關的 integer-N 時脈上賣給你錯誤的架構。（而且反過來：如果你需要的
   比值是 3.68889，這兩個「冠軍」誰都生不出那個頻率——能力先於飛秒。）</p>
@@ -425,9 +452,9 @@ firfn 67.5 ≈ dtcqnc 67.7 &lt; ospll 111 &lt; adpll 123 &lt; sspll 132.6 &lt; �
 <div class="tablewrap"><table>
 <thead><tr><th>項目</th><th><span class="chip c-firfn"></span>FIR Fractional-N PLL</th><th><span class="chip c-sspll"></span>SSPLL</th><th><span class="chip c-fpec"></span>FPEC / AFPLL</th></tr></thead>
 <tbody>
-<tr><td>為拉寬 BW 而移除什麼</td><td><b>ΔΣ fractional quantization noise</b>（62-dB FIR）</td><td>PD/CP 與 divider 雜訊（sub-sampling 增益）</td><td>延伸有效修正／迴路增益</td></tr>
+<tr><td>為拉寬 BW 而移除什麼</td><td><b>ΔΣ fractional quantization noise</b>（62-dB FIR）——一個<em>輸入雜訊</em>天花板，不是迴路極限</td><td>PD/CP 與 divider 雜訊（sub-sampling 增益）</td><td>延伸有效修正／迴路增益</td></tr>
 <tr><td>操作</td><td>fractional-N；divider 與 PD 之間放 VCO-clocked FIR</td><td>此處為 integer-N；sub-sampling PD</td><td>integer-N；前饋／切換式濾波器</td></tr>
-<tr><td>啟用的轉角</td><td>$\approx f_{\mathrm{REF}}/4$——十三種之中最寬</td><td>固定 BW 下不變；拉高了<em>最佳</em> BW</td><td>$(1{+}A_{\mathrm{ff}})f_{\mathrm{BW}}$ 或 $(1{+}\beta_{\mathrm{fpec}})f_{\mathrm{BW}}$</td></tr>
+<tr><td>啟用的轉角</td><td>latency 限制的 321 MHz（$L=0.90$，最長的 FIR 延遲）——<em>並非</em>最寬</td><td>固定 BW 下不變；拉高了<em>最佳</em> BW</td><td>$(1{+}A_{\mathrm{ff}})f_{\mathrm{BW}}$ 或 $(1{+}\beta_{\mathrm{fpec}})f_{\mathrm{BW}}$</td></tr>
 <tr><td>線性度</td><td><b>線性</b>——XOR + 電阻，無雜訊折疊</td><td>取樣非線性／混疊突波</td><td>開關 glitch／匹配偽影</td></tr>
 <tr><td>Fractional 能力</td><td><b>非整數比值</b>（§1）——僅與 DTC 雙生兄弟（<a href="10-dtc-fractional-n.zh.html">第 10 頁</a>）共有</td><td>—</td><td>—</td></tr>
 <tr><td>主要代價</td><td>delay-line 功耗、XOR 非單調性、fractional spurs、電阻展幅</td><td>取樣／reference spur、需要 pulser</td><td>修正暫態、前饋匹配</td></tr>
@@ -435,10 +462,12 @@ firfn 67.5 ≈ dtcqnc 67.7 &lt; ospll 111 &lt; adpll 123 &lt; sspll 132.6 &lt; �
 <p>四者都是「讓頻寬上升」的技術，在最佳頻寬的對比中，四者都藉由降低更寬迴路所放進的東西來把
 $f_{\mathrm{BW,opt}}$ 往上推。FIR fractional-N PLL 的獨特之處在於：(i) 它特別瞄準 <em>fractional-N
 ΔΣ</em> 雜訊——另外三者甚至遇不到的那個雜訊源，因為它們是 integer-N；(ii) 它是一個線性、幾乎全數位、
-容忍失配的濾波器，隨 CMOS 一起 scale（電阻與 flip-flop，而非匹配的類比路徑）；以及 (iii) 它達到這
-一族裡最寬的轉角。SSPLL 降低輸入雜訊係數 $B$（<a href="04-sspll.zh.html">第 4 頁</a>）、AFPLL/FPEC
-以一個固定的小因子拉高 VCO 轉角（<a href="05-afpll.zh.html">第 5</a>–<a href="06-fpec.zh.html">6</a>
-頁），而 FIR 移除的是一個<em>硬天花板</em>——一種不同的勝法。</p>
+容忍失配的濾波器，隨 CMOS 一起 scale（電阻與 flip-flop，而非匹配的類比路徑）；以及 (iii) 它以
+$G_{\mathrm{FIR}}$ 抑制輸入側的 ΔΣ + reference 雜訊，從而拉高它的<em>最佳</em>頻寬。它<em>沒有</em>
+做到的，是拓寬 VCO 抑制轉角——那由迴路 latency 設定，而 FIR 延遲線是本站最長的，所以 firfn 固定頻寬的
+轉角（321 MHz）落在中段、並非最寬。SSPLL 降低輸入雜訊係數 $B$（<a href="04-sspll.zh.html">第 4 頁</a>）、
+AFPLL/FPEC 以一個固定的小因子拉高 VCO 轉角（<a href="05-afpll.zh.html">第 5</a>–<a href="06-fpec.zh.html">6</a>
+頁），而 FIR 移除的是一個<em>硬輸入雜訊天花板</em>——那道 ΔΣ 上限——一種不同的勝法，代價付在迴路 latency 上。</p>
 
 <h2>10. 代價——FIR 的成本</h2>
 <ul>
@@ -490,21 +519,23 @@ $|f_{\mathrm{REF}}-f_{\mathrm{FB}}|&lt; f_{\mathrm{REF}}/2$——遠寬於論文
 <div class="key">
   <span class="callout-t">最終答案卡——FIR Fractional-N PLL（SPEC §11）</span>
   <ul style="margin:.3em 0 0">
-  <li><b>固定 BW 的 VCO 比值：</b>$K_{\mathrm{firfn}}=0.141\sqrt{f_0/(f_{\mathrm{REF}}/4)}\approx
-      \mathbf{0.564}$，在標準工作點（16.9 fs）——十三種之中最低，與 DTC fractional-N PLL
-      （<a href="10-dtc-fractional-n.zh.html">第 10 頁</a>；cascaded PLL 的 0.892 為次低）並列，是 conventional 的 0.047×——
-      但在論文原生的 2.4-GHz / 22.6-MHz 工作點約為 2.9：<b>$K$ 騎在 $f_{\mathrm{REF}}$ 之上</b>
-      （§5 警告框）。</li>
+  <li><b>固定 BW 的 VCO 比值：</b>$K_{\mathrm{firfn}}=0.141\sqrt{f_0/f_{c,\mathrm{firfn}}}\approx
+      \mathbf{0.944}$，在標準工作點（28.3 fs，轉角 321 MHz）——<em>中段</em>，與 DTC fractional-N PLL
+      （<a href="10-dtc-fractional-n.zh.html">第 10 頁</a>）並列；固定頻寬的領先者是 cascaded PLL
+      （$K=0.437$，<a href="14-cascaded.zh.html">第 14 頁</a>）。設定這個轉角的是 FIR 延遲線的 latency
+      （$L=0.90$），而非 ΔΣ 雜訊；在論文原生的 2.4-GHz / 22.6-MHz 工作點 $K\approx2.9$，因為在那裡
+      latency 牆坐在 $f_{\mathrm{REF}}/4$ 之上：<b>$K$ 騎在迴路 latency 之上</b>（§5 警告框）。</li>
   <li><b>最佳 BW 的總量：</b>$F_{\mathrm{firfn}}=\sqrt{A/f_{\mathrm{BW}}
       +(B/G_{\mathrm{FIR}})f_{\mathrm{BW}}+(\sigma_{\Delta\Sigma}10^{-\mathrm{Rej}/20})^2}$，在
       標準的 $f_{\mathrm{BW}}\approx f_{\mathrm{REF}}/30$ 附近最小化——引擎：116.4 MHz、<b>67.5 fs</b>；
       第四，落後校正型 ILCM（45.9 fs）、injection-locked PLL（59.4 fs）與 MDLL（64.3 fs），因為它的 VCO 抑制仍是用頻寬
       買來的（§8）。</li>
-  <li><b>機制：</b><span class="tag good">直接 VCO 降低</span>，靠啟用十三種之中最寬的頻寬——FIR
-      在不濾 VCO 的情況下移除 fractional-N 的 ΔΣ 上限。</li>
-  <li><b>主要代價：</b>FIR delay-line 功耗、XOR 非單調性／折疊、fractional spurs、電阻展幅。</li>
-  <li><b>最適合：</b><b>配 ring VCO 的 fractional-N RF synthesis</b>，在那裡是 ΔΣ 雜訊——而非
-      參考——封頂了頻寬；一個乾淨、全數位、容忍失配、隨 CMOS scale 的修法。也是兩個能在單一迴路裡
+  <li><b>機制：</b><span class="tag good">fractional synthesis + 輸入雜訊／spur 修法</span>——35-tap
+      FIR 移除 fractional-N 的 ΔΣ <em>輸入</em>雜訊（以及 divider 側的相位調變），<em>而非</em> VCO。
+      VCO 抑制轉角（321 MHz、$K=0.944$）由迴路 latency 設定，FIR 在那上面什麼也沒買到。</li>
+  <li><b>主要代價：</b>FIR delay-line 功耗與它的 latency 牆（本站最長）、XOR 非單調性／折疊、fractional spurs、電阻展幅。</li>
+  <li><b>最適合：</b><b>配 ring VCO 的 fractional-N RF synthesis</b>，在那裡綁住問題的是 ΔΣ <em>輸入</em>
+      雜訊與 spur——而非 VCO 抑制；一個乾淨、全數位、容忍失配、隨 CMOS scale 的修法。也是兩個能在單一迴路裡
       打中非整數比值的架構之一（另一個是 DTC fractional-N PLL，<a href="10-dtc-fractional-n.zh.html">第 10 頁</a>）：
       $3.6\,\mathrm{GHz}\times3.68889=13.28$ GHz（§1）。</li>
   </ul>
@@ -514,7 +545,7 @@ $|f_{\mathrm{REF}}-f_{\mathrm{FB}}|&lt; f_{\mathrm{REF}}/2$——遠寬於論文
 <a href="17-optimum-bandwidth.zh.html">最佳頻寬</a>頁面看它相對其他十二種落在哪裡，在
 <a href="19-simulator.zh.html">互動模擬器</a>裡親自掃描它的 rejection 與參考，並在
 <a href="20-appendix.zh.html">附錄</a>找到每一條方程式與完整引擎。它的 cancel-twin——以抵消 ΔΣ
-雜訊而非濾波的方式抵達同一個 $f_{\mathrm{REF}}/4$ 轉角的 DTC fractional-N PLL——就在下一頁，
+雜訊而非濾波的方式抬掉同一道 ΔΣ 上限（並共享同一個 latency 限制轉角）的 DTC fractional-N PLL——就在下一頁，
 <a href="10-dtc-fractional-n.zh.html">第 10 頁</a>。§8 與它對決的 MDLL 與
 injection-locked PLL 分別在<a href="07-mdll.zh.html">第 7 頁</a>與
 <a href="08-injection-locked.zh.html">第 8 頁</a>。</p>

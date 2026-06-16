@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Reference-oversampling PLL deep dive (Seol & Jang 2021): a sampling phase detector clocked off the OUTPUT takes many phase samples per reference period, averaging input noise down by G_os and lifting the f_ref/20 bandwidth ceiling toward f_ref/8. At fixed 2-MHz BW K = 11.97 — identical to conv/sspll — but at optimum BW it reaches 111 fs, the strongest of the input-side family, while still beaten by the direct-VCO architectures.">
+<meta name="description" content="Reference-oversampling PLL deep dive (Seol & Jang 2021): a sampling phase detector clocked off the OUTPUT takes many phase samples per reference period, averaging input noise down by G_os. The corner is the loop's latency-limited maximum stable bandwidth (analog L=0.15, f_c=692 MHz), giving fixed-BW K = 0.643, sigma = 19.3 fs — just behind conv/sspll's 0.618. At optimum BW it reaches 111.5 fs, the strongest of the input-side family, while still beaten by the direct-VCO architectures.">
 <link rel="icon" href="favicon.svg">
 <title>Reference-Oversampling PLL Deep Dive — Seol &amp; Jang 2021 JSSC | Thirteen PLL Architectures</title>
 <link rel="stylesheet" href="vendor/katex/katex.min.css">
@@ -16,17 +16,19 @@
 
 <h1>Reference-oversampling PLL — break the $f_{\mathrm{ref}}/20$ bandwidth ceiling<br>by sampling the phase detector off the output</h1>
 
-<p class="subtitle">A conventional or sub-sampling loop measures phase <em>once</em> per reference
-period, so the loop is a sampled system updated at $f_{\mathrm{ref}}$ — and stability caps its
-bandwidth near $f_{\mathrm{ref}}/10$–$f_{\mathrm{ref}}/20$. The reference-oversampling PLL clocks a
-sampling phase detector off the <strong>output</strong> instead, taking $G_{\mathrm{os}}$ phase-error
-samples per reference period off the slow reference slope. Averaging those samples drives the
-input-referred noise floor down by $G_{\mathrm{os}}$ and lets the bandwidth ceiling rise toward
-$f_{\mathrm{ref}}/8$. The honest consequence — the one this page is built around — is that at a
-<em>fixed</em> $f_{\mathrm{BW}}=2$ MHz the oversampling loop does <strong>not</strong> change the VCO
-high-pass at all: $K_{\mathrm{ospll}}=K_{\mathrm{conv}}=K_{\mathrm{sspll}}=11.97$. Its win is purely
-input-side, and it pays off only when the optimum bandwidth is allowed to move out to where the
-ceiling now permits.</p>
+<p class="subtitle">Every divider-feedback loop measures phase once per reference period, so it is a
+sampled system whose <strong>maximum stable bandwidth is set by loop latency</strong>: a half-sample
+ZOH delay plus the architecture's own propagation delay erodes phase margin until the loop peaks
+(Ch.&nbsp;22–23). The reference-oversampling PLL clocks a sampling phase detector off the
+<strong>output</strong>, taking $G_{\mathrm{os}}$ phase-error samples per reference period off the slow
+reference slope; averaging those samples drives the input-referred noise floor down by
+$G_{\mathrm{os}}$. But that averaging is a <em>purely input-side</em> tool — it does <strong>not</strong>
+lift the loop bandwidth and it does <strong>not</strong> change the VCO high-pass. The site fixes every
+loop's corner at its latency-limited maximum stable bandwidth; for the oversampling loop (analog,
+latency $L=0.15$) that corner is $f_{c,\mathrm{ospll}}=692$ MHz, giving
+$K_{\mathrm{ospll}}=0.643$ ($\sigma=19.3$ fs) — a hair behind conv/sspll's $0.618$ because its slightly
+larger delay pulls the wall in. Its win is purely input-side, and it pays off only when the optimum
+bandwidth (Section&nbsp;5) is allowed to move out.</p>
 
 <div class="paper">
   <span class="callout-t">Grounded in</span>
@@ -41,7 +43,8 @@ ceiling now permits.</p>
   Injection Locking,” <em>JSSC</em> vol. 57, no. 2, pp. 518–534, Feb. 2022 — shares the family but
   pulls the oscillator (Section 7). These are paper facts at the papers’ own operating points; every
   <em>site</em> number below is re-derived at the canonical point $f_0=14.4$ GHz,
-  $f_{\mathrm{ref}}=3.6$ GHz ($N=4$), $f_{\mathrm{BW}}=2$ MHz, $\sigma_{\mathrm{VCO,c2c}}=30$ fs.
+  $f_{\mathrm{ref}}=3.6$ GHz ($N=4$), $\sigma_{\mathrm{VCO,c2c}}=30$ fs, with each loop's fixed-BW
+  corner placed at its latency-limited maximum stable bandwidth ($f_{c,\mathrm{ospll}}=692$ MHz).
 </div>
 
 <h2>1. What sets the bandwidth ceiling — and why it caps the whole loop</h2>
@@ -50,34 +53,42 @@ ceiling now permits.</p>
 detector compares the reference edge against a divided VCO edge <em>once per reference period</em>
 $T_{\mathrm{ref}}=1/f_{\mathrm{ref}}$, and the charge pump delivers one correction packet per period.
 That makes the loop a <strong>sampled-data system</strong> with update rate $f_{\mathrm{ref}}$: between
-updates it is running open-loop, and the discrete correction introduces a half-sample of phase lag.
-Sampled-loop stability then forces the continuous-time bandwidth to sit well below the update rate —
-the classic rule of thumb being</p>
+updates it runs open-loop, so the discrete correction introduces a half-sample of phase lag
+($T_{\mathrm{ref}}/2$), to which each architecture adds its own propagation/pipeline delay
+$L\,T_{\mathrm{ref}}$. That total delay $T_d=T_{\mathrm{ref}}(0.5+L)$ contributes an excess phase lag
+$360^{\circ}\,f_c\,T_d$ that erodes the continuous-time phase margin as bandwidth rises, until the loop
+peaks and goes unstable. The bandwidth therefore cannot exceed the latency-limited wall (Ch.&nbsp;22 for
+the sampling edge, Ch.&nbsp;23 for the latency tax)</p>
 
-$$ f_{\mathrm{BW}} \;\lesssim\; \frac{f_{\mathrm{ref}}}{10}\text{–}\frac{f_{\mathrm{ref}}}{20}, $$
+$$ f_{c,\max} \;=\; \frac{\mathrm{PM_{CT}}-\mathrm{PM_{design}}}{360^{\circ}\,T_d},
+   \qquad T_d=T_{\mathrm{ref}}\left(\tfrac12+L\right), $$
 
-<p>with $f_{\mathrm{ref}}/20$ the conservative value the rest of this site uses as the conventional
-stability cap. The bandwidth is the single knob that sets how far up in frequency the loop can chase
-VCO phase noise, so this ceiling caps the VCO-suppression corner directly: you cannot push the corner
-past the rate at which the detector tells the loop what the phase error is.</p>
+<p>a bare half-sample loop ($L=0$) landing at $f_{\mathrm{ref}}/4$ — Ch.&nbsp;22's ragged $7^{\circ}$
+edge — and any added latency pulling it in below that. The bandwidth is the single knob that sets how
+far up in frequency the loop can chase VCO phase noise, so this wall caps the VCO-suppression corner
+directly: <strong>the site evaluates every divider loop's fixed-BW corner at exactly this maximum
+stable bandwidth.</strong></p>
 
 <div class="note">
-  <span class="callout-t">Worked example — where the ceiling sits at the canonical point</span>
-  <p style="margin:.2em 0 0">Our reference is unusually fast, $f_{\mathrm{ref}}=3.6$ GHz, so the
-  conventional ceiling $f_{\mathrm{ref}}/20=180$ MHz is itself generous — that is why the canonical
-  2-MHz loop sits a factor of $90$ below it. But the ceiling is a <em>fraction of</em>
-  $f_{\mathrm{ref}}$, so at a more typical $f_{\mathrm{ref}}=100$ MHz (where most sub-sampling and
-  oversampling silicon actually lives) the same rule gives only $5$ MHz of headroom. There, lifting
-  the fraction from $1/20$ to $1/8$ — a $2.5\times$ jump in usable bandwidth — is the difference
-  between a VCO-limited and an input-limited design. The oversampling loop attacks that fraction.</p>
+  <span class="callout-t">Worked example — where the oversampling wall sits at the canonical point</span>
+  <p style="margin:.2em 0 0">The oversampling loop is analog with latency $L=0.15$, so
+  $T_d=T_{\mathrm{ref}}(0.5+0.15)=0.65/f_{\mathrm{ref}}$, and with the site margins
+  ($\mathrm{PM_{CT}}=52^{\circ}$, $\mathrm{PM_{design}}=7^{\circ}$):
+  $$ f_{c,\mathrm{ospll}}=\frac{52-7}{360}\cdot\frac{f_{\mathrm{ref}}}{0.65}
+     =\frac{45}{360}\cdot\frac{3.6\ \mathrm{GHz}}{0.65}=692\ \text{MHz}. $$
+  That sits just inside the conv/sspll wall of $750$ MHz ($L=0.10$): the extra $0.05$ of latency costs
+  the oversampling loop a sliver of bandwidth, which is exactly why its $K$ lands a touch above theirs.
+  Note this corner is a property of the loop's <em>delay</em>, not of the oversampling — oversampling
+  does not move it.</p>
 </div>
 
-<p>Two distinct things therefore limit a single-rate loop. The <strong>stability</strong> ceiling just
-described is one. The other is <strong>input noise</strong>: as you open the bandwidth the loop's
-low-pass admits more PFD/CP/reference/divider noise, so even if stability let you run wider, the input
-branch would eventually dominate. The oversampling PD goes after <em>both</em> at once — it raises the
-update rate (relaxing stability) and averages the input noise (relaxing the input limit) — and it does
-so by changing <em>where</em> and <em>how often</em> the phase is sampled, not by touching the VCO.</p>
+<p>Two distinct things therefore limit a single-rate loop. The <strong>stability</strong> wall just
+described is one, and it is fixed by the loop's latency. The other is <strong>input noise</strong>: as
+you open the bandwidth the loop's low-pass admits more PFD/CP/reference/divider noise, so the operating
+bandwidth you actually choose is set by where that input branch crosses the falling VCO term — the
+optimum-BW point (Section&nbsp;5), which sits far below the stability wall. The oversampling PD goes
+after that <em>input</em> limit only: by averaging the input noise it lowers the input branch and pushes
+the optimum out, but it leaves the VCO high-pass and the latency-limited wall untouched.</p>
 
 <h2>2. Oversampling the phase detector off the output</h2>
 
@@ -107,18 +118,18 @@ adds the per-period averaging on top and the engine carries it as
 $G_{\mathrm{os}}=12$ — twice the sub-sampling factor.</p>
 
 <div class="key">
-  <span class="callout-t">The two things oversampling buys you</span>
+  <span class="callout-t">What oversampling buys you — and what it does not</span>
   <p style="margin:.2em 0 0">
-  (i) <b>Input noise averaged down by $G_{\mathrm{os}}$.</b> $G_{\mathrm{os}}$ samples per reference
-  period, averaged, cut the input-referred PD/CP power by $G_{\mathrm{os}}=12$
+  <b>It buys: input noise averaged down by $G_{\mathrm{os}}$.</b> $G_{\mathrm{os}}$ samples per
+  reference period, averaged, cut the input-referred PD/CP power by $G_{\mathrm{os}}=12$
   ($10\log_{10}12=10.8$ dB), so the jitter-budget input coefficient becomes $B\to B/G_{\mathrm{os}}$.<br>
-  (ii) <b>The bandwidth ceiling lifts.</b> Sampling off the output means the loop is effectively
-  updated $G_{\mathrm{os}}\times$ faster than the reference, so the sampled-loop stability cap rises
-  from $\approx f_{\mathrm{ref}}/20$ toward $f_{\mathrm{ref}}/8$ (engine
-  $\texttt{osBWfrac}=0.125$).</p>
-  <p style="margin:.4em 0 0">Both effects live entirely on the <em>input</em> branch and the
-  <em>bandwidth</em>. Neither touches the VCO high-pass transfer at a fixed bandwidth — and that, as in
-  the SSPLL, is the whole honest story of the page.</p>
+  <b>It does NOT buy bandwidth.</b> The detector samples the phase more often, but the loop can still
+  only <em>act</em> on the VCO once per correction, and its maximum stable bandwidth is set by the loop
+  latency $T_d=T_{\mathrm{ref}}(0.5+L)$ — not by how many phase samples the PD averages. Oversampling
+  is a <em>measurement</em> trick, so it lives entirely on the <em>input</em> branch.</p>
+  <p style="margin:.4em 0 0">It touches neither the VCO high-pass transfer nor the latency-limited
+  stability wall. That — as in the SSPLL — is the whole honest story of the page: the win is purely
+  input-side, cashed out only at the optimum bandwidth.</p>
 </div>
 
 <p>Realizing this cleanly is the circuit art. Seol &amp; Jang use a charge-domain sampling
@@ -129,7 +140,7 @@ the shared charge <em>pull</em> the oscillator, which puts it in the injection f
 pure input-side family — a distinction Section 7 draws carefully, because it changes which axis of the
 master formula the architecture lives on.</p>
 
-<h2>3. The honest point: at fixed bandwidth, oversampling does not move the VCO corner</h2>
+<h2>3. The honest point: oversampling does not move the VCO corner — latency does</h2>
 
 <p>Recall the spine of the whole site. Every loop imposes a first-order high-pass on VCO phase with an
 effective corner $f_{c,\mathrm{arch}}$, and the residual output VCO jitter is</p>
@@ -137,30 +148,34 @@ effective corner $f_{c,\mathrm{arch}}$, and the residual output VCO jitter is</p
 $$ \sigma_{\mathrm{PLL,VCO,arch}} = K_{\mathrm{arch}}\,\sigma_{\mathrm{VCO,c2c}},
    \qquad K_{\mathrm{arch}} = \frac{1}{\sqrt{16\pi}}\sqrt{\frac{f_0}{f_{c,\mathrm{arch}}}}. $$
 
-<p>For the reference-oversampling PLL the VCO-suppression corner is simply the loop bandwidth, exactly
-as in the conventional and sub-sampling cases: $f_{c,\mathrm{ospll}}=f_{\mathrm{BW}}$. The oversampling
-detector measures the phase error more often and more cleanly, but the loop can still only <em>act</em>
-on the VCO as fast as its bandwidth allows. A cleaner, faster measurement does not move the corner; it
-moves the ceiling the corner is eventually allowed to reach.</p>
+<p>For the reference-oversampling PLL the VCO-suppression corner is the loop's
+<strong>latency-limited maximum stable bandwidth</strong>, just as for the conventional and sub-sampling
+loops — the only difference is the small extra delay. With its analog latency $L=0.15$ the corner sits
+at $f_{c,\mathrm{ospll}}=692$ MHz, a touch below the conv/sspll wall of $750$ MHz ($L=0.10$). The
+oversampling detector measures the phase error more often and more cleanly, but the loop can still only
+<em>act</em> on the VCO as fast as its delay-limited bandwidth allows. A cleaner, faster measurement
+does not move the corner — the loop's latency does.</p>
 
 <div class="note">
   <span class="callout-t">Worked example — $K$ at the canonical point</span>
-  <p style="margin:.2em 0 0">With $f_0=14.4$ GHz and $f_{\mathrm{BW}}=2$ MHz:
-  $$ K_{\mathrm{ospll}}=0.141\sqrt{\frac{14.4\times10^{9}}{2\times10^{6}}}
-     =0.141\sqrt{7200}=0.141\times84.85=11.97
-     =K_{\mathrm{conv}}=K_{\mathrm{sspll}}, $$
+  <p style="margin:.2em 0 0">With $f_0=14.4$ GHz and the corner at the latency-limited wall
+  $f_{c,\mathrm{ospll}}=692$ MHz:
+  $$ K_{\mathrm{ospll}}=0.141\sqrt{\frac{14.4\times10^{9}}{692\times10^{6}}}
+     =0.141\sqrt{20.8}=0.141\times4.562=0.643, $$
   and with $\sigma_{\mathrm{VCO,c2c}}=30$ fs the output VCO jitter is
-  $\sigma_{\mathrm{PLL,VCO}}=11.97\times30\ \text{fs}=359\ \text{fs}$ — identical, at fixed bandwidth,
-  to the conventional and sub-sampling loops. The fixed-bandwidth ratio to conventional is exactly
-  $1.00$.</p>
+  $\sigma_{\mathrm{PLL,VCO}}=0.643\times30\ \text{fs}=19.3\ \text{fs}$ — just behind the conventional and
+  sub-sampling loops ($K=0.618$, $\sigma=18.5$ fs at their $750$-MHz wall). The fixed-bandwidth ratio to
+  conventional is $0.643/0.618=1.04$ — a $4\%$ penalty bought entirely by the $L=0.15$ vs $0.10$ latency
+  difference, not by anything oversampling does.</p>
 </div>
 
 <div class="warnbox">
   <span class="callout-t">Common misconception</span>
   <p style="margin:.2em 0 0">The record −256-dB FoM tempts a reader to expect a tiny $K$. It is
-  <em>not</em> there. At fixed bandwidth the oversampling loop's VCO high-pass is bit-for-bit identical
-  to a conventional PLL: $K_{\mathrm{ospll}}=11.97$, ratio $1.00$, $\sigma=359$ fs at the canonical
-  point. Oversampling is not a direct VCO-noise suppressor. Anyone reading the silicon FoM as a
+  <em>not</em> there. At its latency-limited wall the oversampling loop's VCO high-pass is essentially a
+  conventional PLL's: $K_{\mathrm{ospll}}=0.643$, $\sigma=19.3$ fs at the canonical point — mid-pack, and
+  in fact a hair <em>worse</em> than conv/sspll ($0.618$) because of its extra delay. Oversampling is not
+  a direct VCO-noise suppressor. Anyone reading the silicon FoM as a
   fixed-BW VCO win is double-counting the input-side benefit — exactly the trap the
   <a href="04-sspll.html">SSPLL page</a> warns about, and the same one the
   <a href="09-fir-fractional-n.html">FIR</a> and <a href="10-dtc-fractional-n.html">DTC</a> pages
@@ -168,24 +183,25 @@ moves the ceiling the corner is eventually allowed to reach.</p>
   <em>optimum-bandwidth</em> axis paired with a clean LC VCO (Section 5), not from a low $K$.</p>
 </div>
 
-<p>The chart below makes the coincidence concrete. We overlay the engine's output phase noise $L(f)$
+<p>The chart below makes the near-coincidence concrete. We overlay the engine's output phase noise $L(f)$
 for the <span class="chip c-ospll"></span>oversampling loop and the
-<span class="chip c-conv"></span>conventional loop at the canonical operating point, together with the
-shared free-running VCO. Across the in-band shoulder and the whole high-frequency tail the two output
-curves lie on top of each other — that is the identical VCO transfer at fixed BW. The only difference
+<span class="chip c-conv"></span>conventional loop, each at its own latency-limited corner ($692$ vs
+$750$ MHz), together with the shared free-running VCO. Across the in-band shoulder and the whole
+high-frequency tail the two output curves all but lie on top of each other — that is the near-identical
+VCO transfer, the corners differing by only the small latency gap. The real difference
 is the isolated PD/CP input-floor component, drawn dashed: the oversampling loop's sits
-$10\log_{10}G_{\mathrm{os}}=10.8$ dB lower than the conventional floor. At this bandwidth the VCO
+$10\log_{10}G_{\mathrm{os}}=10.8$ dB lower than the conventional floor. At this wide corner the VCO
 shoulder buries that floor by tens of dB, so the cleaner input does not yet show up in the total —
-which is precisely why the benefit appears only once the bandwidth is allowed to move.</p>
+which is precisely why the benefit appears only once the operating bandwidth drops to the optimum.</p>
 
 <div id="osPN" class="chart"></div>
-<p class="figcap"><b>Fig. 11.1 — output phase noise, oversampling vs conventional at
-$f_{\mathrm{BW}}=2$ MHz.</b> Solid: full output $L(f)$ from <code>PLL.phaseNoise('ospll',{})</code> and
-<code>PLL.phaseNoise('conv',{})</code> — they coincide, because at fixed BW the VCO high-pass corner,
-shoulder, and free-running tail (grey) are identical. Dashed: the isolated PD/CP input-floor
-component; the oversampling loop's sits $10\log_{10}G_{\mathrm{os}}$ dB lower (engine
-$G_{\mathrm{os}}=12$). The diamond marks the −78-dBc reference spur at the $f_{\mathrm{ref}}$ offset
-(Seol &amp; Jang 2021). x-axis log.</p>
+<p class="figcap"><b>Fig. 11.1 — output phase noise, oversampling vs conventional, each at its
+latency-limited corner.</b> Solid: full output $L(f)$ from <code>PLL.phaseNoise('ospll',{})</code> and
+<code>PLL.phaseNoise('conv',{})</code> — they nearly coincide, because their VCO high-pass corners
+($692$ vs $750$ MHz), shoulders, and free-running tail (grey) differ only by the small latency gap.
+Dashed: the isolated PD/CP input-floor component; the oversampling loop's sits
+$10\log_{10}G_{\mathrm{os}}$ dB lower (engine $G_{\mathrm{os}}=12$). The diamond marks the −78-dBc
+reference spur at the $f_{\mathrm{ref}}$ offset (Seol &amp; Jang 2021). x-axis log.</p>
 
 <p>You can verify the coincidence and the averaging law without trusting the plot. The first snippet
 simulates $G_{\mathrm{os}}$ phase samples per reference period with independent white PD noise, shows
@@ -256,8 +272,9 @@ $$ S_{x,\mathrm{VCO}}(f) = \frac{D}{(2\pi f)^2},\qquad
    S_{\phi,\mathrm{VCO}}(f) = (2\pi f_0)^2 S_{x,\mathrm{VCO}}(f) = \frac{(2\pi f_0)^2 D}{(2\pi f)^2}, $$
 
 <p>the canonical $1/f^2$ slope, level fixed by the single number $\sigma_{\mathrm{VCO,c2c}}$. Step 4 —
-close the loop and integrate. The oversampling PD acts on the input branch only, so the corner sits
-exactly where the conventional loop puts it, $f_{c,\mathrm{ospll}}=f_{\mathrm{BW}}$. Pass the
+close the loop and integrate. The oversampling PD acts on the input branch only, so the corner sits at
+the loop's latency-limited maximum stable bandwidth, $f_{c,\mathrm{ospll}}=692$ MHz — essentially where
+the conventional loop sits ($750$ MHz), up to the small latency difference. Pass the
 free-running spectrum through the high-pass — the high-pass zero $f^2$ cancels the $1/f^2$ random-walk
 divergence at low frequency, leaving a pure arctangent:</p>
 
@@ -270,27 +287,28 @@ $$ \sigma_{\mathrm{PLL,VCO}}^2
 <p>Step 5 — substitute $D=\tfrac12\sigma_{\mathrm{VCO,c2c}}^2 f_0$ and take the square root:</p>
 
 $$ \boxed{\;K_{\mathrm{ospll}}
-   =\frac{1}{\sqrt{16\pi}}\sqrt{\frac{f_0}{f_{\mathrm{BW}}}}
-   =0.141\sqrt{\frac{14.4\ \mathrm{GHz}}{2\ \mathrm{MHz}}}
-   =11.97 = K_{\mathrm{conv}}=K_{\mathrm{sspll}}\;} $$
+   =\frac{1}{\sqrt{16\pi}}\sqrt{\frac{f_0}{f_{c,\mathrm{ospll}}}}
+   =0.141\sqrt{\frac{14.4\ \mathrm{GHz}}{692\ \mathrm{MHz}}}
+   =0.643 \;\gtrsim\; K_{\mathrm{conv}}=K_{\mathrm{sspll}}=0.618\;} $$
 
 <div class="note">
   <span class="callout-t">Worked example — the same chain in raw numbers</span>
   <p style="margin:.2em 0 0">
   $\sigma_T = 30\ \text{fs}/\sqrt2 = 21.21\ \text{fs}$.&ensp;
   $D = (21.21\times10^{-15})^2\times14.4\times10^{9} = 6.48\times10^{-18}\ \text{s}$.&ensp;
-  $\sigma^2 = D/(8\pi f_{\mathrm{BW}}) = 6.48\times10^{-18}/(8\pi\times2\times10^{6})
-  = 1.29\times10^{-25}\ \text{s}^2$
-  $\Rightarrow \sigma = 359\ \text{fs} = 11.97\times30\ \text{fs}$. The hand chain, the closed form,
-  and the engine's <code>PLL.sigmaVco('ospll',{})</code> all land on the same number — and on the same
-  number as conv and sspll, because the corner is the same.</p>
+  $\sigma^2 = D/(8\pi f_{c,\mathrm{ospll}}) = 6.48\times10^{-18}/(8\pi\times692\times10^{6})
+  = 3.73\times10^{-28}\ \text{s}^2$
+  $\Rightarrow \sigma = 19.3\ \text{fs} = 0.643\times30\ \text{fs}$. The hand chain, the closed form,
+  and the engine's <code>PLL.sigmaVco('ospll',{})</code> all land on the same number — just above conv
+  and sspll ($18.5$ fs at $750$ MHz), because the corner is set by latency and the oversampling loop
+  carries a slightly larger delay.</p>
 </div>
 
-<p>So at fixed bandwidth the reference-oversampling PLL produces <strong>no direct VCO-noise change</strong>:
-its ratio relative to conventional is exactly $1.00$. Everything it earns, it earns on the input side
-and the bandwidth — which is where the next section picks up.</p>
+<p>So at its latency-limited corner the reference-oversampling PLL produces <strong>no direct VCO-noise
+benefit</strong>: its ratio relative to conventional is $1.04$ — a tiny latency penalty, not an
+advantage. Everything it earns, it earns on the input side — which is where the next section picks up.</p>
 
-<h2>5. The real payoff: a cleaner input and a higher ceiling move the optimum out</h2>
+<h2>5. The real payoff: a cleaner input moves the optimum out</h2>
 
 <p>Re-open the input-noise term and let each loop choose its best bandwidth. Total output jitter is the
 uncorrelated sum of a VCO term that <em>falls</em> with bandwidth and an input term that <em>rises</em>
@@ -312,11 +330,12 @@ $$ f_{\mathrm{BW,opt}}^{\mathrm{ospll}}=\sqrt{\frac{A}{B/G_{\mathrm{os}}}}
    \qquad \boxed{\;F_{\mathrm{ospll}}=\sqrt{2}\Big(\frac{AB}{G_{\mathrm{os}}}\Big)^{1/4}
    =G_{\mathrm{os}}^{-1/4}\,\sigma_{\mathrm{total,min}}^{\mathrm{conv}}\;}. $$
 
-<p>Crucially, this only helps if the bandwidth ceiling permits $f_{\mathrm{BW,opt}}^{\mathrm{ospll}}$.
-That is the second half of the architecture: by lifting the cap from $\approx f_{\mathrm{ref}}/20$ to
-$\approx f_{\mathrm{ref}}/8$, the oversampling loop guarantees the optimum is reachable. With
-$G_{\mathrm{os}}=12$ at the canonical point the optimum lands at $41.8$ MHz, far inside the lifted
-$450$-MHz cap — so the cleaner input cashes out fully.</p>
+<p>This helps as long as the latency-limited stability wall permits $f_{\mathrm{BW,opt}}^{\mathrm{ospll}}$ —
+and it does, comfortably. The optimum is an <em>input-noise</em> operating point that sits far below the
+wall: with $G_{\mathrm{os}}=12$ at the canonical point it lands at $\approx 42$ MHz, an order of
+magnitude under the $692$-MHz latency wall (Section&nbsp;3), so the cleaner input cashes out fully. The
+oversampling loop does not need to — and does not — lift the wall; it simply pushes the optimum the loop
+already chooses out to a lower jitter.</p>
 
 <div class="note">
   <span class="callout-t">Worked example — the optimum at the canonical point</span>
@@ -338,20 +357,22 @@ $450$-MHz cap — so the cleaner input cashes out fully.</p>
 </div>
 
 <p>The chart below shows the trade. The oversampling loop's U-curve sits lowest of the three
-input-side loops, with its minimum pushed furthest right, and the lifted $f_{\mathrm{ref}}/8$ cap (far
-to the right) never clips it.</p>
+input-side loops, with its minimum pushed furthest right — yet still far short of the latency wall, so
+nothing clips it.</p>
 
 <div id="osU" class="chart"></div>
 <p class="figcap"><b>Fig. 11.2 — total jitter vs loop bandwidth: oversampling vs SSPLL vs conventional.</b>
 Solid totals from <code>PLL.totalJitterCurve</code> for <code>'ospll'</code>, <code>'sspll'</code>,
 <code>'conv'</code>; the shared falling VCO term and the rising input terms shown faint. Dotted
 verticals mark each $f_{\mathrm{BW,opt}}$ from <code>PLL.optimumBW</code>; the dash-dot vertical marks
-the lifted $f_{\mathrm{ref}}/8$ ceiling. The oversampling loop pushes the optimum from $\approx 11.6$
-MHz (conv) past the SSPLL's $\approx 29.5$ MHz out to $\approx 41.8$ MHz, and drops the minimum total
-jitter to $111.5$ fs — the lowest of the conv/sspll/ospll input-side family. x-axis log.</p>
+the engine's sweep upper edge. The oversampling loop pushes the optimum from $\approx 12$
+MHz (conv) past the SSPLL's $\approx 30$ MHz out to $\approx 42$ MHz, and drops the minimum total
+jitter to $111.5$ fs — the lowest of the conv/sspll/ospll input-side family; all three optima sit well
+below the $692$-MHz latency wall. x-axis log.</p>
 
-<p>The second snippet confirms the closed form against the engine, sweeping a finer grid all the way to
-the lifted cap:</p>
+<p>The second snippet confirms the closed form against the engine, sweeping a finer grid past the optimum
+(the upper edge is only a sweep range — the interior input-noise minimum is what matters, and it sits
+far below the $692$-MHz latency wall):</p>
 
 <pre><code>import numpy as np
 # Closed-form optimum check vs the engine's PLL.optimumBW('ospll',{}).
@@ -360,19 +381,19 @@ f0, fref, fBW0 = 14.4e9, 3.6e9, 2e6
 sig_c2c, sig_in, G_os = 30e-15, 60e-15, 12.0
 A = f0 * sig_c2c**2 / (16*np.pi)               # 2.578e-19 s^2 Hz
 B = sig_in**2 / fBW0                           # 1.800e-33 s^2/Hz
-# fine sweep up to the lifted cap f_ref/8 = 450 MHz
-fbw = np.logspace(np.log10(fref/2000), np.log10(fref/8), 6001)
+# fine sweep past the optimum (upper edge is just a sweep range, not a cap)
+fbw = np.logspace(np.log10(fref/2000), np.log10(500e6), 6001)
 tot = np.sqrt(A/fbw + (B/G_os)*fbw)
 i = tot.argmin()
 print(f"sweep  : f_BW,opt = {fbw[i]/1e6:6.2f} MHz   sigma_min = {tot[i]*1e15:6.1f} fs")
 print(f"closed : f_BW,opt = {np.sqrt(G_os*A/B)/1e6:6.2f} MHz"
       f"   sigma_min = {np.sqrt(2)*(A*B/G_os)**0.25*1e15:6.1f} fs")
-print(f"BW cap f_ref/8 = {fref/8/1e6:.0f} MHz   (vs conventional f_ref/20 = {fref/20/1e6:.0f} MHz)")
+print(f"latency wall f_c,ospll = 692 MHz   (optimum sits an order of magnitude below it)")
 print(f"at optimum the two terms are equal: VCO {np.sqrt(A/fbw[i])*1e15:.1f} fs,"
       f" input {np.sqrt(B/G_os*fbw[i])*1e15:.1f} fs")
-# prints:  sweep  : f_BW,opt =  41.47 MHz   sigma_min =  111.5 fs
+# prints:  sweep  : f_BW,opt =  41.46 MHz   sigma_min =  111.5 fs
 #          closed : f_BW,opt =  41.46 MHz   sigma_min =  111.5 fs
-#          BW cap f_ref/8 = 450 MHz   (vs conventional f_ref/20 = 180 MHz)
+#          latency wall f_c,ospll = 692 MHz   (optimum sits an order of magnitude below it)
 #          at optimum the two terms are equal: VCO 78.9 fs, input 78.9 fs</code></pre>
 
 <p>How much does the averaging factor itself matter? Sweeping $G_{\mathrm{os}}$ from $4$ to $30$ shows
@@ -427,20 +448,20 @@ PLL</a>, and it decides which axis of the master formula the architecture lives 
 
 <p>The reference-oversampling PD <em>measures</em> the output phase: each sample is a passive
 observation, turned into a correction only through the charge pump and loop filter, so the VCO
-trajectory between corrections is untouched and the VCO high-pass corner stays at $f_{\mathrm{BW}}$ —
-input-side, $K=11.97$. The charge-sharing locking technique uses a similar charge-domain front end but
-lets the shared charge <em>pull</em> the oscillator, acting as a restoring force with a corner
-$f_L\gg f_{\mathrm{BW}}$ that suppresses VCO noise directly — oscillator-side, in the injection family
-($K_{\mathrm{inj}}=0.141\sqrt{f_0/f_L}$). They share a front-end technology and a paper lineage but live
-on opposite branches of the budget.</p>
+trajectory between corrections is untouched and the VCO high-pass corner stays at the loop's
+latency-limited wall ($f_{c,\mathrm{ospll}}=692$ MHz) — input-side, $K=0.643$. The charge-sharing
+locking technique uses a similar charge-domain front end but lets the shared charge <em>pull</em> the
+oscillator, acting as a restoring force with a corner $f_L\gg f_{c,\mathrm{ospll}}$ that suppresses VCO
+noise directly — oscillator-side, in the injection family ($K_{\mathrm{inj}}=0.141\sqrt{f_0/f_L}$). They
+share a front-end technology and a paper lineage but live on opposite branches of the budget.</p>
 
 <div class="tablewrap">
 <table>
 <thead><tr><th>Item</th><th><span class="chip c-ospll"></span>Reference-oversampling PLL</th><th><span class="chip c-injpll"></span>Charge-sharing / injection-locked</th></tr></thead>
 <tbody>
 <tr><td>What the sampling does to the VCO</td><td><b>measures</b> its phase (passive, many samples/period)</td><td><b>pulls</b> its phase (active charge injection)</td></tr>
-<tr><td>VCO-noise effect at fixed BW</td><td>none — corner stays $f_{\mathrm{BW}}$, $K=11.97$</td><td>direct suppression up to $f_L\gg f_{\mathrm{BW}}$</td></tr>
-<tr><td>Which budget branch wins</td><td>input-side ($B\to B/G_{\mathrm{os}}$) + lifted ceiling</td><td>VCO-side (corner $\to f_L$)</td></tr>
+<tr><td>VCO-noise effect at fixed BW</td><td>none — corner stays at the latency wall, $K=0.643$</td><td>direct suppression up to $f_L\gg f_{c,\mathrm{ospll}}$</td></tr>
+<tr><td>Which budget branch wins</td><td>input-side ($B\to B/G_{\mathrm{os}}$)</td><td>VCO-side (corner $\to f_L$)</td></tr>
 <tr><td>Where the benefit shows up</td><td>only at optimum BW (Section 5)</td><td>at fixed BW already</td></tr>
 <tr><td>Failure modes it adds</td><td>sampling/charge-sharing complexity, aliasing</td><td>lock range, pseudo-locking, PVT sensitivity</td></tr>
 </tbody>
@@ -449,29 +470,31 @@ on opposite branches of the budget.</p>
 
 <h2>8. Standing among the thirteen</h2>
 
-<p>At the canonical <em>fixed</em> comparison the master formula ranks by $f_{c,\mathrm{arch}}$ alone,
-and the oversampling loop ties the input-side family at the top of the $K$ ladder: $K=11.97$, the same
-$f_{\mathrm{BW}}$ corner as conv, sspll, and the two digital input-side loops adpll and bbpll. That
-input-side cluster is now <b>five-strong</b> — conv, sspll, ospll, <a href="12-adpll.html">adpll</a>,
-and <a href="13-bbpll.html">bbpll</a> all tie at $K=11.97$ at fixed bandwidth, because none of them
-touches the VCO high-pass corner. The full ordering (SPEC §9):
-<b>FIR-FracN ≈ DTC-FracN &lt; Cascaded &lt; MDLL &lt; ILCM &lt; InjPLL ≪ FPEC ≲ AFPLL ≪ SSPLL ≈ OSPLL ≈ ADPLL ≈
-BangBang ≈ Conventional.</b></p>
+<p>At the canonical <em>fixed</em> comparison the master formula ranks by $f_{c,\mathrm{arch}}$ alone, and
+that corner is now each loop's <em>latency-limited maximum stable bandwidth</em>. The oversampling loop
+sits mid-pack at $K=0.643$ — its $692$-MHz wall is a touch tighter than conv/sspll's $750$-MHz wall
+($K=0.618$) because of its slightly larger latency ($L=0.15$ vs $0.10$). The old "five loops tie at
+$K=11.97$" picture is gone: conv ($0.618$), sspll ($0.618$), and ospll ($0.643$) now sit close together,
+while the digital input-side loops <a href="12-adpll.html">adpll</a> ($1.128$) and
+<a href="13-bbpll.html">bbpll</a> ($1.156$) pay a much heavier pipeline-latency tax and fall well behind.
+The full fixed-BW ordering (SPEC §9), best VCO suppression first:
+<b>Cascaded &lt; FPEC &lt; AFPLL &lt; Conventional = SSPLL &lt; OSPLL &lt; FIR-FracN &lt; MDLL &lt; DTC-FracN = ADPLL &lt;
+BangBang &lt; ILCM &lt; InjPLL.</b></p>
 
 <div id="osK" class="chart"></div>
 <p class="figcap"><b>Fig. 11.4 — fixed-bandwidth VCO-jitter ratio $K$, all thirteen architectures.</b>
-From <code>PLL.jitterRatioTable</code> at the canonical point. The reference-oversampling PLL (teal),
-SSPLL, conventional, and the two digital input-side loops (ADPLL, bang-bang) sit together at $11.97$:
-at fixed bandwidth they share the conventional VCO transfer. The fractional-N pair (FIR, DTC) is the
-joint-lowest at $0.564$, and the direct-VCO architectures (cascaded, MDLL, ILCM, injection-locked) sit
-between. The input-side family's wins appear only at optimum bandwidth
+From <code>PLL.jitterRatioTable</code> at the canonical point, each loop's corner at its latency-limited
+maximum stable bandwidth. The reference-oversampling PLL (teal) sits mid-pack at $0.643$, just behind
+conventional and SSPLL ($0.618$), and the cascaded loop is champion at $0.437$. The digital input-side
+loops (ADPLL $1.128$, bang-bang $1.156$) fall back under their pipeline-latency tax. The input-side
+family's wins appear only at optimum bandwidth
 (<a href="17-optimum-bandwidth.html">Page 17</a>).</p>
 <div class="readout" id="osKreadout">computing engine values…</div>
 
 <p>The honest comparison is at <em>optimum</em> bandwidth, where every architecture is re-optimized.
-There the oversampling loop is still the strongest of the (now five-strong) input-side family —
+There the oversampling loop is still the strongest of the five input-side loops —
 $111.5$ fs, with the digital <a href="12-adpll.html">ADPLL</a> its closest input-side cousin just
-behind at $123.4$ fs ($G_{\mathrm{ADPLL}}=8$ vs $G_{\mathrm{os}}=12$), then sspll at $132.6$ and
+behind at $123.4$ fs ($G_{\mathrm{ADPLL}}=8$ vs $G_{\mathrm{os}}=12$), then sspll at $132.7$ and
 bbpll at $158.2$. But the whole input-side family is still beaten by every direct-VCO architecture,
 because $G_{\mathrm{os}}^{-1/4}$ averaging cannot compete with moving the VCO corner itself out to the
 reset rate, the lock range, the cascade's intermediate frequency, or $f_{\mathrm{REF}}/4$.</p>
@@ -487,7 +510,7 @@ reset rate, the lock range, the cascade's intermediate frequency, or $f_{\mathrm
 <tr><td><span class="chip c-dtcqnc"></span>DTC Fractional-N PLL</td><td>$116$ MHz</td><td>$67.7$ fs</td><td><span class="tag good">4th (tie)</span></td></tr>
 <tr><td><span class="chip c-ospll"></span><b>Reference-Oversampling PLL</b></td><td>$41.8$ MHz</td><td><b>$111.5$ fs</b></td><td><span class="tag mid">best input-side</span></td></tr>
 <tr><td><span class="chip c-adpll"></span>All-Digital PLL</td><td>$33.2$ MHz</td><td>$123.4$ fs</td><td><span class="tag mid">input-side (digital, 2nd)</span></td></tr>
-<tr><td><span class="chip c-sspll"></span>SSPLL</td><td>$29.5$ MHz</td><td>$132.6$ fs</td><td><span class="tag mid">input-side</span></td></tr>
+<tr><td><span class="chip c-sspll"></span>SSPLL</td><td>$29.5$ MHz</td><td>$132.7$ fs</td><td><span class="tag mid">input-side</span></td></tr>
 <tr><td><span class="chip c-fpec"></span>FPEC</td><td>$5.5$ MHz</td><td>$138.8$ fs</td><td><span class="tag mid">partial</span></td></tr>
 <tr><td><span class="chip c-afpll"></span>AFPLL</td><td>$6.1$ MHz</td><td>$146.8$ fs</td><td><span class="tag mid">partial</span></td></tr>
 <tr><td><span class="chip c-bbpll"></span>Bang-Bang PLL</td><td>$20.8$ MHz</td><td>$158.2$ fs</td><td><span class="tag mid">input-side (nonlinear)</span></td></tr>
@@ -502,8 +525,8 @@ have no interior minimum — the engine parks at the grid's low edge.</p>
 
 <div class="note">
   <span class="callout-t">Reading the table — and the FoM paradox resolved</span>
-  <p style="margin:.2em 0 0">The reference-oversampling PLL leads the now five-strong input-side family
-  ($111.5 &lt; 123.4_{\text{adpll}} &lt; 132.6 &lt; 158.2_{\text{bbpll}} &lt; 207.6$ fs) because
+  <p style="margin:.2em 0 0">The reference-oversampling PLL leads the five input-side loops
+  ($111.5 &lt; 123.4_{\text{adpll}} &lt; 132.7 &lt; 158.2_{\text{bbpll}} &lt; 207.6$ fs) because
   $G_{\mathrm{os}}=12$ is the largest input-noise divisor on the site, and $G_{\mathrm{os}}^{-1/4}=0.537$
   is the deepest fourth-root cut — with the digital <a href="12-adpll.html">ADPLL</a> ($G_{\mathrm{ADPLL}}=8$)
   its closest pursuer. But it finishes behind
@@ -537,34 +560,35 @@ have no interior minimum — the engine parks at the grid's low edge.</p>
 <div class="key">
   <span class="callout-t">Reference-oversampling PLL final-answer card (SPEC §11)</span>
   <ul style="margin:.3em 0 0">
-  <li><b>$K$ at fixed BW:</b> $0.141\sqrt{f_0/f_{\mathrm{BW}}}\approx\mathbf{11.97}$ — ties conv and
-  sspll ($\sigma=359$ fs at the canonical point); oversampling is <em>not</em> a direct VCO-noise
+  <li><b>$K$ at fixed BW:</b> $0.141\sqrt{f_0/f_{c,\mathrm{ospll}}}\approx\mathbf{0.643}$ at the
+  latency-limited corner $f_{c,\mathrm{ospll}}=692$ MHz ($\sigma=19.3$ fs) — mid-pack, a hair behind
+  conv/sspll ($0.618$) on the extra latency; oversampling is <em>not</em> a direct VCO-noise
   suppressor.</li>
   <li><b>$F$ at optimum BW:</b> $\sqrt2(AB/G_{\mathrm{os}})^{1/4}\approx\mathbf{111.5}$ fs at
-  $f_{\mathrm{BW,opt}}\approx41.8$ MHz — input coefficient cut by $G_{\mathrm{os}}=12$, the
-  <b>strongest of the now five-strong conv/sspll/ospll/adpll/bbpll input-side family</b> (digital
+  $f_{\mathrm{BW,opt}}\approx42$ MHz — input coefficient cut by $G_{\mathrm{os}}=12$, the
+  <b>strongest of the conv/sspll/ospll/adpll/bbpll input-side loops</b> (digital
   <a href="12-adpll.html">adpll</a> closest behind at $123.4$ fs), but still beaten by the direct-VCO
   architectures (mdll $64.3$, injpll $59.4$, firfn/dtcqnc $67.5$/$67.7$ fs).</li>
   <li><b>Mechanism:</b> <span class="tag mid">input-side reduction only</span> — oversample the PD off
-  the output, average input noise by $G_{\mathrm{os}}$, and lift the BW ceiling from
-  $\approx f_{\mathrm{ref}}/20$ toward $f_{\mathrm{ref}}/8$.</li>
+  the output and average input noise by $G_{\mathrm{os}}=12$; this does <em>not</em> lift the loop
+  bandwidth, which stays pinned at the latency-limited stability wall.</li>
   <li><b>Strength beyond the budget:</b> a very low <b>−78-dBc reference spur</b> (Seol &amp; Jang
   2021) — $32$ dB cleaner than the injection-locked PLL.</li>
   <li><b>Main penalty:</b> sampling/charge-sharing complexity, aliasing; benefit shows only at optimum
   BW.</li>
-  <li><b>Best for:</b> <b>input-noise-dominant designs wanting the widest stable bandwidth</b> and a
+  <li><b>Best for:</b> <b>input-noise-dominant designs</b> wanting the deepest input-noise averaging and a
   clean spur mask, paired with a clean LC VCO (Seol &amp; Jang 2021: record −256-dB FoM, 67-fs jitter,
   −78-dBc ref spur).</li>
   </ul>
 </div>
 
 <p style="margin-top:1.6em">So the reference-oversampling PLL is the input side taken to its
-limit: it does not bend the VCO high-pass at fixed bandwidth — at the canonical point
-$K_{\mathrm{ospll}}=K_{\mathrm{conv}}=K_{\mathrm{sspll}}=11.97$ — but by sampling the detector off the
-output it averages the input noise by $G_{\mathrm{os}}=12$ and lifts the bandwidth ceiling, relocating
-the optimum to $41.8$ MHz / $111.5$ fs, the best of the input-side family. See it ranked at
-<a href="16-fixed-bandwidth.html">fixed bandwidth</a> (where it ties conv/sspll) and at
-<a href="17-optimum-bandwidth.html">optimum bandwidth</a> (where it leads the five-strong input-side family), sweep
+limit: it does not bend the VCO high-pass — at its latency-limited corner
+$K_{\mathrm{ospll}}=0.643$, a hair behind conv/sspll's $0.618$ — but by sampling the detector off the
+output it averages the input noise by $G_{\mathrm{os}}=12$, relocating
+the optimum to $\approx 42$ MHz / $111.5$ fs, the best of the input-side family. See it ranked at
+<a href="16-fixed-bandwidth.html">fixed bandwidth</a> (where it sits just behind conv/sspll) and at
+<a href="17-optimum-bandwidth.html">optimum bandwidth</a> (where it leads the input-side loops), sweep
 its oversampling factor and spur in the <a href="19-simulator.html">interactive simulator</a>, and find
 every equation in the <a href="20-appendix.html">appendix</a>. Compare it directly with its input-side
 siblings, the <a href="04-sspll.html">sub-sampling PLL</a> and the digital
@@ -653,7 +677,7 @@ calibrated-ILCM context onto these thirteen architectures.</p>
     var oc = PLL.optimumBW('conv', {});
     var os = PLL.optimumBW('sspll', {});
     var oo = PLL.optimumBW('ospll', {});
-    var capHz = P.osBWfrac * P.fref;        // lifted ceiling f_ref/8 = 450 MHz
+    var capHz = P.osBWfrac * P.fref;        // engine sweep upper edge (input-noise sweep range)
 
     var traces = [
       // faint shared VCO law + input terms
@@ -693,7 +717,7 @@ calibrated-ILCM context onto these thirteen architectures.</p>
         PLLCharts.ann(lg(oo.fBWopt), 0.9,
           ' f_BW,opt(ospll) ≈ ' + (oo.fBWopt / 1e6).toFixed(1) + ' MHz', C.ospll),
         PLLCharts.ann(lg(capHz), 0.16,
-          ' f_ref/8 ceiling = ' + (capHz / 1e6).toFixed(0) + ' MHz', PLLCharts.DIM)
+          ' sweep edge = ' + (capHz / 1e6).toFixed(0) + ' MHz', PLLCharts.DIM)
       ],
       legendH: false
     };
@@ -748,7 +772,7 @@ calibrated-ILCM context onto these thirteen architectures.</p>
       text: rows.map(function (r) { return r.K.toFixed(r.K < 1 ? 3 : 2); }).reverse(),
       textposition: 'outside', cliponaxis: false
     }], {
-      x: { title: 'K = σ_PLL,VCO / σ_VCO,c2c   (fixed f_BW = 2 MHz)' }, y: {},
+      x: { title: 'K = σ_PLL,VCO / σ_VCO,c2c   (at each loop\'s max stable BW)' }, y: {},
       showlegend: false, margin: { l: 170, r: 46, t: 12, b: 46 }
     });
     var ro = document.getElementById('osKreadout');
@@ -756,9 +780,9 @@ calibrated-ILCM context onto these thirteen architectures.</p>
       var k = PLL.kArch('ospll', {}), kc = PLL.kArch('conv', {}), ks = PLL.kArch('sspll', {});
       var opt = PLL.optimumBW('ospll', {});
       ro.innerHTML =
-        "<div class='r'><b>" + k.toFixed(2) + "</b><span>K_ospll (PLL.kArch), corner f_c = f_BW = " + (PLL.fcArch('ospll', {}) / 1e6).toFixed(0) + " MHz</span></div>" +
-        "<div class='r'><b>" + (PLL.sigmaVco('ospll', {}) * 1e15).toFixed(1) + " fs</b><span>σ_PLL,VCO,ospll = K·σ_c2c at σ_c2c = 30 fs — equals conv/sspll</span></div>" +
-        "<div class='r'><b>" + (k / kc).toFixed(2) + "×</b><span>vs conventional (K_conv = " + kc.toFixed(2) + ", K_sspll = " + ks.toFixed(2) + ") — an exact tie at fixed BW</span></div>" +
+        "<div class='r'><b>" + k.toFixed(3) + "</b><span>K_ospll (PLL.kArch), corner f_c = latency-limited max stable BW = " + (PLL.fcArch('ospll', {}) / 1e6).toFixed(0) + " MHz</span></div>" +
+        "<div class='r'><b>" + (PLL.sigmaVco('ospll', {}) * 1e15).toFixed(1) + " fs</b><span>σ_PLL,VCO,ospll = K·σ_c2c at σ_c2c = 30 fs — just behind conv/sspll</span></div>" +
+        "<div class='r'><b>" + (k / kc).toFixed(2) + "×</b><span>vs conventional (K_conv = " + kc.toFixed(3) + ", K_sspll = " + ks.toFixed(3) + ") — small latency penalty at fixed BW</span></div>" +
         "<div class='r'><b>" + (opt.fBWopt / 1e6).toFixed(1) + " MHz / " + (opt.sigmaTotalMin * 1e15).toFixed(1) + " fs</b><span>optimum-BW point, PLL.optimumBW('ospll') — best input-side (§8)</span></div>";
     }
   })();

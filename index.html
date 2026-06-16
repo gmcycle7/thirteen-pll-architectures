@@ -67,33 +67,38 @@
      \qquad K_{\mathrm{arch}} = c_{\mathrm{arch}}\sqrt{\frac{f_0}{f_{c,\mathrm{arch}}}}, $$
   <p style="margin:.4em 0 0">with $c_{\mathrm{arch}}=\frac{1}{\sqrt{16\pi}}\approx0.141$ for the
   first-order high-pass loops and $c=\tfrac12$ for the MDLL's discrete reset. The architecture changes
-  <em>where</em> the corner sits — the loop bandwidth $f_{\mathrm{BW}}$ (conventional, SSPLL), the
-  widened corners $(1{+}A_{\mathrm{ff}})f_{\mathrm{BW}}$ and $(1{+}\beta_{\mathrm{fpec}})f_{\mathrm{BW}}$
-  (AFPLL, FPEC), the reset rate $f_{\mathrm{ref}}$ (MDLL), the injection lock range $f_L$
-  (injection-locked PLL), the $f_{\mathrm{REF}}/4$ that FIR <em>filtering</em> (FIR fractional-N) or
-  DTC <em>cancellation</em> (DTC fractional-N) unlocks, or the same loop bandwidth $f_{\mathrm{BW}}$
-  again (reference-oversampling, whose win is purely input-side) — not the
-  $\sqrt{f_0/f_c}$ law. At the optimum bandwidth the comparison becomes
+  <em>where</em> the corner sits — for the divider loops it is the <em>latency-limited maximum stable
+  bandwidth</em> $f_{c,\max}=(52-7)/(360\,T_d)$, set by the once-per-reference half-sample delay plus each
+  loop's own pipeline latency (Pages 22–23): least delay puts the cascaded loop's corner at 1500 MHz, the
+  low-latency feedforward loops (AFPLL/FPEC) at 818–900 MHz, the plain analog family
+  (conventional/SSPLL/oversampling) at 692–750 MHz, and the digital loops (FIR-/DTC-fractional-N, ADPLL,
+  bang-bang) at 214–321 MHz where pipeline latency dominates. The reset/injection loops sit on mechanism
+  corners with no divider-modulation path — the reset rate $f_{\mathrm{ref}}$ (MDLL), the injection lock
+  range $f_L$ (injection-locked PLL), the doubler-widened $2f_L$ (calibrated ILCM). At the optimum bandwidth
+  the comparison becomes
   $\sigma_{\mathrm{total,min}}=F_{\mathrm{arch}}(\sigma_{\mathrm{VCO,c2c}},\sigma_{\mathrm{in}},
   f_{\mathrm{out}},f_{\mathrm{ref}},N)$ — a different function for every loop.</p>
 </div>
 
 <h2 style="border:none">The punchline, up front</h2>
-<p>At a fixed loop bandwidth, here is how much of the VCO's cycle-to-cycle jitter each architecture
-lets through ($K_{\mathrm{arch}}$, lower is better) at the canonical $f_0{=}14.4$ GHz,
-$f_{\mathrm{ref}}{=}3.6$ GHz, $N{=}4$, $f_{\mathrm{BW}}{=}2$ MHz operating point. Worked once in
-full for the baseline:
-$K_{\mathrm{conv}}=0.141\sqrt{14.4\times10^9/2\times10^6}=0.141\times84.85=11.97$, so
-$\sigma_{\mathrm{PLL,VCO,conv}}=11.97\times30\ \mathrm{fs}\approx359$ fs. The full story is on
+<p>At each loop's <em>maximum stable bandwidth</em> — the latency-limited corner where once-per-reference
+sampling plus the architecture's own pipeline delay erode the phase margin (Pages 22–23) — here is how
+much of the VCO's cycle-to-cycle jitter each architecture lets through ($K_{\mathrm{arch}}$, lower is
+better) at the canonical $f_0{=}14.4$ GHz, $f_{\mathrm{ref}}{=}3.6$ GHz, $N{=}4$ operating point. Worked
+once in full for the baseline, whose 750-MHz max stable bandwidth follows from its half-sample-plus-latency
+delay:
+$K_{\mathrm{conv}}=0.141\sqrt{14.4\times10^9/750\times10^6}=0.141\times4.382=0.618$, so
+$\sigma_{\mathrm{PLL,VCO,conv}}=0.618\times30\ \mathrm{fs}\approx18.5$ fs. The full story is on
 <a href="16-fixed-bandwidth.html">Page 16</a>.</p>
 <div id="heroK" class="chart short"></div>
-<p class="figcap">The two fractional-N loops (FIR-filtered and DTC-cancelled, tied at $K=0.564$), the MDLL,
-the injection-locked PLL and the calibrated ILCM break away because their suppression corner is the $f_{\mathrm{REF}}/4=900$ MHz
-that beating the ΔΣ noise unlocks, the reset rate ($f_{\mathrm{ref}}=3.6$ GHz), the injection lock range
-($f_L\approx90.7$ MHz) or the ILCM's doubler-widened $2f_L=181$ MHz, not the 2-MHz loop bandwidth. The reference-oversampling PLL sits with conv and
-SSPLL at $K=11.97$ — same VCO transfer at fixed BW; its record-class silicon win is purely input-side and
-shows only at the optimum bandwidth (Page 17). Bars computed live from <code>PLL.jitterRatioTable</code> at
-the canonical operating point.</p>
+<p class="figcap">The cascaded PLL ($K=0.437$) wins outright: it samples at the intermediate
+$f_{\mathrm{int}}=N_1 f_{\mathrm{ref}}$ with the least delay, so its corner reaches the highest max stable
+bandwidth (1500 MHz). The low-latency analog feedforward loops (FPEC $0.564$, AFPLL $0.592$) follow, then
+the plain analog family (conv = SSPLL $0.618$, OSPLL $0.643$). The digital loops (FIR-/DTC-fractional-N,
+ADPLL, bang-bang) now sit mid-pack ($0.944$–$1.156$): they pay a pipeline-latency tax that drops their max
+stable bandwidth, and ΔΣ cancellation buys nothing on the loop/VCO axis. The MDLL ($1.000$), calibrated
+ILCM ($1.257$) and injection-locked PLL ($1.777$) ride reset/injection corners with no divider-modulation
+path. Bars computed live from <code>PLL.jitterRatioTable</code> at the canonical operating point.</p>
 
 <h2 style="border:none">Three questions, thirteen answers</h2>
 <p>The table below is the site in miniature. Column 1 is the fixed-bandwidth result of
@@ -110,21 +115,21 @@ the VCO's phase trajectory itself, or only clean up the input side?</p>
 </tr></thead>
 <tbody>
 <tr><td><span class="chip c-conv"></span>Conventional</td>
-    <td>$0.141\sqrt{f_0/f_{\mathrm{BW}}}$ ≈ <b id="ktab-conv">11.97</b></td>
+    <td>$0.141\sqrt{f_0/f_{c,\max}}$ ≈ <b id="ktab-conv">0.618</b> ($f_{c,\max}{=}750$ MHz)</td>
     <td>$\sqrt2(AB)^{1/4}$</td>
     <td><span class="tag bad">no — baseline</span></td></tr>
 <tr><td><span class="chip c-sspll"></span>SSPLL</td>
-    <td>$0.141\sqrt{f_0/f_{\mathrm{BW}}}$ ≈ <b id="ktab-sspll">11.97</b> (same as conv.)</td>
+    <td>$0.141\sqrt{f_0/f_{c,\max}}$ ≈ <b id="ktab-sspll">0.618</b> (same as conv.)</td>
     <td>$\sqrt2(AB/G_{ss})^{1/4}$</td>
     <td><span class="tag bad">no — input side only</span></td></tr>
 <tr><td><span class="chip c-afpll"></span>AFPLL</td>
-    <td>$0.141\sqrt{f_0/((1{+}A_{\mathrm{ff}})f_{\mathrm{BW}})}$ ≈ <b id="ktab-afpll">5.98</b></td>
+    <td>$0.141\sqrt{f_0/f_{c,\max}}$ ≈ <b id="ktab-afpll">0.592</b> ($f_{c,\max}{=}818$ MHz)</td>
     <td>$\sqrt2(AB/(1{+}A_{\mathrm{ff}}))^{1/4}$</td>
-    <td><span class="tag mid">partial — extends corner</span></td></tr>
+    <td><span class="tag mid">partial — least latency, higher corner</span></td></tr>
 <tr><td><span class="chip c-fpec"></span>Fast Phase-Error Corr.</td>
-    <td>$0.141\sqrt{f_0/((1{+}\beta_{\mathrm{fpec}})f_{\mathrm{BW}})}$ ≈ <b id="ktab-fpec">5.35</b></td>
+    <td>$0.141\sqrt{f_0/f_{c,\max}}$ ≈ <b id="ktab-fpec">0.564</b> ($f_{c,\max}{=}900$ MHz)</td>
     <td>$\sqrt2(AB/(1{+}\beta_{\mathrm{fpec}}))^{1/4}$</td>
-    <td><span class="tag mid">partial — transient widening</span></td></tr>
+    <td><span class="tag mid">partial — zero-latency corner</span></td></tr>
 <tr><td><span class="chip c-mdll"></span>MDLL</td>
     <td>$\tfrac12\sqrt{N}$ = <b id="ktab-mdll">1.00</b> ($N{=}4$)</td>
     <td>$\sqrt{(\tfrac{\sqrt N}{2}\sigma_{c2c})^2+\sigma_{\mathrm{ref}}^2+\sigma_{\mathrm{mux}}^2}$</td>
@@ -136,61 +141,62 @@ the VCO's phase trajectory itself, or only clean up the input side?</p>
         to $K\sigma_{c2c}$</td>
     <td><span class="tag good">yes — injection pulling</span></td></tr>
 <tr><td><span class="chip c-firfn"></span>FIR Fractional-N</td>
-    <td>$0.141\sqrt{f_0/(f_{\mathrm{REF}}/4)}$ ≈ <b id="ktab-firfn">0.564</b> ($f_{\mathrm{REF}}/4{=}900$ MHz)</td>
+    <td>$0.141\sqrt{f_0/f_{c,\max}}$ ≈ <b id="ktab-firfn">0.944</b> ($f_{c,\max}{=}321$ MHz, pipeline-limited)</td>
     <td>$\sqrt{A/f_{\mathrm{BW}}+(B/G_{\mathrm{FIR}})f_{\mathrm{BW}}
         +(\sigma_{\Delta\Sigma}10^{-\mathrm{Rej}/20})^2}$</td>
-    <td><span class="tag good">yes — unlocks the widest BW</span></td></tr>
+    <td><span class="tag good">yes — input-noise / spur cancel</span></td></tr>
 <tr><td><span class="chip c-dtcqnc"></span>DTC Fractional-N</td>
-    <td>$0.141\sqrt{f_0/(f_{\mathrm{REF}}/4)}$ ≈ <b id="ktab-dtcqnc">0.564</b> (ties firfn)</td>
+    <td>$0.141\sqrt{f_0/f_{c,\max}}$ ≈ <b id="ktab-dtcqnc">1.128</b> ($f_{c,\max}{=}225$ MHz, pipeline-limited)</td>
     <td>$\sqrt{A/f_{\mathrm{BW}}+(B/G_{\mathrm{DTC}})f_{\mathrm{BW}}
         +(\sigma_{\Delta\Sigma}10^{-\mathrm{Cancel}/20})^2+\sigma_{\mathrm{DTC,th}}^2}$</td>
-    <td><span class="tag good">yes — cancels ΔΣ, widest BW</span></td></tr>
+    <td><span class="tag good">yes — cancels ΔΣ, input side</span></td></tr>
 <tr><td><span class="chip c-ospll"></span>Reference-Oversampling</td>
-    <td>$0.141\sqrt{f_0/f_{\mathrm{BW}}}$ ≈ <b id="ktab-ospll">11.97</b> (same as conv)</td>
+    <td>$0.141\sqrt{f_0/f_{c,\max}}$ ≈ <b id="ktab-ospll">0.643</b> ($f_{c,\max}{=}692$ MHz)</td>
     <td>$\sqrt2(AB/G_{\mathrm{os}})^{1/4}$</td>
     <td><span class="tag bad">no — input side only</span></td></tr>
 <tr><td><span class="chip c-adpll"></span>All-Digital PLL</td>
-    <td>$0.141\sqrt{f_0/f_{\mathrm{BW}}}$ ≈ <b id="ktab-adpll">11.97</b> (same as conv)</td>
+    <td>$0.141\sqrt{f_0/f_{c,\max}}$ ≈ <b id="ktab-adpll">1.128</b> ($f_{c,\max}{=}225$ MHz, pipeline-limited)</td>
     <td>$\sqrt2(AB/G_{\mathrm{ADPLL}})^{1/4}$</td>
     <td><span class="tag bad">no — digital input side only</span></td></tr>
 <tr><td><span class="chip c-bbpll"></span>Bang-Bang PLL</td>
-    <td>$0.141\sqrt{f_0/f_{\mathrm{BW}}}$ ≈ <b id="ktab-bbpll">11.97</b> (same as conv)</td>
+    <td>$0.141\sqrt{f_0/f_{c,\max}}$ ≈ <b id="ktab-bbpll">1.156</b> ($f_{c,\max}{=}214$ MHz, pipeline-limited)</td>
     <td>$\sqrt{(\sqrt2(AB/G_{\mathrm{bb}})^{1/4})^2+\sigma_{\mathrm{bb,hunt}}^2}$</td>
     <td><span class="tag bad">no — input side, gain nonlinear</span></td></tr>
 <tr><td><span class="chip c-casc"></span>Cascaded / Two-Stage</td>
-    <td>$0.141\sqrt{f_0/(N_1 f_{\mathrm{ref}}/20)}$ ≈ <b id="ktab-casc">0.892</b> ($N_1{=}2$)</td>
+    <td>$0.141\sqrt{f_0/f_{c,\max}}$ ≈ <b id="ktab-casc">0.437</b> ($f_{c,\max}{=}1500$ MHz, least delay)</td>
     <td>$\sqrt{A/f_{\mathrm{BW}}+(B/G_{\mathrm{casc}})f_{\mathrm{BW}}+\sigma_{\mathrm{int}}^2}$</td>
-    <td><span class="tag good">yes — split-N raises the corner</span></td></tr>
+    <td><span class="tag good">yes — samples at $f_{\mathrm{int}}$, least delay</span></td></tr>
 <tr><td><span class="chip c-ilcm"></span>Calibrated ILCM</td>
-    <td>$0.141\sqrt{f_0/(2f_L)}$ ≈ <b id="ktab-ilcm">1.26</b> (doubler-widened)</td>
+    <td>$0.141\sqrt{f_0/(2f_L)}$ ≈ <b id="ktab-ilcm">1.26</b> (doubler-widened, $2f_L{=}181$ MHz)</td>
     <td>$\sqrt{(K_{\mathrm{ilcm}}\sigma_{\mathrm{c2c}})^2+(B/G_{\mathrm{inj}})f_{\mathrm{BW}}+(N\sigma_{\mathrm{inj}})^2}$</td>
     <td><span class="tag good">yes — calibrated injection (lowest at optimum, 46 fs)</span></td></tr>
 </tbody>
 </table></div>
 <div class="key">
   <span class="callout-t">Ranking at the canonical point</span>
-  Best→worst VCO suppression at fixed bandwidth:
-  <b>FIR-FracN ≈ DTC-FracN &lt; Cascaded &lt; MDLL &lt; ILCM &lt; InjPLL ≪ FPEC ≲ AFPLL ≪ SSPLL ≈ OSPLL ≈ ADPLL ≈ BangBang ≈ Conventional.</b>
-  At $N=4$ the corner-movers are not merely ahead — they pass only 4.7 % (FIR- and DTC-FracN, tied),
-  7.5 % (Cascaded), 8.4 % (MDLL) and 14.8 % (InjPLL) of the conventional loop's residual VCO jitter: 16.9,
-  26.8, 30.0 and 53.3 fs against 359 fs. MDLL and InjPLL act on the VCO's phase trajectory directly — hard reset
-  every $N$ cycles or soft injection pulling out to $f_L\approx90.7$ MHz $\gg f_{\mathrm{BW}}$;
-  the two fractional-N loops instead remove the ΔΣ bandwidth cap so the loop itself widens to
-  $f_{\mathrm{REF}}/4=900$ MHz — firfn by <em>filtering</em> the ΔΣ residue, dtcqnc by <em>cancelling</em>
-  it in time, the same wide-BW slot reached two ways. The cascaded PLL splits $N=N_1 N_2$ so its output
-  stage references the intermediate $f_{\mathrm{int}}=N_1 f_{\mathrm{ref}}$ and its suppression corner runs
-  $\times N_1$ wider ($f_{\mathrm{int}}/20=360$ MHz at $N_1{=}2$), giving the third-lowest $K=0.892$. The
-  reference-oversampling, all-digital and bang-bang PLLs all tie the conventional loop at $K=11.97$: ADPLL
-  swaps the analog loop for a TDC + DCO and bang-bang uses a 1-bit phase detector, but neither touches the
-  VCO transfer at fixed BW — like SSPLL and OSPLL their wins (digital / nonlinear input-side) show only at
-  the optimum bandwidth. Two honest caveats: the MDLL entry uses the $N\gg1$ form
-  $\tfrac12\sqrt N=1.00$ where the exact discrete average $\tfrac12\sqrt{N+1}\approx1.12$ sits
-  12 % higher (Page 7); and the fractional-N $K=0.564$ rides on the canonical 3.6-GHz reference — an
-  extreme extrapolation of the demonstrated $0.25\,f_{\mathrm{REF}}$ scaling ($K\approx2.9$
-  at firfn's native 2.4-GHz/22.6-MHz point), and once input noise re-opens at the optimum bandwidth their
-  ≈67.5/67.7-fs floors lose to InjPLL (59.4 fs) and MDLL (64.3 fs) — Page 17 teaches that contrast.
-  And each winner pays in spurs, mismatch, lock range and PVT sensitivity — that trade is the rest
-  of the site.
+  Best→worst VCO suppression at each loop's <em>maximum stable bandwidth</em>:
+  <b>Cascaded &lt; FPEC &lt; AFPLL &lt; Conventional ≈ SSPLL &lt; OSPLL &lt; FIR-FracN &lt; MDLL &lt; DTC-FracN ≈ ADPLL &lt; BangBang &lt; ILCM &lt; InjPLL.</b>
+  The story is no longer "which trick moves the corner widest" but "which loop samples and corrects fastest
+  with the least delay." The cascaded PLL wins ($K=0.437$, 13.1 fs): it samples at the intermediate
+  $f_{\mathrm{int}}=N_1 f_{\mathrm{ref}}$, so its half-sample delay is $1/N_1$ shorter and its corner reaches
+  the highest max stable bandwidth, 1500 MHz. Low-latency analog feedforward follows — FPEC ($K=0.564$,
+  900 MHz, zero added latency) and AFPLL ($K=0.592$, 818 MHz) — then the plain analog family conv = SSPLL
+  ($K=0.618$, 750 MHz) and OSPLL ($K=0.643$, 692 MHz). The <em>digital</em> loops now sit mid-pack — FIR-FracN
+  $K=0.944$ (321 MHz), DTC-FracN and ADPLL $K=1.128$ (225 MHz), bang-bang $K=1.156$ (214 MHz) — because each
+  pays a <em>pipeline-latency tax</em>: TDC/DTC/FIR arithmetic adds delay that erodes phase margin and drops
+  the max stable bandwidth to roughly $f_{\mathrm{ref}}/10$–$f_{\mathrm{ref}}/16$. The MDLL ($K=1.000$,
+  30.0 fs) sits on its reset corner ($f_{\mathrm{ref}}$), the calibrated ILCM ($K=1.257$, 37.7 fs) on
+  $2f_L=181$ MHz and the injection-locked PLL ($K=1.777$, 53.3 fs) on $f_L\approx90.7$ MHz — reset/injection
+  mechanisms with no divider-modulation path, so they do not move with latency. Two reframings worth noting.
+  First, the two fractional-N loops <em>lose</em> the fixed-BW VCO crown they once held: quantization
+  cancellation buys nothing on the loop/VCO axis, and the loop is latency-limited regardless — their real
+  value is phase-modulation capability and input-noise/spur cancellation, which shows at the optimum
+  bandwidth. Second, the MDLL entry uses the $N\gg1$ form $\tfrac12\sqrt N=1.00$ where the exact discrete
+  average $\tfrac12\sqrt{N+1}\approx1.12$ sits 12 % higher (Page 7). And once input noise re-opens at the
+  optimum bandwidth the ranking changes again: the ILCM (45.9 fs) leads, the fractional-N loops are still
+  strong (≈67.5/67.7 fs) and conv's few-MHz operating point is set by input noise, not this 750-MHz stability
+  wall — Page 17 teaches that contrast. Each winner pays in spurs, mismatch, lock range and PVT sensitivity —
+  that trade is the rest of the site.
 </div>
 
 <h2 style="border:none">The thirteen architectures — mechanism and headline number</h2>
@@ -200,9 +206,9 @@ deep dive.</p>
 <div class="cards">
   <a class="card" href="03-conventional-pll.html"><span class="pg">Page 3 · baseline</span>
     <h3><span class="chip c-conv"></span>Conventional PLL</h3>
-    <p>Loop feedback high-passes VCO phase at the loop bandwidth $f_{\mathrm{BW}}$ — capped by
-    stability ($f_{\mathrm{BW}}\lesssim f_{\mathrm{ref}}/20$, a generous 180 MHz here) and, long
-    before that, by input noise.</p>
+    <p>Loop feedback high-passes VCO phase at the loop bandwidth — capped by the latency-limited maximum
+    stable bandwidth (750 MHz: half-sample sampling delay plus loop latency) and, at the operating point you
+    actually use, by input noise.</p>
     <p class="eqbadge">K = <b id="kcard-conv">11.97</b> · σ = <span id="ksig-conv">359.0</span> fs ·
     <span id="krel-conv">1.00</span>× vs conv</p></a>
   <a class="card" href="04-sspll.html"><span class="pg">Page 4 · Gao 2009</span>
@@ -213,15 +219,15 @@ deep dive.</p>
     <span id="krel-sspll">1.00</span>× vs conv</p></a>
   <a class="card" href="05-afpll.html"><span class="pg">Page 5 · feedforward</span>
     <h3><span class="chip c-afpll"></span>AFPLL</h3>
-    <p>An analog feedforward path cancels VCO phase beyond the loop, extending the suppression corner
-    to $(1{+}A_{\mathrm{ff}})f_{\mathrm{BW}}$ — 8 MHz at the default $A_{\mathrm{ff}}=3$.</p>
+    <p>An analog feedforward path cancels VCO phase beyond the loop, and its low added latency lets the
+    suppression corner reach an 818-MHz max stable bandwidth — just above the conventional 750 MHz.</p>
     <p class="eqbadge">K = <b id="kcard-afpll">5.98</b> · σ = <span id="ksig-afpll">179.5</span> fs ·
     <span id="krel-afpll">0.50</span>× vs conv</p></a>
   <a class="card" href="06-fpec.html"><span class="pg">Page 6 · switched filter</span>
     <h3><span class="chip c-fpec"></span>Fast Phase-Error Correction</h3>
-    <p>A switched loop filter applies a fast, large correction after each phase measurement,
-    transiently widening the effective bandwidth to $(1{+}\beta_{\mathrm{fpec}})f_{\mathrm{BW}}$ —
-    10 MHz at the default $\beta_{\mathrm{fpec}}=4$.</p>
+    <p>A switched loop filter applies a fast, large correction after each phase measurement with
+    essentially zero added latency, pushing the suppression corner to a 900-MHz max stable bandwidth —
+    the best of the analog feedforward loops.</p>
     <p class="eqbadge">K = <b id="kcard-fpec">5.35</b> · σ = <span id="ksig-fpec">160.6</span> fs ·
     <span id="krel-fpec">0.45</span>× vs conv</p></a>
   <a class="card" href="07-mdll.html"><span class="pg">Page 7 · hard reset</span>
@@ -240,46 +246,47 @@ deep dive.</p>
     <span id="krel-injpll">0.148</span>× vs conv</p></a>
   <a class="card" href="09-fir-fractional-n.html"><span class="pg">Page 9 · Kong &amp; Razavi 2018</span>
     <h3><span class="chip c-firfn"></span>FIR Fractional-N PLL</h3>
-    <p>FIR-filters the fractional-N ΔΣ noise so the loop BW reaches $f_{\mathrm{REF}}/4$ — the
-    widest — and one of two loops that can hit a non-integer ratio
-    ($3.6\ \mathrm{GHz}\times3.689=13.28$ GHz) in a single loop.</p>
+    <p>FIR-filters the fractional-N ΔΣ noise, but the VCO-loop is latency-limited: a 321-MHz max stable
+    bandwidth puts its VCO suppression mid-pack. Its real value is phase modulation and one of two loops
+    that can hit a non-integer ratio ($3.6\ \mathrm{GHz}\times3.689=13.28$ GHz) in a single loop.</p>
     <p class="eqbadge">K = <b id="kcard-firfn">0.564</b> · σ = <span id="ksig-firfn">16.9</span> fs ·
     <span id="krel-firfn">0.047</span>× vs conv</p></a>
   <a class="card" href="10-dtc-fractional-n.html"><span class="pg">Page 10 · Tasca / Markulić / Wu 2011–2019</span>
     <h3><span class="chip c-dtcqnc"></span>DTC Fractional-N PLL</h3>
     <p>Cancels the ΔΣ quantization noise <em>in time</em> — a DTC predicts the divider error and subtracts
-    it — instead of filtering it: the CANCEL twin of FIR fractional-N, reaching the same
-    $f_{\mathrm{REF}}/4$ corner so $K$ ties firfn. Holds the modern fractional-N FoM records.</p>
+    it — instead of filtering it: the CANCEL twin of FIR fractional-N. The DTC pipeline adds latency, so its
+    225-MHz max stable bandwidth gives a higher $K$ than firfn. Holds the modern fractional-N FoM records.</p>
     <p class="eqbadge">K = <b id="kcard-dtcqnc">0.564</b> · σ = <span id="ksig-dtcqnc">16.9</span> fs ·
     <span id="krel-dtcqnc">0.047</span>× vs conv</p></a>
   <a class="card" href="11-reference-oversampling.html"><span class="pg">Page 11 · Seol &amp; Jang 2021</span>
     <h3><span class="chip c-ospll"></span>Reference-Oversampling PLL</h3>
     <p>Oversamples the phase detector off the <em>output</em> to average input-referred noise down and break
-    the $f_{\mathrm{ref}}/20$ bandwidth ceiling. $K=11.97$ at fixed BW (ties conv), but a record
-    $-256$-dB FoM at its optimum bandwidth.</p>
+    the $f_{\mathrm{ref}}/20$ bandwidth ceiling. $K=0.643$ at its 692-MHz max stable bandwidth (just behind
+    conv), but a record $-256$-dB FoM at its optimum bandwidth.</p>
     <p class="eqbadge">K = <b id="kcard-ospll">11.97</b> · σ = <span id="ksig-ospll">359.0</span> fs ·
     <span id="krel-ospll">1.00</span>× vs conv</p></a>
   <a class="card" href="12-adpll.html"><span class="pg">Page 12 · Staszewski 2004/2005</span>
     <h3><span class="chip c-adpll"></span>All-Digital PLL</h3>
     <p>Swaps the analog loop for digital: the PFD+CP becomes a TDC, the loop filter goes digital, and the
-    VCO becomes a DCO. The VCO suppression is identical to conv ($K=11.97$) — the win is the noise-source
-    swap (CP current noise → TDC quantization noise) that lifts the optimum BW. The gateway to the DTC
-    fractional-N PLL.</p>
+    VCO becomes a DCO. The digital pipeline adds latency, so its 225-MHz max stable bandwidth gives $K=1.128$,
+    mid-pack — the win is the noise-source swap (CP current noise → TDC quantization noise) that lifts the
+    optimum BW. The gateway to the DTC fractional-N PLL.</p>
     <p class="eqbadge">K = <b id="kcard-adpll">11.97</b> · σ = <span id="ksig-adpll">359.0</span> fs ·
     <span id="krel-adpll">1.00</span>× vs conv</p></a>
   <a class="card" href="13-bbpll.html"><span class="pg">Page 13 · Da Dalt 2005</span>
     <h3><span class="chip c-bbpll"></span>Bang-Bang PLL</h3>
     <p>A 1-bit (binary) phase detector with huge but <em>nonlinear</em> small-signal gain collapses
-    input-referred PD noise at near-zero power. $K=11.97$ at fixed BW (ties conv); the input-side benefit
-    holds only while input jitter is small. The low-power CDR / SerDes architecture.</p>
+    input-referred PD noise at near-zero power. Its digital pipeline gives a 214-MHz max stable bandwidth and
+    $K=1.156$, mid-pack; the input-side benefit holds only while input jitter is small. The low-power CDR /
+    SerDes architecture.</p>
     <p class="eqbadge">K = <b id="kcard-bbpll">11.97</b> · σ = <span id="ksig-bbpll">359.0</span> fs ·
     <span id="krel-bbpll">1.00</span>× vs conv</p></a>
   <a class="card" href="14-cascaded.html"><span class="pg">Page 14 · split-N technique</span>
     <h3><span class="chip c-casc"></span>Cascaded / Two-Stage PLL</h3>
     <p>Splits the multiplication $N=N_1 N_2$; the output stage references the intermediate
-    $f_{\mathrm{int}}=N_1 f_{\mathrm{ref}}$, so its corner runs $\times N_1$ wider
-    ($f_{\mathrm{int}}/20=360$ MHz at $N_1{=}2$) — giving the third-lowest $K=0.892$. A classic high-$N$
-    technique.</p>
+    $f_{\mathrm{int}}=N_1 f_{\mathrm{ref}}$, so it samples with the least delay and its corner reaches the
+    highest max stable bandwidth (1500 MHz) — the <b>VCO-suppression champion, $K=0.437$</b>. A classic
+    high-$N$ technique.</p>
     <p class="eqbadge">K = <b id="kcard-casc">0.892</b> · σ = <span id="ksig-casc">26.8</span> fs ·
     <span id="krel-casc">0.075</span>× vs conv</p></a>
   <a class="card" href="15-ilcm.html"><span class="pg">Page 15 · calibrated injection</span>
@@ -324,35 +331,38 @@ this site's charts.</p>
   =D/(8\pi f_c)$. Everything else on this site is that one integral with a different corner
   $f_{c,\mathrm{arch}}$; once you own it, Pages 4–8 read as corollaries.</li>
   <li><b>Then the loop-side refinements (Pages 4–6).</b> SSPLL — input-side cleanup only, so its $K$
-  equals the conventional loop's at fixed bandwidth; AFPLL and FPEC — corner widened by
-  $(1{+}A_{\mathrm{ff}})$ and $(1{+}\beta_{\mathrm{fpec}})$, buying $\sqrt{1{+}A_{\mathrm{ff}}}=2$×
-  and $\sqrt{1{+}\beta_{\mathrm{fpec}}}\approx2.2$× in jitter.</li>
-  <li><b>Then the discrete-correction loops (Pages 7–8)</b> — the headline winners at $N=4$.
-  MDLL: hard reset, $K=\tfrac12\sqrt N$, independent of loop bandwidth. InjPLL: AR(1) pull whose
-  strength ties to the Adler lock range, corner $f_L$ from Eq. 7.</li>
+  equals the conventional loop's at its max stable bandwidth; AFPLL and FPEC — low-latency feedforward that
+  lets the corner reach a higher max stable bandwidth (818 MHz and 900 MHz vs conv's 750 MHz), the lowest-$K$
+  analog loops after the cascade.</li>
+  <li><b>Then the discrete-correction loops (Pages 7–8).</b>
+  MDLL: hard reset, $K=\tfrac12\sqrt N$, independent of loop bandwidth, sitting on its $f_{\mathrm{ref}}$
+  reset corner. InjPLL: AR(1) pull whose strength ties to the Adler lock range, corner $f_L$ from Eq. 7 —
+  no divider-modulation path, so neither moves with loop latency.</li>
   <li><b>Then the three fractional-N / oversampling entries (Pages 9–11).</b> Kong &amp; Razavi's FIR trick
   (Page 9): a 35-tap, VCO-clocked FIR between divider and PD attenuates the ΔΣ quantization noise (62 dB at
-  $f_{\mathrm{REF}}/2$), so the loop bandwidth rises from the no-FIR ΔΣ cap
-  $\approx0.0007f_{\mathrm{REF}}$ (≈2.5 MHz here — almost exactly the canonical 2-MHz loop) to
-  $f_{\mathrm{REF}}/4$ — and the loop synthesizes non-integer ratios on the way. The DTC fractional-N loop
-  (Page 10) reaches the same corner by <em>cancelling</em> that ΔΣ residue in time rather than filtering it
-  (a DTC predicts and subtracts the divider error) — the CANCEL twin of firfn, holder of the modern FoM
-  records. The reference-oversampling PLL (Page 11) leaves the VCO transfer alone but oversamples the phase
-  detector off the output to break the $f_{\mathrm{ref}}/20$ bandwidth ceiling — record $-256$-dB FoM at its
-  optimum bandwidth.</li>
+  $f_{\mathrm{REF}}/2$) and lets the loop synthesize non-integer ratios — but the VCO-loop is latency-limited,
+  so the max stable bandwidth lands at 321 MHz ($K=0.944$, mid-pack) and the ΔΣ cancellation buys nothing on
+  the VCO axis. The DTC fractional-N loop (Page 10) <em>cancels</em> that ΔΣ residue in time rather than
+  filtering it (a DTC predicts and subtracts the divider error) — the CANCEL twin of firfn, holder of the
+  modern FoM records, but its longer pipeline drops the max stable bandwidth to 225 MHz ($K=1.128$). The
+  reference-oversampling PLL (Page 11) leaves the VCO transfer alone but oversamples the phase detector off
+  the output to break the $f_{\mathrm{ref}}/20$ bandwidth ceiling — record $-256$-dB FoM at its optimum
+  bandwidth.</li>
   <li><b>Then the digital, high-N and calibrated-injection loops (Pages 12–15).</b> ADPLL (Page 12): the all-digital
-  rebuild — TDC + digital filter + DCO — with the same VCO transfer as conv ($K=11.97$), the win a
-  noise-source swap and the gateway to the DTC fractional-N PLL. Bang-bang (Page 13): a 1-bit phase
-  detector whose huge but <em>nonlinear</em> gain is an input-side win the master formula cannot fully
-  capture; $K=11.97$. Cascaded (Page 14): split $N=N_1 N_2$ so the output stage references
-  $f_{\mathrm{int}}=N_1 f_{\mathrm{ref}}$ and its corner runs $\times N_1$ wider — the third-lowest
-  $K=0.892$, a high-$N$ technique. Calibrated ILCM (Page 15): the injection-locked PLL done right — a
-  reference doubler widens the corner to $2f_L=181$ MHz ($K=1.26$) and a background loop nulls the spur,
-  giving the lowest optimum-BW jitter of all thirteen (≈46 fs).</li>
-  <li><b>Then compare (Pages 16–17).</b> First the fixed-bandwidth contest (pure $K$), then re-open
-  input noise and let every loop pick its own $f_{\mathrm{BW,opt}}$ — the ranking changes (the
-  fixed-BW champions FIR- and DTC-FracN drop behind the ILCM, InjPLL and MDLL), and the winners stop being
-  directly comparable by a single constant.</li>
+  rebuild — TDC + digital filter + DCO — with a pipeline-latency-limited 225-MHz max stable bandwidth
+  ($K=1.128$), the win a noise-source swap and the gateway to the DTC fractional-N PLL. Bang-bang (Page 13): a
+  1-bit phase detector whose huge but <em>nonlinear</em> gain is an input-side win the master formula cannot
+  fully capture; its pipeline gives a 214-MHz max stable bandwidth ($K=1.156$). Cascaded (Page 14): split
+  $N=N_1 N_2$ so the output stage samples at $f_{\mathrm{int}}=N_1 f_{\mathrm{ref}}$ with the least delay —
+  the highest max stable bandwidth (1500 MHz) and the <b>VCO-suppression champion, $K=0.437$</b>, a high-$N$
+  technique. Calibrated ILCM (Page 15): the injection-locked PLL done right — a reference doubler widens the
+  corner to $2f_L=181$ MHz ($K=1.26$) and a background loop nulls the spur, giving the lowest optimum-BW
+  jitter of all thirteen (≈46 fs).</li>
+  <li><b>Then compare (Pages 16–17).</b> First the fixed-bandwidth contest — each loop at its max stable
+  bandwidth (pure $K$, cascade-led) — then re-open input noise and let every loop pick its own
+  $f_{\mathrm{BW,opt}}$ — the ranking changes completely (the VCO-suppression champion cascade falls behind
+  the ILCM, InjPLL and MDLL at the optimum point), and the winners stop being directly comparable by a single
+  constant.</li>
   <li><b>Map it onto modern silicon (Page 18).</b> The digital-PLL landscape survey places the
   full-rate-sampling design onto these thirteen via the master formula — context, not a fourteenth
   architecture (ADPLL, bang-bang, cascaded and the calibrated ILCM are now full deep-dive architectures,
@@ -378,9 +388,9 @@ this site's charts.</p>
   <a class="card" href="11-reference-oversampling.html"><span class="pg">Page 11</span><h3>Reference-Oversampling — Seol &amp; Jang 2021</h3><p>Oversample the PD off the output; break the $f_{\mathrm{ref}}/20$ BW ceiling, record $-256$-dB FoM.</p></a>
   <a class="card" href="12-adpll.html"><span class="pg">Page 12</span><h3>All-Digital PLL — Staszewski 2004/2005</h3><p>TDC + digital filter + DCO; same VCO transfer as conv, the win is the digital noise-source swap.</p></a>
   <a class="card" href="13-bbpll.html"><span class="pg">Page 13</span><h3>Bang-Bang PLL — Da Dalt 2005</h3><p>A 1-bit phase detector with huge but nonlinear gain; the low-power CDR / SerDes architecture.</p></a>
-  <a class="card" href="14-cascaded.html"><span class="pg">Page 14</span><h3>Cascaded / Two-Stage PLL</h3><p>Split $N=N_1 N_2$; the output stage's corner runs $\times N_1$ wider — the third-lowest $K$.</p></a>
+  <a class="card" href="14-cascaded.html"><span class="pg">Page 14</span><h3>Cascaded / Two-Stage PLL</h3><p>Split $N=N_1 N_2$; the output stage samples at $f_{\mathrm{int}}$ with the least delay — the VCO-suppression champion, lowest $K$.</p></a>
   <a class="card" href="15-ilcm.html"><span class="pg">Page 15</span><h3>Calibrated ILCM — Hanumolu</h3><p>A reference doubler widens the injection corner to $2f_L$; a background loop nulls the spur — the lowest optimum-BW jitter (≈46 fs).</p></a>
-  <a class="card" href="16-fixed-bandwidth.html"><span class="pg">Page 16</span><h3>Fixed-BW Comparison</h3><p>All thirteen $K_{\mathrm{arch}}$ side by side, same bandwidth.</p></a>
+  <a class="card" href="16-fixed-bandwidth.html"><span class="pg">Page 16</span><h3>Fixed-BW Comparison</h3><p>All thirteen $K_{\mathrm{arch}}$ side by side, each at its max stable bandwidth.</p></a>
   <a class="card" href="17-optimum-bandwidth.html"><span class="pg">Page 17</span><h3>Optimum-BW with Input Noise</h3><p>Re-open input noise; each loop picks its best bandwidth.</p></a>
   <a class="card" href="18-modern-digital-landscape.html"><span class="pg">Page 18</span><h3>Modern Digital-PLL Landscape</h3><p>Full-rate-sampling context mapped onto the thirteen — no fourteenth architecture.</p></a>
   <a class="card" href="19-simulator.html"><span class="pg">Page 19</span><h3>Interactive Simulator</h3><p>Drive all thirteen — including live injection-locking controls.</p></a>
@@ -419,10 +429,11 @@ this site's charts.</p>
   paper's chip is a 45-nm, 2.4-GHz synthesizer locked to a 22.6-MHz reference: a 35-tap, VCO-clocked
   FIR filter between divider and phase detector buys 62 dB of ΔΣ rejection at $f_{\mathrm{REF}}/2$,
   letting the loop bandwidth reach ≈5.6 MHz $=0.25\,f_{\mathrm{REF}}$ — measured $-121.4$ dBc/Hz at
-  10-MHz offset, 1.5 ps RMS jitter at 10 mW, fractional spurs ≈$-41$ dBc. At that native point the
-  master formula gives $K\approx2.9$; this site's canonical 3.6-GHz reference extrapolates the
-  demonstrated $0.25\,f_{\mathrm{REF}}$ scaling to $f_c=900$ MHz and $K\approx0.564$ — a headline
-  that rides on $f_{\mathrm{REF}}$.
+  10-MHz offset, 1.5 ps RMS jitter at 10 mW, fractional spurs ≈$-41$ dBc. The FIR unlocks wide
+  <em>modulation</em> bandwidth and ΔΣ-spur rejection, but on the VCO axis the loop is latency-limited: at
+  this site's canonical 3.6-GHz reference the FIR pipeline holds the max stable bandwidth to $f_c=321$ MHz,
+  $K\approx0.944$ — mid-pack, and the quantization cancellation buys nothing on the loop/VCO axis. Its real
+  value is phase modulation and input-noise/spur cancellation (strong at the optimum bandwidth, Page 17).
 </div>
 <div class="paper">
   <span class="callout-t">DTC Fractional-N PLL — Page 10 is grounded in</span>
@@ -431,10 +442,12 @@ this site's charts.</p>
   (foundational DTC-QNC); N. Markulić <em>et al.</em>, <em>IEEE JSSC</em>, vol. 51, no. 12, 2016; and
   W. Wu <em>et al.</em>, <em>IEEE JSSC</em>, vol. 54, no. 5, 2019 (75-fs RMS jitter, $-249.7$-dB FoM).
   A digital-to-time converter predicts the divider's ΔΣ quantization error and <em>subtracts</em> it in
-  the time domain — the CANCEL counterpart to Kong &amp; Razavi's FILTER. Same wide-BW slot as firfn
-  ($f_c\approx f_{\mathrm{REF}}/4$, $K\approx0.564$ at the canonical point), but the optimum-BW floor is
-  set by DTC cancellation depth plus DTC thermal noise; the penalty is DTC INL → fractional spurs and the
-  need for background gain/INL calibration. This line holds the modern fractional-N FoM records.
+  the time domain — the CANCEL counterpart to Kong &amp; Razavi's FILTER. Like firfn the VCO-loop is
+  latency-limited, and the DTC pipeline is longer still: the max stable bandwidth lands at $f_c=225$ MHz,
+  $K\approx1.128$ at the canonical point — mid-pack, since cancellation buys nothing on the VCO axis. The
+  optimum-BW floor is set by DTC cancellation depth plus DTC thermal noise; the penalty is DTC INL →
+  fractional spurs and the need for background gain/INL calibration. This line holds the modern fractional-N
+  FoM records.
 </div>
 <div class="paper">
   <span class="callout-t">Reference-Oversampling PLL — Page 11 is grounded in</span>
@@ -443,9 +456,10 @@ this site's charts.</p>
   <em>IEEE Journal of Solid-State Circuits</em>, vol. 56, no. 10, pp. 2993–3007, Oct. 2021. A sampling
   phase detector clocked off the <em>output</em> takes many phase samples per reference period, averaging
   the input-referred noise down by the oversampling factor $G_{\mathrm{os}}$ and lifting the bandwidth
-  ceiling past $f_{\mathrm{ref}}/20$ toward $f_{\mathrm{ref}}/8$. The VCO transfer at fixed bandwidth is
-  unchanged ($K=11.97$, identical to conv/SSPLL) — the win is purely input-side and shows only at the
-  optimum bandwidth, where it is the strongest of the conv/SSPLL input-noise-reduction family (record
+  ceiling past $f_{\mathrm{ref}}/20$ toward $f_{\mathrm{ref}}/8$. The VCO transfer is essentially that of the
+  analog family ($K=0.643$ at its 692-MHz max stable bandwidth, just behind conv/SSPLL) — the win is purely
+  input-side and shows only at the optimum bandwidth, where it is the strongest of the conv/SSPLL
+  input-noise-reduction family (record
   $-256$-dB FoM, $-78$-dBc reference spur). Penalty: sampling/charge-sharing complexity and aliasing.
 </div>
 <div class="paper">
@@ -454,8 +468,8 @@ this site's charts.</p>
   <em>IEEE Journal of Solid-State Circuits</em>, vol. 40, no. 12, pp. 2469–2482, Dec. 2005 (and the
   2004 ADPLL/DCO/TDC papers). The all-digital topology replaces the PFD+charge-pump with a
   time-to-digital converter, the analog loop filter with digital arithmetic, and the VCO with a
-  digitally controlled oscillator (DCO). The VCO transfer at fixed bandwidth is unchanged
-  ($K=11.97$, identical to conv) — the topology changes, the mechanism does not. The win is the
+  digitally controlled oscillator (DCO). The mechanism is the conventional high-pass, but the digital
+  pipeline adds latency: the max stable bandwidth drops to 225 MHz, $K=1.128$ — mid-pack. The win is the
   noise-source swap (charge-pump current noise → TDC quantization noise, low with a fine / DTC-assisted
   TDC) that lifts the optimum bandwidth, plus native fractional-N and PVT-robust digital synthesis. The
   gateway to the DTC fractional-N PLL (Page 10). Penalty: TDC quantization/resolution, DCO bang, reference
@@ -468,19 +482,21 @@ this site's charts.</p>
   (1-bit) phase detector has a huge but <em>nonlinear</em> small-signal gain that collapses
   input-referred PD noise at near-zero power, allowing a higher optimum bandwidth — but the gain depends
   on the input jitter amplitude, so the input-side benefit holds only when input jitter is small, a
-  subtlety the master formula does not capture. The VCO transfer at fixed bandwidth is unchanged
-  ($K=11.97$, identical to conv). The low-power digital-clocking / CDR / SerDes architecture. Penalty:
+  subtlety the master formula does not capture. On the VCO axis the digital pipeline is latency-limited: the
+  max stable bandwidth lands at 214 MHz, $K=1.156$ — mid-pack. The low-power digital-clocking / CDR / SerDes
+  architecture. Penalty:
   limit-cycle / hunting jitter floor, dither, signal-dependent dynamics.
 </div>
 <div class="paper">
   <span class="callout-t">Cascaded / Two-Stage PLL — Page 14</span>
   The cascaded PLL is a classic system-level synthesis technique rather than a single anchor paper: split
   the multiplication $N=N_1 N_2$ across two loops so the output stage references the intermediate
-  frequency $f_{\mathrm{int}}=N_1 f_{\mathrm{ref}}$. Its loop bandwidth — and so its VCO-suppression
-  corner — can then run to $f_{\mathrm{int}}/20 = N_1 f_{\mathrm{ref}}/20$, a factor $N_1$ wider than the
-  single-loop ceiling (360 MHz at $N_1{=}2$), giving the third-lowest $K=0.892$. Reference noise
-  multiplies by $N_2$ rather than $N$, reducing the input term as well. Penalty: two VCOs / loops, an
-  intermediate-stage jitter floor, area / power, and inter-loop coupling.
+  frequency $f_{\mathrm{int}}=N_1 f_{\mathrm{ref}}$. Because the output stage <em>samples</em> at
+  $f_{\mathrm{int}}$, its half-sample delay is $1/N_1$ shorter than a single loop's — the least delay of any
+  architecture here — so its corner reaches the highest max stable bandwidth (1500 MHz), making it the
+  <b>VCO-suppression champion, $K=0.437$</b>. Reference noise multiplies by $N_2$ rather than $N$, reducing
+  the input term as well. Penalty: two VCOs / loops, an intermediate-stage jitter floor, area / power, and
+  inter-loop coupling.
 </div>
 
 <!-- ===== shared script stack (identical on every page) ===== -->

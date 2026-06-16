@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Bang-bang（binary-phase-detector）數位 PLL 深入剖析（Da Dalt 2005）：1-bit PD 只回報相位誤差的「正負號」，因此其有效小訊號增益是高斯 slicer 增益 √(2/π)/σ_in——在小 jitter 下極為龐大，且能以近乎零功耗壓垮換算到輸入端的 PD 雜訊。代價是：該增益是「非線性」的（∝1/σ_in），故在固定 BW 下 K = 11.97（傳統槽位），而在最佳 BW 下於 ≈21 MHz 達到 158 fs，並帶有 12-fs 的 limit-cycle／hunting jitter 基底。它是一種低功耗的 CDR/SerDes 架構，而非低 jitter 紀錄保持者。">
+<meta name="description" content="Bang-bang（binary-phase-detector）數位 PLL 深入剖析（Da Dalt 2005）：1-bit PD 只回報相位誤差的「正負號」，因此其有效小訊號增益是高斯 slicer 增益 √(2/π)/σ_in——在小 jitter 下極為龐大，且能以近乎零功耗壓垮換算到輸入端的 PD 雜訊。代價是：該增益是「非線性」的（∝1/σ_in），而且其 1-bit 管線是數位迴路中最慢的（延遲 L=1.60），故其受延遲限制的最大穩定頻寬僅 214 MHz——固定 BW 下 VCO 抑制 K = 1.156，是所有分頻迴路中最差的。在最佳 BW 下它仍於 ≈21 MHz 達到 158 fs，並帶有 12-fs 的 limit-cycle／hunting jitter 基底。它是一種低功耗的 CDR/SerDes 架構，而非低 jitter 紀錄保持者。">
 <link rel="icon" href="favicon.svg">
 <title>Bang-Bang PLL 深入剖析 — Da Dalt 2005 TCAS-I | 十三種 PLL 架構</title>
 <link rel="stylesheet" href="vendor/katex/katex.min.css">
@@ -23,9 +23,10 @@ $K_{\mathrm{bb}}=\sqrt{2/\pi}/\sigma_{\mathrm{in}}$。在鎖定迴路的微小�
 因此換算到輸入端的 PD 雜訊能以近乎零的檢測器功耗被壓垮，迴路也得以跑得很寬。
 代價——也是本頁的全部教訓——在於這個增益是<strong>非線性</strong>的：它按
 $1/\sigma_{\mathrm{in}}$ 縮放，因此好處只在輸入 jitter 很小時成立，而那個二元量化器還會增添一個主公式
-看不見的、確定性的 <strong>limit-cycle / hunting</strong> jitter 基底。在 VCO 軸上，bang-bang 迴路
-落在 <span class="chip c-conv"></span>傳統槽位——$f_{c}=f_{\mathrm{BW}}$，固定 BW 下 $K=11.97$。它是一種
-<strong>低功耗</strong>的數位時脈／CDR 架構，而非低 jitter 紀錄保持者。</p>
+看不見的、確定性的 <strong>limit-cycle / hunting</strong> jitter 基底。在 VCO 軸上，bang-bang 迴路是
+<em>所有分頻迴路中最差的</em>：其 1-bit 管線是最慢的數位校正路徑（延遲
+$L=1.60\,T_{\mathrm{ref}}$），故其受延遲限制的最大穩定頻寬僅 $f_{c}=214$ MHz，固定 BW 下
+$K=1.156$。它是一種<strong>低功耗</strong>的數位時脈／CDR 架構，而非低 jitter 紀錄保持者。</p>
 
 <div class="paper">
   <span class="callout-t">理論依據</span>
@@ -131,19 +132,22 @@ $$ \boxed{\;K_{\mathrm{bb}}=\frac{2\,\varphi(0)}{1}
   只不過這裡是由一個比較器、而非一個取樣器來達成。</p>
 </div>
 
-<h2>3. 主公式定位：VCO 軸就是傳統槽位</h2>
+<h2>3. 主公式定位：受延遲限制的轉角，分頻迴路中最低的</h2>
 
-<p>這裡是誠實的重點，而它與輸入端家族如出一轍。1-bit 檢測器活在<em>輸入</em>分支上——它改變的是
-迴路量測相位有多乾淨、有多便宜。它<strong>不</strong>改變閉迴路 VCO 高通轉角落在何處。回想整個
+<p>這裡是誠實的重點。1-bit 檢測器活在<em>輸入</em>分支上——它改變的是迴路量測相位有多乾淨、有多便宜。
+它<strong>不</strong>會買到任何額外的 VCO 抑制頻寬；恰恰相反，bang-bang 管線是全站<em>最慢</em>的數位
+校正路徑，因此其 VCO 抑制轉角坐得比傳統迴路<em>更低</em>，而非疊在它之上。回想整個
 網站的主軸：每個迴路都對 VCO 相位施加一個一階高通，並具有等效轉角
 $f_{c,\mathrm{arch}}$，而殘餘的輸出 VCO jitter 為</p>
 
 $$ \sigma_{\mathrm{PLL,VCO,arch}} = K_{\mathrm{arch}}\,\sigma_{\mathrm{VCO,c2c}},
    \qquad K_{\mathrm{arch}} = \frac{1}{\sqrt{16\pi}}\sqrt{\frac{f_0}{f_{c,\mathrm{arch}}}}. $$
 
-<p>對於 bang-bang 迴路，VCO 抑制轉角就是迴路頻寬，與傳統情況完全一樣：
-$f_{c,\mathrm{bbpll}}=f_{\mathrm{BW}}$。slicer 量測誤差的方式不同；但迴路修正 VCO 的速度終究只能
-跟上它的頻寬。因此 VCO jitter 的推導就是那條乾淨的傳統推導鏈——假設明說、不跳任何步驟：</p>
+<p>對於 bang-bang 迴路，VCO 抑制轉角是它<em>受延遲限制的最大穩定頻寬</em>：1-bit 檢測器每個參考週期
+取樣一次（半取樣延遲），並餵給全站最慢的數位管線（$L=1.60\,T_{\mathrm{ref}}$ 的額外校正延遲），
+因此其最大穩定頻寬僅 $f_{c,\mathrm{bbpll}}=214$ MHz——分頻迴路中<em>最低</em>的，遠低於傳統迴路的
+$750$ MHz。slicer 量測誤差的方式不同；但迴路修正 VCO 的速度終究只能跟上它（受延遲限制）的頻寬。
+因此 VCO jitter 的推導就是那條乾淨的隨機漫步推導鏈——假設明說、不跳任何步驟：</p>
 
 <p>第 1 步——從 cycle-to-cycle 到每週期 jitter：
 $\sigma_{\mathrm{VCO,c2c}}^2=2\sigma_T^2$，亦即
@@ -160,8 +164,8 @@ $$ S_{x,\mathrm{VCO}}(f) = \frac{D}{(2\pi f)^2},\qquad
 
 <p>這就是經典的 $1/f^2$ 斜率（$-20$ dB/dec），其位準由單一數字
 $\sigma_{\mathrm{VCO,c2c}}$ 決定。第 4 步——閉合迴路並積分。slicer 只作用在輸入分支上，因此
-轉角就停在傳統迴路放置它的地方，
-$f_{c,\mathrm{bbpll}}=f_{\mathrm{BW}}=f_{c,\mathrm{conv}}$。把自由振盪頻譜通過高通，高通的零點 $f^2$
+轉角由迴路受延遲限制的最大穩定頻寬決定，
+$f_{c,\mathrm{bbpll}}=214$ MHz $< f_{c,\mathrm{conv}}=750$ MHz。把自由振盪頻譜通過高通，高通的零點 $f^2$
 抵消掉 $1/f^2$ 隨機漫步的發散，只留下一個純粹的反正切：</p>
 
 $$ \sigma_{\mathrm{PLL,VCO}}^2
@@ -173,46 +177,49 @@ $$ \sigma_{\mathrm{PLL,VCO}}^2
 <p>第 5 步——代入 $D=\tfrac12\sigma_{\mathrm{VCO,c2c}}^2 f_0$ 並取平方根：</p>
 
 $$ \boxed{\;K_{\mathrm{bbpll}}
-   =\frac{1}{\sqrt{16\pi}}\sqrt{\frac{f_0}{f_{\mathrm{BW}}}}
-   =0.141\sqrt{\frac{14.4\ \mathrm{GHz}}{2\ \mathrm{MHz}}}
-   =11.97 = K_{\mathrm{conv}}\;} $$
+   =\frac{1}{\sqrt{16\pi}}\sqrt{\frac{f_0}{f_{c,\mathrm{bbpll}}}}
+   =0.141\sqrt{\frac{14.4\ \mathrm{GHz}}{214\ \mathrm{MHz}}}
+   =1.156\;} $$
 
 <div class="note">
   <span class="callout-t">數值演練——標準點上的 $K$ 與 $\sigma$</span>
-  <p style="margin:.2em 0 0">在 $f_0=14.4$ GHz 與 $f_{\mathrm{BW}}=2$ MHz 下，
-  $K_{\mathrm{bbpll}}=0.141\sqrt{7200}=0.141\times84.85=11.97=K_{\mathrm{conv}}$。整條鏈用數字寫出：
+  <p style="margin:.2em 0 0">在 $f_0=14.4$ GHz 與受延遲限制的轉角 $f_{c,\mathrm{bbpll}}=214$ MHz 下，
+  $K_{\mathrm{bbpll}}=0.141\sqrt{14.4\times10^{9}/214\times10^{6}}=0.141\times8.20=1.156$。整條鏈用數字寫出：
   $\sigma_T = 30\ \text{fs}/\sqrt2 = 21.21\ \text{fs}$；
   $D = (21.21\times10^{-15})^2\times14.4\times10^{9} = 6.48\times10^{-18}\ \text{s}$；
-  $\sigma^2 = D/(8\pi f_{\mathrm{BW}}) = 6.48\times10^{-18}/(8\pi\times2\times10^{6})
-  = 1.29\times10^{-25}\ \text{s}^2$
-  $\Rightarrow \sigma = 359\ \text{fs} = 11.97\times30\ \text{fs}$。手算的鏈、閉合式，
-  以及引擎的 <code>PLL.sigmaVco('bbpll',{})</code> 三者都落在 $359$ fs——與傳統、次取樣、過取樣
-  以及全數位迴路完全相同，因為這五者在固定頻寬下都共用
-  $f_{\mathrm{BW}}$ 轉角。</p>
+  $\sigma^2 = D/(8\pi f_{c,\mathrm{bbpll}}) = 6.48\times10^{-18}/(8\pi\times214\times10^{6})
+  = 1.20\times10^{-27}\ \text{s}^2$
+  $\Rightarrow \sigma = 34.7\ \text{fs} = 1.156\times30\ \text{fs}$。手算的鏈、閉合式，
+  以及引擎的 <code>PLL.sigmaVco('bbpll',{})</code> 三者都落在 $34.7$ fs——這是所有分頻迴路中
+  <em>最高</em>的固定 BW VCO jitter，因為 bang-bang 迴路的 1-bit 管線是最慢的數位校正路徑，
+  故其最大穩定頻寬最低。</p>
 </div>
 
 <div class="warnbox">
   <span class="callout-t">常見誤解</span>
   <p style="margin:.2em 0 0">1-bit 檢測器那個巨大的增益，誘使讀者期待一個極小的 $K$。
-  它<em>不</em>在那裡。增益巨大是在<em>輸入</em>分支上；VCO 高通轉角原封不動。在固定 BW 下
-  bang-bang 迴路的 $K=11.97$，相對傳統的比值為 $1.00$，
-  $\sigma=359$ fs——與 <a href="04-sspll.zh.html">SSPLL</a> 和
-  <a href="11-reference-oversampling.zh.html">過取樣</a>頁所警告的、以及
-  <a href="12-adpll.zh.html">全數位 PLL</a> 為其 TDC 點破的，是同一個陷阱。bang-bang 迴路不是一個
-  直接的 VCO 雜訊抑制器。</p>
+  它<em>不</em>在那裡。增益巨大是在<em>輸入</em>分支上；VCO 高通轉角由延遲決定，而 bang-bang
+  管線是全站最慢的那一條。在固定 BW 下 bang-bang 迴路的 $K=1.156$，相對傳統的比值為 $1.87$
+  （$K_{\mathrm{conv}}=0.618$）——分頻迴路中<em>最差</em>的——$\sigma=34.7$ fs。這與
+  <a href="04-sspll.zh.html">SSPLL</a> 和 <a href="11-reference-oversampling.zh.html">過取樣</a>頁所警告的、
+  以及 <a href="12-adpll.zh.html">全數位 PLL</a> 為其 TDC 點破的是同一個陷阱，但在這裡更嚴重：1-bit
+  管線延遲把最大穩定頻寬壓到比其他所有回授迴路都低。bang-bang 迴路不是一個直接的 VCO 雜訊抑制器。</p>
 </div>
 
-<p>下面的圖表把這個巧合具體化：引擎對
-<span class="chip c-bbpll"></span>bang-bang 迴路算出的輸出相位雜訊 $L(f)$，橫跨肩部與整條高頻
-尾部，完全疊在 <span class="chip c-conv"></span>傳統曲線上（固定 BW 下相同的 VCO 轉移函數）。
-唯一的差別是被隔離出來的 PD 基底分量，以虛線繪製：bang-bang 迴路的基底低了
-$10\log_{10}G_{\mathrm{bb}}=4.8$ dB，這就是 slicer 增益所買到的輸入端勝出。</p>
+<p>下面的圖表把延遲代價具體化：引擎對
+<span class="chip c-bbpll"></span>bang-bang 迴路算出的輸出相位雜訊 $L(f)$，橫跨肩部坐在
+<span class="chip c-conv"></span>傳統曲線<em>之上</em>，因為 bang-bang 的 VCO 抑制轉角（$214$ MHz）
+遠低於傳統的（$750$ MHz）——迴路在較窄的頻帶內修正 VCO，故有更多 VCO 雜訊存活下來。
+輸入端的勝出仍以一條較低的虛線 PD 基底分量呈現：bang-bang 迴路的基底比傳統基底低
+$10\log_{10}G_{\mathrm{bb}}=4.8$ dB，這就是廉價的 slicer 增益勝出——但在這個頻寬下它被較寬的
+VCO 肩部掩埋。</p>
 
 <div id="bbPN" class="chart"></div>
-<p class="figcap"><b>圖 13.1 — 輸出相位雜訊，bang-bang 與傳統在
-$f_{\mathrm{BW}}=2$ MHz 下。</b> 實線：來自 <code>PLL.phaseNoise('bbpll',{})</code> 與
-<code>PLL.phaseNoise('conv',{})</code> 的完整輸出 $L(f)$——它們重合，因為在固定 BW 下 VCO 高通轉角、
-肩部與自由振盪尾部（灰色）都相同。虛線：被隔離的 PD 輸入基底分量；
+<p class="figcap"><b>圖 13.1 — 輸出相位雜訊，bang-bang 與傳統在各自受延遲限制的最大穩定頻寬下。</b>
+實線：來自 <code>PLL.phaseNoise('bbpll',{})</code> 與
+<code>PLL.phaseNoise('conv',{})</code> 的完整輸出 $L(f)$——bang-bang 的肩部坐在較低的頻率，
+其高通留下更多 VCO 雜訊，因為其轉角（$f_{c}=214$ MHz）是分頻迴路中最低的，而傳統坐在
+$750$ MHz；自由振盪尾部（灰色）共用。虛線：被隔離的 PD 輸入基底分量；
 bang-bang 迴路的低了 $10\log_{10}G_{\mathrm{bb}}$ dB（引擎 $G_{\mathrm{bb}}=3$）。在這個
 頻寬下 VCO 肩部把基底掩埋數十 dB，因此更乾淨的輸入尚未在總量中顯現——這
 正是為何只有在允許頻寬移動之後好處才會出現。x 軸為對數刻度。</p>
@@ -334,8 +341,8 @@ $$ \boxed{\;F_{\mathrm{bbpll}}
   = \dfrac{14.4\times10^{9}\times(30\times10^{-15})^2}{16\pi}=2.58\times10^{-19}\ \text{s}^2\,\text{Hz}$，&ensp;
   $B = \dfrac{\sigma_{\mathrm{in}}^2}{f_{\mathrm{BW}}}\Big|_{2\,\mathrm{MHz}}
   = \dfrac{(60\times10^{-15})^2}{2\times10^{6}}=1.8\times10^{-33}\ \text{s}^2/\text{Hz}$。<br>
-  在 $G_{\mathrm{bb}}=3$ 下：輸入係數變成 $B/G_{\mathrm{bb}}=6.0\times10^{-34}$，因此
-  $f_{\mathrm{BW,opt}}=\sqrt{G_{\mathrm{bb}}A/B}=\sqrt3\times11.97=20.7$ MHz（引擎網格 $20.8$ MHz）。
+  在 $G_{\mathrm{bb}}=3$ 下：輸入係數變成 $B/G_{\mathrm{bb}}=6.0\times10^{-34}$，因此被基底壓平的
+  U 形曲線底部落在 $f_{\mathrm{BW,opt}}\approx\sqrt{A/B}=20.7$ MHz（引擎網格 $20.8$ MHz）。
   幾何平均的部分為
   $\sqrt2\,(AB/G_{\mathrm{bb}})^{1/4}=3^{-1/4}\times207.6=0.760\times207.6=157.7$ fs（VCO 與輸入
   兩項各貢獻 $111.5$ fs）。<br>
@@ -386,19 +393,22 @@ print(f"hunting floor alone = {hunt*1e15:.0f} fs  (irreducible; lifts {geo*1e15:
 
 <h2>7. 在十三者之中的位置</h2>
 
-<p>在標準的<em>固定</em>比較裡，主公式只憑 $f_{c,\mathrm{arch}}$ 排名，而
-bang-bang 迴路與輸入端家族在 $K$ 階梯頂端並列：$K=11.97$，與 conv、sspll、ospll 和 adpll 共用相同
-的 $f_{\mathrm{BW}}$ 轉角。完整排序（SPEC §9）：
-<b>FIR-FracN ≈ DTC-FracN &lt; Cascaded &lt; MDLL &lt; ILCM &lt; InjPLL ≪ FPEC ≲ AFPLL ≪
-SSPLL ≈ OSPLL ≈ ADPLL ≈ BangBang ≈ Conventional。</b></p>
+<p>在標準的<em>固定</em>比較裡，主公式只憑 $f_{c,\mathrm{arch}}$ 排名——現在每個迴路的
+<em>受延遲限制的最大穩定頻寬</em>——而 bang-bang 迴路落到分頻迴路 $K$ 階梯的<em>底部</em>：
+$K=1.156$，是任何回授迴路中最差的 VCO 抑制，因為其 1-bit 管線（$L=1.60\,T_{\mathrm{ref}}$）是最慢的
+數位校正路徑，故把穩定頻寬壓得最低（$214$ MHz）。完整排序（SPEC §9）：
+<b>Cascaded &lt; FPEC &lt; AFPLL &lt; Conventional ≈ SSPLL &lt; OSPLL &lt; FIR-FracN &lt; MDLL &lt;
+DTC-FracN ≈ ADPLL &lt; BangBang &lt; ILCM &lt; InjPLL。</b> 數位迴路（FIR、DTC、ADPLL、BangBang）
+都付出管線延遲稅；bang-bang 付得最多。</p>
 
 <div id="bbK" class="chart"></div>
 <p class="figcap"><b>圖 13.4 — 固定頻寬下的 VCO jitter 比 $K$，全部十三種架構。</b>
-來自標準點的 <code>PLL.jitterRatioTable</code>。bang-bang 迴路（金色）、全數位、
-參考過取樣、SSPLL 與傳統一起坐在 $11.97$：在固定頻寬下它們共用傳統的 VCO 轉移函數。
-分數-N 那一對（FIR、DTC）以 $0.564$ 並列最低，串接迴路以 $0.892$ 次之，而離散校正架構
-（MDLL、注入鎖定）落在中間。bang-bang 的勝出只活在輸入／最佳-BW 軸上
-（<a href="17-optimum-bandwidth.zh.html">第&nbsp;16 頁</a>）。</p>
+來自標準點的 <code>PLL.jitterRatioTable</code>。bang-bang 迴路（金色）坐在階梯底部附近，
+$K=1.156$——任何分頻迴路中最差的 VCO 抑制——因為其 1-bit 管線具有最低的受延遲限制最大穩定頻寬。
+串接迴路以 $0.437$ 為冠軍（取樣最快、延遲最少），低延遲前饋迴路（FPEC $0.564$、AFPLL $0.592$）次之，
+接著是純類比（conv $=$ SSPLL $0.618$、OSPLL $0.643$）；數位迴路隨管線延遲增長而攀升，
+經 FIR（$0.944$）、DTC $=$ ADPLL（$1.128$），到 bang-bang（$1.156$）。bang-bang 的勝出只活在輸入／最佳-BW 軸上
+（<a href="17-optimum-bandwidth.zh.html">第&nbsp;17 頁</a>）。</p>
 <div class="readout" id="bbKreadout">computing engine values…</div>
 
 <p>誠實的比較是在<em>最佳</em>頻寬下，那裡每個架構都被重新最佳化。在那裡 bang-bang
@@ -457,8 +467,9 @@ SSPLL ≈ OSPLL ≈ ADPLL ≈ BangBang ≈ Conventional。</b></p>
 <div class="key">
   <span class="callout-t">Bang-bang PLL 最終結論卡（SPEC §11）</span>
   <ul style="margin:.3em 0 0">
-  <li><b>固定 BW 下的 $K$：</b>$0.141\sqrt{f_0/f_{\mathrm{BW}}}\approx\mathbf{11.97}$——與 conv 並列
-  （標準點上 $\sigma=359$ fs）；bang-bang 迴路坐在傳統 VCO 槽位，且
+  <li><b>固定 BW 下的 $K$：</b>$0.141\sqrt{f_0/f_{c,\mathrm{bbpll}}}\approx\mathbf{1.156}$，於受延遲限制的
+  轉角 $f_{c}=214$ MHz（$\sigma=34.7$ fs）——任何分頻迴路中<em>最差</em>的 VCO 抑制，因為 1-bit 管線
+  （$L=1.60\,T_{\mathrm{ref}}$）是最慢的數位校正路徑；bang-bang 迴路
   <em>不</em>是一個直接的 VCO 雜訊抑制器。</li>
   <li><b>最佳 BW 下的 $F$：</b>
   $\sqrt{(\sqrt2(AB/G_{\mathrm{bb}})^{1/4})^2+\sigma_{\mathrm{bb,hunt}}^2}\approx\mathbf{158.2}$ fs，於
@@ -477,15 +488,17 @@ SSPLL ≈ OSPLL ≈ ADPLL ≈ BangBang ≈ Conventional。</b></p>
 </div>
 
 <p style="margin-top:1.6em">所以 bang-bang PLL 就是那個從單一個位元就取得龐大相位檢測器
-增益的架構——但用非線性為它付帳。它在固定頻寬下不會彎曲 VCO 高通（在標準點
-$K_{\mathrm{bbpll}}=K_{\mathrm{conv}}=11.97$）；它的勝出是 slicer 增益 $\sqrt{2/\pi}/\sigma_{\mathrm{in}}$
-以近乎零功耗交付的輸入端雜訊壓垮，記為 $G_{\mathrm{bb}}=3$，把最佳值重新定位到 $20.8$ MHz / $158.2$ fs——
-溫和，並被一個 $12$-fs hunting limit cycle 設下基底。它最親近的親戚是
-<a href="12-adpll.zh.html">全數位 PLL</a>（第&nbsp;12 頁）：兩者都是坐在傳統 VCO 槽位的數位輸入端
-迴路，而 bang-bang 檢測器事實上是現代 ADPLL 內部最常見的相位檢測器。在 VCO 軸上它與
-<a href="03-conventional-pll.zh.html">傳統 PLL</a>（第&nbsp;3 頁）成雙，後者共用它的 $f_{\mathrm{BW}}$
-轉角與 $K=11.97$。看它在<a href="16-fixed-bandwidth.zh.html">固定頻寬</a>下（它在那裡與輸入端
-群並列）以及在<a href="17-optimum-bandwidth.zh.html">最佳頻寬</a>下（它在那裡落在場域底部附近）的
+增益的架構——但用非線性為它付帳。在 VCO 軸上它是分頻迴路中固定頻寬<em>最差</em>的
+（$K_{\mathrm{bbpll}}=1.156$，於 $f_{c}=214$ MHz，對比 $K_{\mathrm{conv}}=0.618$，於 $750$ MHz），
+因為其 1-bit 管線是最慢的數位校正路徑，把穩定頻寬壓得最低；它的勝出是 slicer 增益
+$\sqrt{2/\pi}/\sigma_{\mathrm{in}}$ 以近乎零功耗交付的輸入端雜訊壓垮，記為 $G_{\mathrm{bb}}=3$，
+把最佳值重新定位到 $20.8$ MHz / $158.2$ fs——溫和，並被一個 $12$-fs hunting limit cycle 設下基底。
+它最親近的親戚是 <a href="12-adpll.zh.html">全數位 PLL</a>（第&nbsp;12 頁）：兩者都是數位輸入端
+迴路，而 bang-bang 檢測器事實上是現代 ADPLL 內部最常見的相位檢測器——但 bang-bang 的管線延遲
+更高，故其轉角（$214$ MHz）剛好坐在 ADPLL（$225$ MHz）之下。在 VCO 軸上它與
+<a href="12-adpll.zh.html">全數位 PLL</a> 成雙，兩者都是落在 $K$ 階梯底部附近、受延遲限制的數位迴路。
+看它在<a href="16-fixed-bandwidth.zh.html">固定頻寬</a>下（它在那裡落在底部附近）以及在
+<a href="17-optimum-bandwidth.zh.html">最佳頻寬</a>下（它在那裡落在場域底部附近）的
 排名，在<a href="19-simulator.zh.html">互動式模擬器</a>裡掃描它的增益與 hunting 基底，並在
 <a href="20-appendix.zh.html">附錄</a>裡找到每一道方程式。接下來，
 <a href="14-cascaded.zh.html">串接／兩級 PLL</a> 把倍乘拆開，以抬高 VCO 轉角本身。</p>
