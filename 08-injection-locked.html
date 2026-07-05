@@ -182,7 +182,7 @@ margin spent, and the loop bandwidth stays wherever frequency tracking wants it.
   injection-locked PLL: $K=0.141\sqrt{14.4\times10^9/90.7\times10^6}=1.777$, i.e. $53.3$ fs. But the
   input-referred noise scales as $\sigma_{\mathrm{in}}=60\,\mathrm{fs}\times\sqrt{f_{\mathrm{BW}}/2\,\mathrm{MHz}}
   =60\times\sqrt{45.4}=404$ fs, so the total is $\sqrt{53.3^2+404^2}\approx408$ fs — worse than doing
-  nothing clever. The engine's true conventional optimum is $f_{\mathrm{BW,opt}}=11.6$ MHz
+  nothing clever. The engine's true conventional optimum is $f_{\mathrm{BW,opt}}=12.1$ MHz
   (analytic $\sqrt{A/B}$ gives 12.0 MHz) at $\sigma_{\mathrm{total,min}}=207.6$ fs
   (<code>PLL.optimumBW('conv')</code>). The injection-locked PLL gets the $53.3$-fs VCO residual with
   $f_{\mathrm{BW}}$ still at 2 MHz, and totals $59.4$ fs at its optimum (§10, Page 17) —
@@ -487,9 +487,9 @@ $K_{\mathrm{inj}}$ and the discrete AR model, SPEC §3.3.)</p>
         (σ = 18.5 fs). The injection corner $f_L=90.7$ MHz is <em>narrower</em> than that latency
         wall, so on the pure VCO-suppression axis injection actually does <b>worse</b>:
         $K_{\mathrm{inj}}/K_{\mathrm{conv}}=1.777/0.618=\mathbf{2.88}$. Injection sits near the
-        <em>bottom</em> of the fixed-BW VCO ranking — twelfth of thirteen, below only the ILCM
-        ($K=1.257$) — because its mechanism corner $f_L$ does not scale with how fast the loop could
-        sample. Its real win is on the optimum-BW axis (§10, Page 17), where input noise, not the
+        <em>bottom</em> of the fixed-BW VCO ranking — thirteenth (last) of thirteen, behind all twelve
+        others; the next-best above it is the ILCM ($K=1.257$) — because its mechanism corner $f_L$
+        does not scale with how fast the loop could sample. Its real win is on the optimum-BW axis (§10, Page 17), where input noise, not the
         latency wall, sets the operating point.</li>
   </ul>
   <p style="margin:.3em 0 0">The discrete AR(1) at the same lock range gives
@@ -605,7 +605,7 @@ latency-limited maximum stable bandwidth — the MDLL sits on its reset corner a
 ($K_{\mathrm{mdll}}=1.00$) while injection sits on its lock-range mechanism corner $f_L=90.7$ MHz
 ($K_{\mathrm{inj}}=1.777$); both are <em>mechanism</em> corners with no divider-modulation path, so
 neither benefits from how fast a loop could sample, and they land near the bottom of the ranking
-(MDLL ninth, injection twelfth of thirteen). The ≈1.78× gap between them is nearly $N$-independent,
+(MDLL eighth, injection last / thirteenth of thirteen). The ≈1.78× gap between them is nearly $N$-independent,
 since $K_{\mathrm{mdll}}=\tfrac12\sqrt N$ grows with $N$ directly while $K_{\mathrm{inj}}$ grows as
 $\sqrt N$ too, through the Eq.-7 shrinkage $f_L\propto1/N$: raising $N$ never lets the soft pull
 overtake the reset. The full MDLL story is <a href="07-mdll.html">Page 7</a>.</p>
@@ -635,7 +635,7 @@ latency-limited wall, so on the pure VCO axis it loses — its real advantage is
 inside $f_L$ and the resulting optimum-BW total, not the fixed-BW VCO number.</li>
 <li><b>(d) Why do their optima differ at optimum bandwidth?</b> SSPLL re-optimizes on the
 <em>input-noise axis</em>: lower input noise moves the VCO/input crossover up, so its optimum loop
-bandwidth rises — the engine puts $f_{\mathrm{BW,opt}}=29.5$ MHz, $\sigma_{\mathrm{total,min}}=132.6$ fs
+bandwidth rises — the engine puts $f_{\mathrm{BW,opt}}=30.4$ MHz, $\sigma_{\mathrm{total,min}}=132.7$ fs
 (<code>PLL.optimumBW('sspll')</code>). The injection-locked PLL's VCO suppression rides on $f_L$,
 <em>not</em> $f_{\mathrm{BW}}$ — its bandwidth sweep has no interior minimum at all (the VCO term is
 BW-independent), so the optimum loop bandwidth stays low while $\alpha_{\mathrm{inj}}$ is optimized
@@ -748,7 +748,8 @@ frequency are surveyed on <a href="18-modern-digital-landscape.html">Page 18</a>
       exact-AR equivalent corner $f_L(2-\alpha_{\mathrm{inj}})/4$) —
       <b>1.777</b> at the canonical point ($f_L=90.7$ MHz, $\sigma_{\mathrm{VCO}}=53.3$ fs). This
       mechanism corner does not scale with how fast a loop could sample, so injection is
-      <b>twelfth of thirteen</b> on the fixed-BW VCO axis — below only the ILCM ($K=1.257$), and behind
+      <b>thirteenth (last) of thirteen</b> on the fixed-BW VCO axis — worse than every other
+      architecture; the next-best above it is the ILCM ($K=1.257$), and it also sits behind
       the cascaded ($K=0.437$), low-latency analog (FPEC 0.564, AFPLL 0.592), plain analog
       (conv = SSPLL 0.618, OSPLL 0.643), digital (FIR 0.944, MDLL 1.00, DTC = ADPLL 1.128,
       BangBang 1.156) loops at $N{=}4$.</li>
@@ -774,7 +775,7 @@ against the other twelve architectures at <a href="16-fixed-bandwidth.html">fixe
 <a href="17-optimum-bandwidth.html">optimum bandwidth</a> — the fixed-BW VCO ordering (each loop at
 its latency-limited maximum stable bandwidth) is
 Cascaded &lt; FPEC &lt; AFPLL &lt; Conventional = SSPLL &lt; OSPLL &lt; FIR-FracN &lt; MDLL &lt; DTC-FracN = ADPLL &lt; BangBang &lt; ILCM &lt; InjPLL,
-so injection sits next-to-last on this axis; on the optimum-BW total it rises to second (59.4 fs,
+so injection sits last on this axis (the ILCM is next-to-last); on the optimum-BW total it rises to second (59.4 fs,
 behind the ILCM's 45.9 fs). Every equation
 on this page, and the full engine, is collected in the <a href="20-appendix.html">appendix</a>.</p>
 

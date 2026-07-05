@@ -149,29 +149,34 @@ latency $L=0.10\,T_{\mathrm{ref}}$).</p>
 
 <p>The chart below makes this concrete. We overlay the engine's output phase noise
 $L(f)$ for <span class="chip c-sspll"></span>SSPLL and <span class="chip c-conv"></span>conventional
-at the max stable bandwidth, together with the shared free-running VCO. Across the in-band
-shoulder the two output curves lie on top of each other — that is
-the identical VCO transfer at fixed BW. At a 1-MHz offset both read $-117.7$ dBc/Hz, $25.9$ dB below
-the free-running line at $-91.8$ dBc/Hz — the deep suppression of a 750-MHz corner. The curves part
-only far out of band, where the VCO shoulder finally drops below the PD/CP floor and the SSPLL's
-cleaner input shows through (a $\approx4$ dB gap by 2 GHz). The isolated PD/CP input-floor
-component, drawn dashed, makes the source of that gap explicit: in band it sits at
-$-136.0$ dBc/Hz for the conventional loop and $-143.8$ dBc/Hz for the SSPLL — a flat $7.8$ dB gap,
-exactly $10\log_{10}G_{ss}$.</p>
+at the max stable bandwidth, together with the shared free-running VCO. Deep in band the two output
+curves lie on top of each other — but not because the VCO transfer is what dominates there. At this
+750-MHz corner the $\times N^2$ reference-source floor is what sits on top in band, and that floor is
+<em>identical</em> for both loops (it is not touched by $G_{ss}$), so the totals coincide. At a 1-MHz
+offset both read $-117.7$ dBc/Hz — some $98\%$ of it that reference floor — $25.9$ dB below the
+free-running line at $-91.8$ dBc/Hz. The curves separate once the reference term (which falls as
+$1/f^2$) drops enough that the flat PD/CP component matters: the PD/CP part <em>is</em> cut by $G_{ss}$
+in the SSPLL, so the gap opens from a few MHz outward and saturates at a $\approx4$ dB spread by 2 GHz.
+The isolated PD/CP input-floor component, drawn dashed, makes the source of that gap explicit: in band
+it sits at $-136.0$ dBc/Hz for the conventional loop and $-143.8$ dBc/Hz for the SSPLL — a flat
+$7.8$ dB gap, exactly $10\log_{10}G_{ss}$.</p>
 
 <div id="ssplPN" class="chart"></div>
 <p class="figcap"><b>Fig. 4.1 — Output phase noise, SSPLL vs conventional at the max stable bandwidth $f_{c,\mathrm{max}}=750$ MHz.</b>
 Solid: full output $L(f)$ from <code>PLL.phaseNoise('sspll',{})</code> and
-<code>PLL.phaseNoise('conv',{})</code> — they coincide in band, because at fixed BW the VCO high-pass corner,
-shoulder, and free-running tail (grey) are identical; they part only far out of band. Dashed: the isolated PD/CP input-floor
-component; SSPLL's sits $10\log_{10}6=7.8$ dB lower (engine $G_{ss}=6$). At this bandwidth
-the VCO shoulder buries the floor by more than 35 dB through most of the band, so the cleaner input barely shows up in
-the total — which is precisely why the benefit only appears once the bandwidth is allowed to move.</p>
+<code>PLL.phaseNoise('conv',{})</code> — they coincide deep in band because there the $\times N^2$
+reference-source floor dominates and is identical for both loops; they separate once the PD/CP
+component (the part $G_{ss}$ actually cuts) becomes non-negligible. Dashed: the isolated PD/CP
+input-floor component; SSPLL's sits $10\log_{10}6=7.8$ dB lower (engine $G_{ss}=6$). At this bandwidth
+the VCO shoulder sits well <em>below</em> the reference floor in band (by 15–30 dB), so the cleaner
+PD/CP input shows up only as the $\approx4$ dB out-of-band spread — which is precisely why the benefit
+appears in the jitter budget only once the bandwidth is allowed to move.</p>
 
 <p>You can verify the in-band coincidence without trusting the plot. The snippet below rebuilds the
 engine's phase-noise model in twenty lines of NumPy and prints the largest difference between the
-two output curves — it is a few dB, and it lives entirely far out of band where the cleaner SSPLL
-floor pokes through; through the in-band shoulder the curves are identical:</p>
+two output curves — it is a few dB, and it lives out of band (peaking at 2 GHz) where the cleaner
+SSPLL PD/CP floor pokes through; deep in band, where the shared $\times N^2$ reference floor
+dominates, the curves are identical:</p>
 
 <pre><code>import numpy as np
 # Engine phase-noise model (pll-core.js phaseNoise) rebuilt in numpy.
@@ -193,7 +198,7 @@ print(f"max|L_conv - L_sspll| = {np.max(np.abs(Lc - Ls)):.4f} dB")
 print(f"isolated PD/CP floor gap = {10*np.log10(Gss):.2f} dB")
 i = np.argmin(np.abs(f - 1e6))
 print(f"L(1 MHz): conv {Lc[i]:.1f}  sspll {Ls[i]:.1f}  dBc/Hz")
-# prints:  max|L_conv - L_sspll| = 0.0014 dB
+# prints:  max|L_conv - L_sspll| = 4.1026 dB   (max at f = 2 GHz, out of band)
 #          isolated PD/CP floor gap = 7.78 dB
 #          L(1 MHz): conv -117.7  sspll -117.7  dBc/Hz</code></pre>
 
@@ -375,17 +380,18 @@ loops.</p>
 </div>
 
 <p>Note also that the classical stability cap $f_{\mathrm{BW}}\le f_{\mathrm{ref}}/20$ sits at
-$3.6\ \text{GHz}/20=180$ MHz here — both optima are more than a factor of six below it, so at this
-high-reference operating point the optimum is genuinely reachable; nothing clips the trade-off. The
+$3.6\ \text{GHz}/20=180$ MHz here — both optima sit well below it (both under $31$ MHz vs $180$ MHz,
+roughly a factor of six), so at this high-reference operating point the optimum is genuinely
+reachable; nothing clips the trade-off. The
 full thirteen-way version of this trade is the subject of
-<a href="17-optimum-bandwidth.html">Page&nbsp;16</a>.</p>
+<a href="17-optimum-bandwidth.html">Page&nbsp;17</a>.</p>
 
 <div id="ssplOpt" class="chart"></div>
 <p class="figcap"><b>Fig. 4.2 — Total jitter vs loop bandwidth.</b> Solid totals from
 <code>PLL.totalJitterCurve('conv',{})</code> and <code>PLL.totalJitterCurve('sspll',{})</code>, with
 the falling VCO term and rising input term shown faint. Dotted verticals mark each
 $f_{\mathrm{BW,opt}}$ from <code>PLL.optimumBW</code>. The sub-sampling loop pushes the optimum
-bandwidth from $\approx 11.6$ MHz out to $\approx 29.5$ MHz (engine sweep grid; the analytic values
+bandwidth from $\approx 12.1$ MHz out to $\approx 30.4$ MHz (engine sweep grid; the analytic values
 are $11.97$ and $29.3$ MHz, ratio $\sqrt{G_{ss}}=\sqrt6\approx2.45\times$) and drops the minimum
 total jitter from $\approx 207.6$ fs to $\approx 132.6$ fs ($G_{ss}^{-1/4}=6^{-1/4}\approx0.639\times$).
 x-axis log.</p>
@@ -422,13 +428,13 @@ The engine's answer at the canonical point (a representative slice is shown):</p
 <table>
 <thead><tr><th>Architecture (re-optimized BW)</th><th>$f_{\mathrm{BW,opt}}$ (engine sweep)</th><th>$\sigma_{\mathrm{total,min}}$</th></tr></thead>
 <tbody>
-<tr><td><span class="chip c-conv"></span>Conventional</td><td>$\approx11.6$ MHz</td><td>$207.6$ fs</td></tr>
-<tr><td><span class="chip c-sspll"></span><b>SSPLL</b></td><td>$\approx29.5$ MHz</td><td><b>$132.6$ fs</b> <span class="tag good">best of the four classic loops</span></td></tr>
-<tr><td><span class="chip c-afpll"></span>AFPLL</td><td>$\approx6.1$ MHz</td><td>$146.8$ fs</td></tr>
+<tr><td><span class="chip c-conv"></span>Conventional</td><td>$\approx12.1$ MHz</td><td>$207.6$ fs</td></tr>
+<tr><td><span class="chip c-sspll"></span><b>SSPLL</b></td><td>$\approx30.4$ MHz</td><td><b>$132.6$ fs</b> <span class="tag good">best of the four classic loops</span></td></tr>
+<tr><td><span class="chip c-afpll"></span>AFPLL</td><td>$\approx6.2$ MHz</td><td>$146.8$ fs</td></tr>
 <tr><td><span class="chip c-fpec"></span>FPEC</td><td>$\approx5.4$ MHz</td><td>$138.8$ fs</td></tr>
 <tr><td><span class="chip c-mdll"></span>MDLL</td><td>sweep floor ($1.8$ MHz)*</td><td>$64.3$ fs</td></tr>
 <tr><td><span class="chip c-injpll"></span>Injection-Locked PLL</td><td>sweep floor ($1.8$ MHz)*</td><td>$59.4$ fs</td></tr>
-<tr><td><span class="chip c-firfn"></span>FIR Fractional-N PLL</td><td>$\approx116$ MHz</td><td>$67.5$ fs</td></tr>
+<tr><td><span class="chip c-firfn"></span>FIR Fractional-N PLL</td><td>$\approx120$ MHz</td><td>$67.5$ fs</td></tr>
 </tbody>
 </table>
 </div>
@@ -445,9 +451,10 @@ The engine's answer at the canonical point (a representative slice is shown):</p
   the <em>product</em> reduction either way and $6$ is the larger divisor. The
   <a href="09-fir-fractional-n.html">FIR fractional-N PLL</a> plays the same loop trade with the
   ΔΣ cap removed ($B\to B/G_{\mathrm{FIR}}$, $G_{\mathrm{FIR}}=100$) and rides it out to
-  $\approx116$ MHz and $67.5$ fs — yet the discrete-correction pair still wins outright at
-  re-optimized bandwidth ($59.4$ and $64.3$ fs), even though at the <em>fixed</em> 2-MHz bandwidth
-  the FIR loop's $K=0.564$ is the best of all thirteen (tied with the DTC fractional-N loop). Those comparisons are Pages
+  $\approx120$ MHz and $67.5$ fs — yet the discrete-correction pair still wins outright at
+  re-optimized bandwidth ($59.4$ and $64.3$ fs), even though evaluated at its own max stable
+  bandwidth the FIR loop's fixed-BW $K=0.944$ is only mid-pack (the fixed-BW champion is the
+  cascaded loop at $K=0.437$). Those comparisons are Pages
   <a href="07-mdll.html">7</a>, <a href="08-injection-locked.html">8</a> and
   <a href="09-fir-fractional-n.html">9</a>.</p>
 </div>
@@ -476,7 +483,7 @@ operation, so it folds noise and tones, and the loop needs help to acquire in th
 <tr><td>Divider in PD path</td><td>yes (adds noise)</td><td><b>none</b> — eliminated <span class="tag good">win</span></td></tr>
 <tr><td>PD/CP in-band noise scaling</td><td>$\times N^2$ ($+12.0$ dB at $N{=}4$)</td><td><b>not</b> $\times N^2$ <span class="tag good">win</span></td></tr>
 <tr><td>Optimum-BW form $F_{\mathrm{arch}}$</td><td>$\sqrt2(AB)^{1/4}$</td><td>$\sqrt2(AB/G_{ss})^{1/4}$</td></tr>
-<tr><td>$f_{\mathrm{BW,opt}}$ / $\sigma_{\mathrm{total,min}}$</td><td>$\approx11.6$ MHz / $207.6$ fs</td><td>$\approx29.5$ MHz / $132.6$ fs</td></tr>
+<tr><td>$f_{\mathrm{BW,opt}}$ / $\sigma_{\mathrm{total,min}}$</td><td>$\approx12.1$ MHz / $207.6$ fs</td><td>$\approx30.4$ MHz / $132.6$ fs</td></tr>
 <tr><td>Direct VCO-sensitivity reduction?</td><td>no (baseline)</td><td><b>no</b> — input-side only <span class="tag mid">indirect</span></td></tr>
 <tr><td>Penalties</td><td>VCO dominates at high $f_0$; BW capped</td>
     <td>sampling/aliasing spur, reference spur, PD dead-zone; needs pulser + VCO-sampler isolation buffer + separate frequency-locking loop <span class="tag bad">cost</span></td></tr>
@@ -585,9 +592,9 @@ understanding the input side.</p>
 
 <div class="note"><span class="callout-t">Where this row lands in the shoot-outs</span>
 SSPLL's line in the thirteen-architecture comparisons: ratio $1.00$ vs conventional ($K=0.618$,
-$\sigma=18.5$ fs) in the <a href="16-fixed-bandwidth.html">fixed-bandwidth comparison (Page&nbsp;15)</a>,
+$\sigma=18.5$ fs) in the <a href="16-fixed-bandwidth.html">fixed-bandwidth comparison (Page&nbsp;16)</a>,
 and $F_{\mathrm{sspll}}=\sqrt2(AB/G_{ss})^{1/4}=132.6$ fs in the
-<a href="17-optimum-bandwidth.html">optimum-bandwidth comparison (Page&nbsp;16)</a>. The full
+<a href="17-optimum-bandwidth.html">optimum-bandwidth comparison (Page&nbsp;17)</a>. The full
 fixed-BW VCO ranking (each loop at its own max stable bandwidth) is
 <b>Cascaded &lt; FPEC &lt; AFPLL &lt; Conventional = SSPLL &lt; OSPLL &lt; FIR-FracN &lt; MDLL &lt; DTC-FracN = ADPLL &lt; BangBang &lt; ILCM &lt; InjPLL</b> —
 conventional and SSPLL tie at $K=0.618$ because they share the same latency
@@ -596,7 +603,7 @@ input-side loops (<a href="11-reference-oversampling.html">reference-oversamplin
 (Page&nbsp;11)</a>, <a href="12-adpll.html">ADPLL (Page&nbsp;12)</a>,
 <a href="13-bbpll.html">bang-bang PLL (Page&nbsp;13)</a>) leave the VCO high-pass untouched too but
 sit at their own latency-set corners. Every equation and the
-full engine are collected in the <a href="20-appendix.html">appendix (Page&nbsp;19)</a>.</div>
+full engine are collected in the <a href="20-appendix.html">appendix (Page&nbsp;20)</a>.</div>
 
 <!-- ===== shared script stack (identical on every page) ===== -->
 <script src="vendor/plotly/plotly.min.js" charset="utf-8"></script>

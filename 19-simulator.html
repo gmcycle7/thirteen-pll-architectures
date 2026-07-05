@@ -43,8 +43,8 @@ physical edge. Before touching anything, know what each knob is physically:</p>
     <tr><td>VCO c2c jitter</td><td>$\sigma_{\mathrm{VCO,c2c}}$</td><td>The single number that fixes the whole free-running $1/f^2$ line; multiplicand of every $K_{\mathrm{arch}}$</td><td>30 fs → $\sigma_T=21.2$ fs per period</td></tr>
     <tr><td>Input noise</td><td>$\sigma_{\mathrm{in}}$</td><td>Input-referred reference + PFD/CP + divider jitter admitted inside $f_{\mathrm{BW}}$; the term that <em>rises</em> with bandwidth and sets $f_{\mathrm{BW,opt}}$</td><td>60 fs at the 2-MHz default</td></tr>
     <tr><td>Tank quality</td><td>$Q$</td><td>Eq. 7 denominator: $\omega_L\propto1/Q$ — a better tank resists pulling</td><td>10 (paper-calibrated)</td></tr>
-    <tr><td>AFPLL feedforward</td><td>$A_{\mathrm{ff}}$</td><td>Extends the VCO-suppression corner to $(1+A_{\mathrm{ff}})f_{\mathrm{BW}}$</td><td>3 → corner 8 MHz, $K$ halves</td></tr>
-    <tr><td>FPEC boost</td><td>$\beta_{\mathrm{fpec}}$</td><td>Fast/switched correction widens the effective corner to $(1+\beta_{\mathrm{fpec}})f_{\mathrm{BW}}$</td><td>4 → corner 10 MHz</td></tr>
+    <tr><td>AFPLL feedforward</td><td>$A_{\mathrm{ff}}$</td><td>Low-latency feedforward ($L=0.05$) sets the max-stable-BW corner to 818 MHz ⇒ $K=0.592$; also reduces the optimum-BW VCO A-term, $A\to A/(1+A_{\mathrm{ff}})$</td><td>3 → corner 818 MHz, $K=0.592$ (≈4% under conv 0.618)</td></tr>
+    <tr><td>FPEC boost</td><td>$\beta_{\mathrm{fpec}}$</td><td>Zero-added-latency correction ($L=0$) reaches the bare 900-MHz wall ⇒ $K=0.564$; $A\to A/(1+\beta_{\mathrm{fpec}})$ at optimum BW</td><td>4 → corner 900 MHz, $K=0.564$</td></tr>
     <tr><td>MDLL mismatch</td><td>$r_{\mathrm{mux}}$</td><td>Mux/edge-replacement mismatch: $K_{\mathrm{mdll}}=\tfrac12\sqrt{N\,r_{\mathrm{mux}}}$ plus a spur</td><td>1.00 = ideal reset</td></tr>
     <tr><td>FIR ΔΣ rejection</td><td>$\mathrm{Rej}$</td><td>FIR attenuation of the fractional-N ΔΣ quantization noise at $f_{\mathrm{REF}}/2$: sets the residual floor $\sigma_{\Delta\Sigma}10^{-\mathrm{Rej}/20}$ in $\sigma_{\mathrm{total,min}}$ and the ΔΣ shoulder in the phase-noise plot (1 dB per dB)</td><td>62 dB (paper) → 15.9-fs floor</td></tr>
     <tr><td>DTC cancellation</td><td>$\mathrm{Cancel}$</td><td>Depth to which the digital-to-time converter <em>cancels</em> the ΔΣ residue in time (vs the FIR's filtering): sets the dtcqnc floor $\sqrt{(\sigma_{\Delta\Sigma}10^{-\mathrm{Cancel}/20})^2+\sigma_{\mathrm{DTC,th}}^2}$ in $\sigma_{\mathrm{total,min}}$. An input-side mechanism — dtcqnc's fixed-BW VCO corner is its 225-MHz latency wall ($K=1.128$), not the cancellation depth</td><td>62 dB (Tasca/Markulić/Wu) → 16.4-fs floor</td></tr>
@@ -392,7 +392,7 @@ latency-limited max stable bandwidth, $f_L\approx90.7$ MHz, casc samples at $f_{
 $0.437$ / $0.564$ / $0.592$ / $0.618$ / $0.618$ / $0.643$ / $0.944$ / $1.00$ / $1.128$ / $1.128$ / $1.156$ / $1.257$ / $1.777$ (casc / fpec / afpll / conv / sspll / ospll / firfn / mdll / dtcqnc / adpll / bbpll / ilcm / injpll),
 i.e. 13.1 / 16.9 / 17.8 / 18.5 / 18.5 / 19.3 / 28.3 / 30 / 33.9 / 33.9 / 34.7 / 37.7 / 53.3 fs. Note how the
 fixed-BW winner is now the loop that samples and corrects fastest: the cascaded PLL samples at $f_{\mathrm{int}}$
-and holds $0.073\times$ conventional, the analog low-latency loops (FPEC, AFPLL) follow, then plain conv/sspll/ospll,
+and holds $0.71\times$ conventional, the analog low-latency loops (FPEC, AFPLL) follow, then plain conv/sspll/ospll,
 while the digital loops (firfn, dtcqnc=adpll, bbpll) pay a pipeline-latency tax and fall to mid-pack. The
 reset/injection loops sit on their mechanism corners (MDLL $1.00$, ILCM $1.257$, injPLL $1.777$) — no
 divider-modulation path to a wider wall. The ranking is
@@ -632,8 +632,10 @@ $f_{\mathrm{REF}}/2$ let the paper's 2.4-GHz fractional-N loop run at $\approx5.
 $=0.25\,f_{\mathrm{REF}}$ from a 22.6-MHz reference — without the FIR the ΔΣ noise caps the bandwidth at
 $\approx0.0007\,f_{\mathrm{REF}}$, so the filter buys $\approx357\times$ more. Measured:
 −121.4 dBc/Hz at 10-MHz offset, 1.5-ps RMS jitter, 10 mW in 45 nm, fractional spurs $\approx$−41 dBc and
-a reference spur $\approx$−60 dBc (the engine's firfn spur diamond). The same $0.25\,f_{\mathrm{REF}}$
-calibration at our canonical 3.6-GHz reference is what puts the corner at 900 MHz — and note that the
+a reference spur $\approx$−60 dBc (the engine's firfn spur diamond). The $0.25\,f_{\mathrm{REF}}$
+calibration <em>removes the ΔΣ-noise bandwidth cap</em> so the loop can run out to its latency-limited
+max-stable wall; at our canonical 3.6-GHz reference the 35-tap FIR delay line is $L=0.90$ pipeline latency,
+so that wall sits at 321 MHz (the bare loop's $f_{\mathrm{ref}}/4=900$ MHz is FPEC's zero-latency corner, not firfn's) — and note that the
 no-FIR cap $0.0007\,f_{\mathrm{REF}}\approx2.5$ MHz lands almost exactly on the canonical 2-MHz loop:
 without the FIR, the fractional-N option would add nothing here.
 </div>

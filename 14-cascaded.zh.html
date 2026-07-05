@@ -293,13 +293,13 @@ $$ f_{\mathrm{BW,opt}}=\sqrt{\frac{G_{\mathrm{casc}}\,A}{B}},\qquad
 <thead><tr><th>架構</th><th>$f_{\mathrm{BW,opt}}$（引擎）</th><th>$\sigma_{\mathrm{total,min}}$</th><th>最佳 BW 下的裁決</th></tr></thead>
 <tbody>
 <tr><td><span class="chip c-ilcm"></span><b>校正型 ILCM</b></td><td><b>1.8 MHz（地板）</b></td><td><b>45.9 fs</b></td><td><span class="tag good">冠軍</span></td></tr>
-<tr><td><span class="chip c-firfn"></span>FIR Fractional-N PLL</td><td>116.4 MHz</td><td>67.5 fs</td><td><span class="tag good">同級最佳</span></td></tr>
-<tr><td><span class="chip c-dtcqnc"></span>DTC Fractional-N PLL</td><td>116.4 MHz</td><td>67.7 fs</td><td><span class="tag good">同級最佳</span></td></tr>
-<tr><td><span class="chip c-ospll"></span>Reference-Oversampling PLL</td><td>41.8 MHz</td><td>111.5 fs</td><td><span class="tag good">輸入側</span></td></tr>
-<tr><td><span class="chip c-adpll"></span>All-Digital PLL</td><td>33.2 MHz</td><td>123.4 fs</td><td><span class="tag mid">數位輸入側</span></td></tr>
-<tr><td><span class="chip c-bbpll"></span>Bang-Bang PLL</td><td>20.8 MHz</td><td>158.2 fs</td><td><span class="tag mid">非線性輸入側</span></td></tr>
-<tr><td><span class="chip c-casc"></span><b>Cascaded PLL</b></td><td><b>16.5 MHz</b></td><td><b>179.1 fs</b></td><td><span class="tag mid">N=4 下適度</span></td></tr>
-<tr><td><span class="chip c-conv"></span>Conventional</td><td>11.6 MHz</td><td>207.6 fs</td><td><span class="tag bad">基準</span></td></tr>
+<tr><td><span class="chip c-firfn"></span>FIR Fractional-N PLL</td><td><span id="optBWfirfn">120.1 MHz</span></td><td>67.5 fs</td><td><span class="tag good">同級最佳</span></td></tr>
+<tr><td><span class="chip c-dtcqnc"></span>DTC Fractional-N PLL</td><td><span id="optBWdtcqnc">122.1 MHz</span></td><td>67.7 fs</td><td><span class="tag good">同級最佳</span></td></tr>
+<tr><td><span class="chip c-ospll"></span>Reference-Oversampling PLL</td><td><span id="optBWospll">42.6 MHz</span></td><td>111.5 fs</td><td><span class="tag good">輸入側</span></td></tr>
+<tr><td><span class="chip c-adpll"></span>All-Digital PLL</td><td><span id="optBWadpll">33.8 MHz</span></td><td>123.4 fs</td><td><span class="tag mid">數位輸入側</span></td></tr>
+<tr><td><span class="chip c-bbpll"></span>Bang-Bang PLL</td><td><span id="optBWbbpll">20.2 MHz</span></td><td>158.2 fs</td><td><span class="tag mid">非線性輸入側</span></td></tr>
+<tr><td><span class="chip c-casc"></span><b>Cascaded PLL</b></td><td><b><span id="optBWcasc">16.5 MHz</span></b></td><td><b>179.1 fs</b></td><td><span class="tag mid">N=4 下適度</span></td></tr>
+<tr><td><span class="chip c-conv"></span>Conventional</td><td><span id="optBWconv">12.1 MHz</span></td><td>207.6 fs</td><td><span class="tag bad">基準</span></td></tr>
 </tbody></table></div>
 <p style="font-size:13px;color:var(--ink-dim);margin-top:-.6em">完整的十三架構最佳排名在
 <a href="17-optimum-bandwidth.zh.html">第 17 頁</a>；cascade 的 179&nbsp;fs 把它放在這個梯隊的近底部——
@@ -325,7 +325,7 @@ $$ f_{\mathrm{BW,opt}}=\sqrt{\frac{G_{\mathrm{casc}}\,A}{B}},\qquad
 與上升的輸入項（橘色點線，$\propto\sqrt{f_{\mathrm{BW}}}$，被 $G_{\mathrm{casc}}=2$ 抑制）在 cascade
 最佳點相交——最小 179.1&nbsp;fs 在 16.5&nbsp;MHz（空心標記）。水平點線是那個 cascade 總量無法降至其下的
 40-fs intermediate-stage 底層；橘色虛線垂直標記 stage-2 轉角 $f_c=1500$ MHz（輸出級的最大穩定頻寬），
-遠在內部最佳點的右側。傳統總量（灰虛線）見底較高（207.6&nbsp;fs 在 11.6&nbsp;MHz）。兩軸皆為對數。</p>
+遠在內部最佳點的右側。傳統總量（灰虛線）見底較高（207.6&nbsp;fs 在 <span id="capConvBW">12.1&nbsp;MHz</span>）。兩軸皆為對數。</p>
 
 <h2>7. 在十三種之中的地位——固定頻寬</h2>
 <p>在標準的固定對比下（每個迴路跑在自己的<b>最大穩定頻寬</b>），主公式僅以 $f_{c,\mathrm{arch}}$ 為
@@ -456,6 +456,15 @@ spur 上取勝，但因付出管線延遲稅，在迴路／VCO 軸上被 cascade
   var capSingle = PLL.fcArch('conv', {});       // 750 MHz single-stage max stable BW (samples at T_ref)
   var fBW = P.fBW;                              // 2 MHz canonical loop
   function lg(v) { return Math.log10(v); }      // log-axis shapes/annotations take log10 coords
+
+  // §6 optimum-BW table + Fig 14.3 caption: fill f_BW,opt cells live from PLL.optimumBW
+  // so the grid values can never drift from the engine sweep. σ column stays literal.
+  ['firfn', 'dtcqnc', 'ospll', 'adpll', 'bbpll', 'casc', 'conv'].forEach(function (a) {
+    var el = document.getElementById('optBW' + a);
+    if (el) el.textContent = (PLL.optimumBW(a, {}).fBWopt / 1e6).toFixed(1) + ' MHz';
+  });
+  var capConvBW = document.getElementById('capConvBW');
+  if (capConvBW) capConvBW.innerHTML = (PLL.optimumBW('conv', {}).fBWopt / 1e6).toFixed(1) + ' MHz';
 
   // Fig 14.1 — the raised VCO-suppression corner: casc vs conv vs free-running
   (function () {

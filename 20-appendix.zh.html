@@ -42,7 +42,7 @@ $\sigma_{\mathrm{VCO,c2c}}=30$ fs。其餘量全部由此導出；下表由本�
 <tr><td>$\sigma_T=\sigma_{\mathrm{c2c}}/\sqrt2$</td><td data-derived="sigmaT"></td><td>$f_L$（Eq. 7）</td><td data-derived="fL"></td></tr>
 <tr><td>$T_{\mathrm{vco}}=1/f_0$</td><td data-derived="Tvco"></td><td>$\alpha_{\mathrm{inj}}=2\pi f_L/f_{\mathrm{ref}}$</td><td data-derived="aInj"></td></tr>
 <tr><td>$T_{\mathrm{vco}}/2$（注入脈衝尺度）</td><td data-derived="halfTvco"></td><td>$f_L/f_{\mathrm{BW}}$</td><td data-derived="fLoverBW"></td></tr>
-<tr><td>$T_{\mathrm{ref}}=1/f_{\mathrm{ref}}$</td><td data-derived="Tref"></td><td>穩定性上限 $f_{\mathrm{ref}}/20$</td><td data-derived="cap"></td></tr>
+<tr><td>$T_{\mathrm{ref}}=1/f_{\mathrm{ref}}$</td><td data-derived="Tref"></td><td>conv 延遲牆 $\mathrm{maxStableBW}$</td><td data-derived="cap"></td></tr>
 <tr><td>$D=\tfrac12\sigma_{\mathrm{c2c}}^2 f_0$</td><td data-derived="Dvco"></td><td>底限抬升 $20\log_{10}N$</td><td data-derived="lift"></td></tr>
 <tr><td>firfn 轉角 $f_{c,\max}$（延遲牆）</td><td data-derived="fcFir"></td><td>ΔΣ 底限 $\sigma_{\Delta\Sigma}10^{-\mathrm{Rej}/20}$</td><td data-derived="dsmFloor"></td></tr>
 </tbody></table></div>
@@ -196,7 +196,7 @@ E 節即時印出。</p>
   Cascaded $&lt;$ FPEC $&lt;$ AFPLL $&lt;$ 傳統型 $=$ SSPLL $&lt;$ OSPLL $&lt;$ FIR-FracN $&lt;$ MDLL $&lt;$
   DTC-FracN $=$ ADPLL $&lt;$ BangBang $&lt;$ ILCM $&lt;$ InjPLL（固定頻寬；在<em>最佳</em>頻寬下順序完全不同
   ——ILCM 是冠軍，46 fs）。當每個分頻迴路都被釘在它的<em>延遲受限最大穩定頻寬</em>後，贏家是取樣與校正
-  最快、延遲最少的迴路。<strong>Cascaded 是固定頻寬冠軍（$K=0.437$、rel 0.073）</strong>：它以
+  最快、延遲最少的迴路。<strong>Cascaded 是固定頻寬冠軍（$K=0.437$、rel 0.707）</strong>：它以
   $f_{\mathrm{int}}=N_1 f_{\mathrm{ref}}=7.2$ GHz 取樣，所以 $T_{\mathrm{ref}}$ 只有一半長，延遲牆落在
   1500 MHz（B.9f）。低延遲類比前饋緊跟其後——FPEC（$L=0$、900 MHz、$K=0.564$）再 AFPLL（$L=0.05$、
   818 MHz、$K=0.592$）——然後是純類比的 conv/sspll（$L=0.10$、750 MHz、$K=0.618$）與過取樣 ospll
@@ -749,7 +749,7 @@ $$ \approx \sqrt{\;\underbrace{K_{\mathrm{inj}}^2\sigma_{\mathrm{VCO,c2c}}^2}_{\
 <tr><td><code>PLL.phaseNoise(arch, p)</code></td><td><code>{f, L, free, spurs}</code> [Hz, dBc/Hz]</td><td>第 2–8、11、15 頁</td></tr>
 <tr><td><code>PLL.lockRange(p)</code> / <code>PLL.fL(p)</code> / <code>PLL.aInj(p)</code></td><td>$\omega_L$ [rad/s] / $f_L$ [Hz] / $\alpha_{\mathrm{inj}}$（Eq. 7 + B.4 對應）</td><td><a href="08-injection-locked.zh.html">第 8 頁</a></td></tr>
 <tr><td><code>PLL.adlerSim(p)</code></td><td><code>{t, theta, state, theta0, wL, slips}</code>（Eq. A1）</td><td>第 8、11 頁</td></tr>
-<tr><td><code>PLL.rwInjectionSim(p)</code></td><td><code>{t, series:{none,conv,inj,pllInj,mdll}, rms}</code> [ps]（Eq. A4）</td><td>第 7、8、11 頁</td></tr>
+<tr><td><code>PLL.rwInjectionSim(p)</code></td><td><code>{t, series:{none,conv,inj,pllInj,mdll,ilcm}, rms}</code> [ps]（Eq. A4）</td><td>第 7、8、11 頁</td></tr>
 <tr><td><code>PLL.jitterVsStrength(p)</code></td><td><code>{a, sigma, ratio, fL}</code>——$\alpha_{\mathrm{inj}}$ 的 AR(1) 掃描</td><td><a href="08-injection-locked.zh.html">第 8 頁</a></td></tr>
 <tr><td><code>PLL.lockRangeVsStrength(p)</code></td><td><code>{r, fL_sub, fL_fund}</code>——Eq. 6 vs Eq. 7</td><td><a href="08-injection-locked.zh.html">第 8 頁</a></td></tr>
 <tr><td><code>PLL.totalJitterCurve(arch, p)</code></td><td><code>{fBW, total, vco, inp, …}</code></td><td><a href="17-optimum-bandwidth.zh.html">第 17 頁</a></td></tr>
@@ -788,7 +788,7 @@ $$ \approx \sqrt{\;\underbrace{K_{\mathrm{inj}}^2\sigma_{\mathrm{VCO,c2c}}^2}_{\
 <tr><td><code>fLoverride</code></td><td data-key="fLoverride" data-unit="Hz"></td><td>直接覆寫 $f_L$（<code>null</code> ⇒ 用 Eq. 7）</td></tr>
 <tr><td><code>refWhiteFloor_dBc</code></td><td data-key="refWhiteFloor_dBc" data-unit="dBcHz"></td><td>參考白色相位雜訊底限</td></tr>
 <tr><td><code>refSpur_dBc</code></td><td data-key="refSpur_dBc" data-unit="dBc"></td><td>注入 / 參考 spur 位準</td></tr>
-<tr><td><code>firBWfrac</code></td><td data-key="firBWfrac"></td><td>firfn 解鎖的迴路頻寬佔 $f_{\mathrm{REF}}$ 的比例（$f_c=$ <code>firBWfrac·fref</code>）</td></tr>
+<tr><td><code>firBWfrac</code></td><td data-key="firBWfrac"></td><td>firfn ΔΣ-cap 頻寬比例（遺留參數；僅作用於輸入雜訊側——在延遲模型下轉角是延遲牆 $\mathrm{maxStableBW(firfn)}=321$ MHz，<em>不是</em> <code>firBWfrac·fref</code>）</td></tr>
 <tr><td><code>firRej_dB</code></td><td data-key="firRej_dB" data-unit="dB"></td><td>FIR 在 $f_{\mathrm{REF}}/2$ 處的 ΔΣ 雜訊 rejection（論文：62 dB）</td></tr>
 <tr><td><code>firTaps</code></td><td data-key="firTaps"></td><td>FIR tap 數（論文：35）</td></tr>
 <tr><td><code>firGin</code></td><td data-key="firGin"></td><td>$G_{\mathrm{FIR}}$——最佳頻寬模型中的有效輸入雜訊抑制</td></tr>
@@ -798,13 +798,13 @@ $$ \approx \sqrt{\;\underbrace{K_{\mathrm{inj}}^2\sigma_{\mathrm{VCO,c2c}}^2}_{\
 <tr><td><code>dtcGin</code></td><td data-key="dtcGin"></td><td>$G_{\mathrm{DTC}}$——dtcqnc 最佳頻寬模型中的有效輸入雜訊抑制</td></tr>
 <tr><td><code>dtcSpur_dBc</code></td><td data-key="dtcSpur_dBc" data-unit="dBc"></td><td>dtcqnc 由 DTC INL 產生的 fractional spur</td></tr>
 <tr><td><code>osGain</code></td><td data-key="osGain"></td><td>$G_{\mathrm{os}}$——ospll 參考過取樣的輸入雜訊減量（對比 sspll 的 6）</td></tr>
-<tr><td><code>osBWfrac</code></td><td data-key="osBWfrac"></td><td>ospll 迴路頻寬上限佔 $f_{\mathrm{ref}}$ 的比例（$f_{\mathrm{ref}}/8$）</td></tr>
+<tr><td><code>osBWfrac</code></td><td data-key="osBWfrac"></td><td>ospll 迴路頻寬佔 $f_{\mathrm{ref}}$ 的比例（遺留參數；僅作用於輸入側——VCO 轉角是延遲牆 $\mathrm{maxStableBW(ospll)}=692$ MHz，而非此上限）</td></tr>
 <tr><td><code>osSpur_dBc</code></td><td data-key="osSpur_dBc" data-unit="dBc"></td><td>ospll 參考 spur（Seol &amp; Jang 紀錄：$-78$ dBc）</td></tr>
 <tr><td><code>adpllGin</code></td><td data-key="adpllGin"></td><td>$G_{\mathrm{ADPLL}}$——adpll 由 CP→TDC 量化雜訊替換得到的輸入雜訊減量（最佳頻寬模型）</td></tr>
 <tr><td><code>adpllSpur_dBc</code></td><td data-key="adpllSpur_dBc" data-unit="dBc"></td><td>adpll 參考 spur（TDC/DCO）</td></tr>
 <tr><td><code>bbGin</code></td><td data-key="bbGin"></td><td>$G_{\mathrm{bb}}$——bbpll 由非線性 1-bit-PD 增益得到的輸入雜訊減量（最佳頻寬模型）</td></tr>
 <tr><td><code>bbHunt</code></td><td data-key="bbHunt" data-unit="s"></td><td>bbpll limit-cycle / hunting-jitter 底限 $\sigma_{\mathrm{bb,hunt}}$（最佳頻寬下在平方相加）</td></tr>
-<tr><td><code>cascN1</code></td><td data-key="cascN1"></td><td>casc 第一級比值 $N_1$（$N_2=N/N_1$）→ $f_{\mathrm{int}}=N_1 f_{\mathrm{ref}}$、轉角 $f_{\mathrm{int}}/20$</td></tr>
+<tr><td><code>cascN1</code></td><td data-key="cascN1"></td><td>casc 第一級比值 $N_1$（$N_2=N/N_1$）→ $f_{\mathrm{int}}=N_1 f_{\mathrm{ref}}$；輸出級以 $f_{\mathrm{int}}$ 取樣，故延遲牆 $\mathrm{maxStableBW(casc)}=1500$ MHz</td></tr>
 <tr><td><code>cascGin</code></td><td data-key="cascGin"></td><td>$G_{\mathrm{casc}}$——casc 輸入端參考雜訊減量 $N^2/(N_1^2+N_2^2)$（最佳頻寬模型）</td></tr>
 <tr><td><code>cascInterJit</code></td><td data-key="cascInterJit" data-unit="s"></td><td>casc 中間級 jitter 底限 $\sigma_{\mathrm{int}}$（最佳頻寬下在平方相加）</td></tr>
 <tr><td><code>seed</code></td><td data-key="seed"></td><td>確定性 PRNG seed（圖表可重現）</td></tr>
@@ -1038,7 +1038,7 @@ Mobile Phones,” <em>IEEE J. Solid-State Circuits</em>, vol. 40, no. 12, pp. 24
 <span class="eqbadge">（架構 11；B.9e 的 bang-bang 模型——1-bit-PD 增益 $\sqrt{2/\pi}/\sigma_{\mathrm{in}}$、
 hunting jitter——第 13 頁）</span></li>
 <li><b>串接 / 兩級 split-N PLL</b>（架構 12；B.9f 的模型）是一項<em>經典系統技術</em>，而非單一篇
-經典論文的貢獻：把 $N=N_1 N_2$ 拆到兩個迴路、將輸出級轉角抬高到 $f_{\mathrm{int}}/20$、並把參考雜訊
+經典論文的貢獻：把 $N=N_1 N_2$ 拆到兩個迴路，讓輸出級以 $f_{\mathrm{int}}$ 取樣（把延遲受限最大穩定頻寬抬高約 $N_1$ 倍，此處到 1500 MHz），並把參考雜訊
 倍乘降到 $N_1^2+N_2^2$，是標準的頻率合成作法。
 <span class="eqbadge">（架構 12；經典 split-N 技術——第 14 頁）</span></li>
 <li><b>A. Elkholy, M. Talegaonkar, T. Anand, and P. K. Hanumolu, “Design and Analysis of Low-Power
@@ -1153,7 +1153,7 @@ vol. 54, no. 2, pp. 329–330, Feb. 1966. <span class="eqbadge">（$1/f^2$ VCO �
     fL:       (fLHz / 1e6).toFixed(1) + ' MHz',
     aInj:     PLL.aInj({}).toFixed(4),
     fLoverBW: (fLHz / d.fBW).toFixed(1) + '×',
-    cap:      (d.fref / 20 / 1e6).toFixed(0) + ' MHz',
+    cap:      (PLL.maxStableBW('conv', {}) / 1e6).toFixed(0) + ' MHz',
     lift:     (20 * Math.log10(d.N)).toFixed(1) + ' dB',
     fcFir:    (PLL.fcArch('firfn', {}) / 1e6).toFixed(0) + ' MHz',
     dsmFloor: (d.sigmaDSMbase * Math.pow(10, -d.firRej_dB / 20) * 1e15).toFixed(1) + ' fs'

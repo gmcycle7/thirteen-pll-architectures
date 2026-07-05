@@ -163,7 +163,7 @@ VCO 抑制轉角延伸到 $f_L\gg f_{\mathrm{BW}}$，<b>完全不碰迴路</b>�
   $K=0.141\sqrt{14.4\times10^9/90.7\times10^6}=1.777$，即 $53.3$ fs。但輸入參考雜訊按
   $\sigma_{\mathrm{in}}=60\,\mathrm{fs}\times\sqrt{f_{\mathrm{BW}}/2\,\mathrm{MHz}}
   =60\times\sqrt{45.4}=404$ fs 放大，總量 $\sqrt{53.3^2+404^2}\approx408$ fs——比什麼都不做
-  還糟。引擎算出的傳統迴路真正最佳點是 $f_{\mathrm{BW,opt}}=11.6$ MHz
+  還糟。引擎算出的傳統迴路真正最佳點是 $f_{\mathrm{BW,opt}}=12.1$ MHz
   （解析式 $\sqrt{A/B}$ 給 12.0 MHz），$\sigma_{\mathrm{total,min}}=207.6$ fs
   （<code>PLL.optimumBW('conv')</code>）。注入鎖定 PLL 在 $f_{\mathrm{BW}}$ 仍停在 2 MHz 的情況下
   拿到 $53.3$-fs 的 VCO 殘餘，最佳點總量 $59.4$ fs（§10、第 17 頁）——
@@ -448,8 +448,8 @@ SPEC §3.3。）</p>
         $K_{\mathrm{conv}}=0.141\sqrt{14.4\times10^9/750\times10^6}=0.141\times4.38=\mathbf{0.618}$
         （σ = 18.5 fs）。注入轉角 $f_L=90.7$ MHz 比這道延遲牆<em>更窄</em>，所以在純 VCO 抑制軸上
         注入反而<b>更差</b>：$K_{\mathrm{inj}}/K_{\mathrm{conv}}=1.777/0.618=\mathbf{2.88}$。注入位於
-        固定 BW VCO 排序的<em>底部</em>——十三種中第十二，僅高於 ILCM（$K=1.257$）——因為它的機制
-        轉角 $f_L$ 不隨迴路能多快取樣而擴張。它真正的勝出在最佳 BW 軸（§10、第 17 頁），那裡是輸入
+        固定 BW VCO 排序的<em>底部</em>——十三種中第十三（最後），落後其餘全部十二種；上方最接近它的是
+        ILCM（$K=1.257$）——因為它的機制轉角 $f_L$ 不隨迴路能多快取樣而擴張。它真正的勝出在最佳 BW 軸（§10、第 17 頁），那裡是輸入
         雜訊、而非延遲牆，決定工作點。</li>
   </ul>
   <p style="margin:.3em 0 0">同一 lock range 下的離散 AR(1) 給
@@ -559,7 +559,7 @@ $a_{\mathrm{inj}}=0.158$ 下 78.6 fs）。(4) <b>絕不能把 injection locking 
 受延遲限制的最大穩定頻寬上——MDLL 坐在它位於 $f_{\mathrm{ref}}$ 的重置轉角上
 （$K_{\mathrm{mdll}}=1.00$），而注入坐在它的 lock range 機制轉角 $f_L=90.7$ MHz 上
 （$K_{\mathrm{inj}}=1.777$）；兩者都是<em>機制</em>轉角、沒有除頻調變路徑，所以都不受惠於迴路能多快
-取樣，雙雙落在排序底部（MDLL 第九、注入十三種中第十二）。兩者間 ≈1.78× 的差距幾乎與 $N$ 無關，
+取樣，雙雙落在排序底部（MDLL 第八、注入十三種中第十三／最後）。兩者間 ≈1.78× 的差距幾乎與 $N$ 無關，
 因為 $K_{\mathrm{mdll}}=\tfrac12\sqrt N$ 直接隨 $N$ 增大，而
 $K_{\mathrm{inj}}$ 也透過式 7 的收縮 $f_L\propto1/N$ 同樣以 $\sqrt N$ 增大：拉高 $N$
 永遠不會讓柔性拉動反超重置。完整的 MDLL 故事在<a href="07-mdll.zh.html">第 7 頁</a>。</p>
@@ -588,7 +588,7 @@ VCO 軸上它落敗——它真正的優勢是 $f_L$ 內的輸入側抑制與由
 VCO 數字。</li>
 <li><b>(d) 為什麼兩者在最佳頻寬下的最佳點不同？</b>SSPLL 在<em>輸入雜訊軸</em>上重新最佳化：
 較低的輸入雜訊把 VCO／輸入交越點往上推，最佳迴路頻寬因此上升——引擎給出
-$f_{\mathrm{BW,opt}}=29.5$ MHz、$\sigma_{\mathrm{total,min}}=132.6$ fs
+$f_{\mathrm{BW,opt}}=30.4$ MHz、$\sigma_{\mathrm{total,min}}=132.7$ fs
 （<code>PLL.optimumBW('sspll')</code>）。注入鎖定 PLL 的 VCO 抑制依附於 $f_L$，
 <em>而非</em> $f_{\mathrm{BW}}$——它的頻寬掃描根本沒有內部極小值（VCO 項與 BW 無關），所以
 最佳迴路頻寬保持很低，$\alpha_{\mathrm{inj}}$ 另行最佳化，總量 59.4 fs。兩個旋鈕、兩套不同的
@@ -685,8 +685,8 @@ $f_{\mathrm{inj,eff}}=\omega_{\mathrm{inj}}/2\pi=f_L\cos\theta_0$（粉紅）隨
       其中 $f_L=\dfrac{\alpha_{\mathrm{inj}}}{2\pi}f_{\mathrm{ref}}$（§3.3 的 AR-pole 對應；
       精確 AR 的等效轉角為 $f_L(2-\alpha_{\mathrm{inj}})/4$）——
       標準工作點（$f_L=90.7$ MHz、$\sigma_{\mathrm{VCO}}=53.3$ fs）為 <b>1.777</b>。這個機制轉角不隨
-      迴路能多快取樣而擴張，所以在固定 BW VCO 軸上注入是<b>十三種中第十二</b>——僅高於 ILCM
-      （$K=1.257$），落後串接（$K=0.437$）、低延遲類比（FPEC 0.564、AFPLL 0.592）、純類比
+      迴路能多快取樣而擴張，所以在固定 BW VCO 軸上注入是<b>十三種中第十三（最後）</b>——比其餘每一種
+      架構都差；上方最接近它的是 ILCM（$K=1.257$），也落後串接（$K=0.437$）、低延遲類比（FPEC 0.564、AFPLL 0.592）、純類比
       （conv = SSPLL 0.618、OSPLL 0.643）、數位（FIR 0.944、MDLL 1.00、DTC = ADPLL 1.128、
       BangBang 1.156）等迴路在 $N{=}4$ 的值。</li>
   <li><b>最佳 BW 的總量：</b>$\sigma_{\mathrm{total,min,injPLL}} = F_{\mathrm{injPLL}}
@@ -708,7 +708,7 @@ $f_{\mathrm{inj,eff}}=\omega_{\mathrm{inj}}/2\pi=f_L\cos\theta_0$（粉紅）隨
 <a href="17-optimum-bandwidth.zh.html">最佳頻寬</a>頁面看注入鎖定 PLL 相對於其他十二種架構落在哪裡——
 固定頻寬下的 VCO 排序（每個迴路都在它受延遲限制的最大穩定頻寬上）為
 Cascaded &lt; FPEC &lt; AFPLL &lt; Conventional = SSPLL &lt; OSPLL &lt; FIR-FracN &lt; MDLL &lt; DTC-FracN = ADPLL &lt; BangBang &lt; ILCM &lt; InjPLL，
-所以注入在這條軸上是倒數第二；在最佳 BW 總量上它躍升為第二（59.4 fs，僅次於 ILCM 的 45.9 fs）。
+所以注入在這條軸上是最後一名（ILCM 為倒數第二）；在最佳 BW 總量上它躍升為第二（59.4 fs，僅次於 ILCM 的 45.9 fs）。
 本頁所有方程式與完整引擎收錄於<a href="20-appendix.zh.html">附錄</a>。</p>
 
 <!-- ===== shared script stack (identical on every page) ===== -->

@@ -242,7 +242,7 @@ $L=0.05$ 對 $0.10$ 的延遲差異，而非前饋增益。</p>
   落後夠多時，「修正」反而會同相疊加。</li>
   <li><strong>增益匹配。</strong>feedforward 路徑的比例增益誤差 $\epsilon$ 會把參考/PFD 抵消從
   $\div(1+A_{\mathrm{ff}})$ 削弱到 $\div(1+(1-\epsilon)A_{\mathrm{ff}})$；在 $\epsilon=10\%$、
-  $A_{\mathrm{ff}}=3$ 下除數從 $4$ 降到 $3.7$，即 $\approx0.7\ \mathrm{dB}$ 的輸入雜訊抑制損失。
+  $A_{\mathrm{ff}}=3$ 下除數從 $4$ 降到 $3.7$，即 $\approx0.3\ \mathrm{dB}$ 的輸入雜訊抑制損失。
   增益誤差是寬容的一項；它之所以重要，主要是因為名目 $A_{\mathrm{ff}}$ 越大，所需的<em>絕對</em>
   匹配就越緊。</li>
   <li><strong>類比複雜度。</strong>通往 VCO 控制節點的第二條精密加總路徑，意味著又一個需要匹配的
@@ -334,9 +334,13 @@ $$ \sigma_{\mathrm{total}}^2 = \frac{A}{f_{\mathrm{BW}}} + B\,f_{\mathrm{BW}},\q
    \;\Longrightarrow\;
    f_{\mathrm{BW,opt}}=\sqrt{\frac{A}{B}},\quad
    \sigma_{\mathrm{total,min}}^2 = 2\sqrt{AB}, $$
-<p>即兩項相等處的幾何平均型地板 $\sigma_{\mathrm{total,min}}=\sqrt2\,(AB)^{1/4}$。AFPLL 把 VCO
-抑制轉角延伸 $1+A_{\mathrm{ff}}$ 倍，等效於縮小 VCO 係數 — $A\to A/(1+A_{\mathrm{ff}})$ —
-而 $B$ 維持在傳統值（feedforward 路徑不是更寬的輸入低通）。帶入同樣的最小化過程可得</p>
+<p>即兩項相等處的幾何平均型地板 $\sigma_{\mathrm{total,min}}=\sqrt2\,(AB)^{1/4}$。在最佳頻寬處，
+AFPLL 的 feedforward 分支在<em>工作點上提供 $1+A_{\mathrm{ff}}$ 倍的額外帶內 VCO 抑制</em> ——
+一個在迴路頻寬<em>之內</em>、疊加到控制節點的寬頻校正，疊在延遲所設的穩定度上限之上 ——
+於是 VCO 係數下降，$A\to A/(1+A_{\mathrm{ff}})$，而 $B$ 維持在傳統值（feedforward 路徑不是更寬的輸入低通）。
+這是與固定頻寬轉角<em>不同</em>的槓桿：$818\ \mathrm{MHz}$ 的最大穩定壁純由迴路延遲決定，
+<em>不會</em>隨 $A_{\mathrm{ff}}$ 移動（圖 5.2），所以固定頻寬的 $K$ 維持在 $0.592$；此處的
+$1+A_{\mathrm{ff}}$ 效益只作用於那道壁以下、僅數 MHz 最佳點處的帶內 VCO 項。帶入同樣的最小化過程可得</p>
 $$ f_{\mathrm{BW,opt}}=\sqrt{\frac{A}{(1+A_{\mathrm{ff}})\,B}},\qquad
    \boxed{\;\sigma_{\mathrm{total,min}} = F_{\mathrm{afpll}} = \sqrt{2}\,\Big(\frac{AB}{1+A_{\mathrm{ff}}}\Big)^{1/4}\;}. $$
 
@@ -419,7 +423,7 @@ for name, Aeff in [("conv ", A), ("afpll", A/(1+Aff))]:
       $A$ 被 $1+A_{\mathrm{ff}}$ 除掉；在標準工作點約 $146.8\ \mathrm{fs}$，對比傳統的約
       $207.6\ \mathrm{fs}$。</li>
     <li><strong>直接降低 VCO 雜訊，還是僅作用於輸入？</strong> <span class="tag mid">部分直接 + 輸入</span>
-      — 它延伸 VCO 抑制轉角（直接），<em>並且</em>能消除參考/PFD 雜訊（輸入）。</li>
+      — 它在工作頻寬處增加帶內 VCO 抑制（直接），<em>並且</em>能消除參考/PFD 雜訊（輸入）。</li>
     <li><strong>主要代價：</strong> <span class="tag bad">feedforward 路徑匹配</span> — 增益/延遲
       失配限制抵消效果；增加的類比複雜度；前饋放大器的頻寬，以及注入在控制節點的雜訊。</li>
     <li><strong>最佳情境：</strong> <span class="tag good">參考 / PD 雜訊主導</span>

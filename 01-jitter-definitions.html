@@ -29,8 +29,10 @@ everything that follows.</p>
   per-cycle random-walk step $\sigma_T$. Feed it once,
   and the whole site's phase-noise spectra, $K_{\mathrm{arch}}$ values and optimum bandwidths follow.
   At the canonical operating point ($f_{\mathrm{ref}}=3.6~\mathrm{GHz}$ multiplied by $N=4$ to
-  $f_0=14.4~\mathrm{GHz}$, operating loop bandwidth $f_{\mathrm{BW}}=2~\mathrm{MHz}$ — the
-  input-noise optimum, distinct from each loop's max stable bandwidth) we use
+  $f_0=14.4~\mathrm{GHz}$, operating loop bandwidth $f_{\mathrm{BW}}=2~\mathrm{MHz}$ — a realistic
+  operating point set by input noise, well below each loop's max stable bandwidth; the true
+  input-noise optimum, $\approx12~\mathrm{MHz}$ for the conventional loop, is derived on
+  <a href="17-optimum-bandwidth.html">Page 17</a>) we use
   $\sigma_{\mathrm{VCO,c2c}}=30~\mathrm{fs}$ — about
   $4.3\times10^{-4}$ of the $T_{\mathrm{vco}}=69.44~\mathrm{ps}$ output period — i.e.
   $\sigma_T=\sigma_{\mathrm{VCO,c2c}}/\sqrt2\approx 21.2~\mathrm{fs}$.</p>
@@ -260,8 +262,9 @@ mechanism for <em>truncating</em> the walk:</p>
       ΔΣ cap but its FIR pipeline latency drops the corner to $321$ MHz, and the
       <a href="10-dtc-fractional-n.html">DTC fractional-N PLL</a> <em>cancels</em> that ΔΣ noise in
       time rather than filtering it yet pays a similar pipeline tax ($225$ MHz), while
-      <a href="11-reference-oversampling.html">reference oversampling</a> averages the PD noise to
-      reach $692$ MHz;</li>
+      <a href="11-reference-oversampling.html">reference oversampling</a> sits just below conv at
+      $692$ MHz, its extra output-rate sampling adding a little latency (its PD-noise averaging is an
+      input-side win, not a corner-widening one);</li>
   <li>an injection pull adds a restoring force that bounds the walk up to the lock range
       $f_L\approx90.7~\mathrm{MHz}$ — roughly $45\times$ the loop bandwidth at the canonical point
       (Injection-Locked PLL);</li>
@@ -376,8 +379,9 @@ replaces the VCO edge with a clean reference edge every $N$ cycles, so the walk 
 $k=N=4$. Averaging the truncated walk's variance over its $N$ phases gives
 $\frac1N\sum_{k=1}^{N}k\,\sigma_T^2=\frac{N+1}{2}\sigma_T^2$, i.e. exactly
 $\tfrac12\sqrt{N+1}\,\sigma_{\mathrm{VCO,c2c}}=33.5~\mathrm{fs}$ at $N=4$; the site and engine use
-the $N\gg1$ form $\tfrac{\sqrt N}{2}\,\sigma_{\mathrm{VCO,c2c}}=30~\mathrm{fs}$, a $12\,\%$-low
-approximation worth remembering at this low $N$ (SPEC §3.2). A conventional loop run at its
+the $N\gg1$ form $\tfrac{\sqrt N}{2}\,\sigma_{\mathrm{VCO,c2c}}=30~\mathrm{fs}$, an approximation
+that runs about $12\,\%$ low ($K=1.00$ vs the exact $\tfrac12\sqrt5\approx1.12$) — worth remembering
+at this low $N$ (SPEC §3.2). A conventional loop run at its
 realistic operating point corrects continuously but only at rates below $f_{\mathrm{BW}}=2$ MHz, so
 the walk effectively runs free for $k\approx f_0/f_{\mathrm{BW}}=7200$ cycles. The free-run RMS at
 that operating-point horizon reads

@@ -28,8 +28,9 @@ $\sqrt2$ 與 $\sqrt k$ 定律，並建立時序抖動 $x$ 與額外相位 $\phi$
   可直接量測的指紋。只要餵進它一次，
   整個網站的 phase noise 頻譜、$K_{\mathrm{arch}}$ 值與最佳頻寬便全部隨之而來。
   在標準工作點（$f_{\mathrm{ref}}=3.6~\mathrm{GHz}$ 乘以 $N=4$ 得
-  $f_0=14.4~\mathrm{GHz}$，工作迴路頻寬 $f_{\mathrm{BW}}=2~\mathrm{MHz}$——此為輸入雜訊最佳點，
-  與各迴路的最大穩定頻寬不同）上我們使用
+  $f_0=14.4~\mathrm{GHz}$，工作迴路頻寬 $f_{\mathrm{BW}}=2~\mathrm{MHz}$——這是由輸入雜訊決定的
+  實際工作點，遠低於各迴路的最大穩定頻寬；真正的輸入雜訊最佳點對 conventional 迴路約為
+  $12~\mathrm{MHz}$，於<a href="17-optimum-bandwidth.zh.html">第 17 頁</a>推導）上我們使用
   $\sigma_{\mathrm{VCO,c2c}}=30~\mathrm{fs}$——約為輸出週期
   $T_{\mathrm{vco}}=69.44~\mathrm{ps}$ 的 $4.3\times10^{-4}$——亦即
   $\sigma_T=\sigma_{\mathrm{VCO,c2c}}/\sqrt2\approx 21.2~\mathrm{fs}$。</p>
@@ -258,8 +259,8 @@ phase noise 裙邊沒有底，眼圖閉合。本網站上的每一種架構都�
       但其 FIR 管線延遲把轉角壓到 $321$ MHz，而
       <a href="10-dtc-fractional-n.zh.html">DTC fractional-N PLL</a> 則改以在時域<em>抵消</em>
       該 ΔΣ 雜訊（而非濾掉它），卻同樣付出類似的管線稅（$225$ MHz），至於
-      <a href="11-reference-oversampling.zh.html">reference oversampling</a> 則是對 PD 雜訊取平均，
-      達到 $692$ MHz；</li>
+      <a href="11-reference-oversampling.zh.html">reference oversampling</a> 則略低於 conv、位在
+      $692$ MHz，其額外的輸出速率取樣帶來一點延遲（它對 PD 雜訊取平均是輸入端的收益，而非把轉角推寬）；</li>
   <li>注入拉動（injection pulling）加入一個回復力，在 lock range
       $f_L\approx90.7~\mathrm{MHz}$ 之內約束漫步——在標準工作點上約為迴路頻寬的
       $45\times$（Injection-Locked PLL）；</li>
@@ -369,8 +370,9 @@ horizon：$k=N$（MDLL reset）與 $k=f_0/f_{\mathrm{BW}}$（conventional 迴路
 $k=N=4$。把被截斷漫步的變異數對其 $N$ 個相位取平均，得
 $\frac1N\sum_{k=1}^{N}k\,\sigma_T^2=\frac{N+1}{2}\sigma_T^2$，亦即在 $N=4$ 時恰為
 $\tfrac12\sqrt{N+1}\,\sigma_{\mathrm{VCO,c2c}}=33.5~\mathrm{fs}$；本網站與引擎採用
-$N\gg1$ 的形式 $\tfrac{\sqrt N}{2}\,\sigma_{\mathrm{VCO,c2c}}=30~\mathrm{fs}$，在這麼低的
-$N$ 下這是一個偏低 $12\,\%$、值得記住的近似（SPEC §3.2）。Conventional 迴路在其實際工作點上
+$N\gg1$ 的形式 $\tfrac{\sqrt N}{2}\,\sigma_{\mathrm{VCO,c2c}}=30~\mathrm{fs}$，這個近似約偏低
+$12\,\%$（$K=1.00$，相對於精確值 $\tfrac12\sqrt5\approx1.12$）——在這麼低的 $N$ 下值得記住
+（SPEC §3.2）。Conventional 迴路在其實際工作點上
 雖然連續校正，卻只作用於低於 $f_{\mathrm{BW}}=2$ MHz 的速率，因此漫步實際上自由奔跑了約
 $k\approx f_0/f_{\mathrm{BW}}=7200$ 個週期。從曲線上讀出該工作點 horizon 處的自由運行 RMS 為
 $\sqrt{k/2}\,\sigma_{\mathrm{VCO,c2c}}=60\times30~\mathrm{fs}=1.80~\mathrm{ps}$；

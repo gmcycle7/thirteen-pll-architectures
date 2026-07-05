@@ -70,8 +70,11 @@ first-order-high-pass constant $c=1/\sqrt{16\pi}\approx 0.141$ as the convention
      \qquad K_{\mathrm{fpec}} = \frac{1}{\sqrt{16\pi}}\sqrt{\frac{f_0}{f_{c,\mathrm{max}}}},\quad
      f_{c,\mathrm{max}}=\frac{f_{\mathrm{ref}}}{4}. $$
   <p style="margin:.4em 0 0">FPEC is a <strong>partial direct VCO-suppression</strong> mechanism: it widens
-  the effective suppression corner (like the <a href="05-afpll.html">AFPLL</a>), it does not lower the
-  input-referred PD/CP noise (unlike the <a href="04-sspll.html">SSPLL</a>). The structural sibling is
+  the effective suppression corner (like the <a href="05-afpll.html">AFPLL</a>); in the phase-noise view the
+  correction gain also suppresses the input-referred floor by $(1+\beta_{\mathrm{fpec}})$ (a
+  $10\log_{10}5\approx7\ \mathrm{dB}$ drop at the default $\beta_{\mathrm{fpec}}=4$), the same input-side
+  benefit the <a href="05-afpll.html">AFPLL</a> owns — but unlike the <a href="04-sspll.html">SSPLL</a> that
+  input suppression is a by-product, not the mechanism's headline. The structural sibling is
   AFPLL — both are low-latency analog loops that push to their half-sample stability wall. The deciding
   factor is now <em>latency</em>: FPEC's switched fast branch adds essentially none ($L=0$, wall
   $f_{\mathrm{ref}}/4=900\ \mathrm{MHz}$) whereas AFPLL's feedforward summation costs a little
@@ -196,8 +199,11 @@ lowering the integrated VCO-noise contribution to $0.913\times$ the conventional
 value. A useful reading skill: at $f=f_c$ the locked trace sits exactly $3\ \mathrm{dB}$ below the
 free-running line ($|H_{\mathrm{hp}}|^2=\tfrac12$ at the corner) — find the $-3$ dB rejoin point and you
 have measured the architecture's effective corner. In-band, the floor near $100\ \mathrm{kHz}$ reads about
-$-104\ \mathrm{dBc/Hz}$ in this model: the reference-path noise arrives lifted by
-$20\log_{10}N = 12.0\ \mathrm{dB}$ (a small lift at $N=4$).</p>
+$-105\ \mathrm{dBc/Hz}$ in this model — about $7\ \mathrm{dB}$ below the conventional trace, not level with it:
+the reference-path noise arrives lifted by $20\log_{10}N = 12.0\ \mathrm{dB}$ (a small lift at $N=4$) but is
+then suppressed by the correction gain $(1+\beta_{\mathrm{fpec}})$, a $10\log_{10}5\approx7\ \mathrm{dB}$
+drop at the default $\beta_{\mathrm{fpec}}=4$ — the same input-side suppression the
+<a href="05-afpll.html">AFPLL</a> shows.</p>
 
 <div id="fpecPN" class="chart"></div>
 <p class="figcap"><b>Fig. 6.1 — </b>Output phase noise <code>PLL.phaseNoise('fpec',{})</code> vs
@@ -502,8 +508,9 @@ second, parallel correction force on the oscillator node.</p>
       correction factor through $A\to A/(1+\beta)$: $138.8\ \mathrm{fs}$ at
       $f_{\mathrm{BW,opt}}\approx5.4\ \mathrm{MHz}$ vs conventional $207.6\ \mathrm{fs}$.</td></tr>
     <tr><td>(3) Direct VCO reduction vs input-noise only</td>
-      <td><span class="tag good">partial direct</span> — extends the VCO-suppression corner (does not lower
-      input-referred PD/CP noise).</td></tr>
+      <td><span class="tag good">partial direct + input</span> — extends the VCO-suppression corner (direct)
+      <em>and</em> suppresses the input-referred floor by $(1+\beta_{\mathrm{fpec}})$ in the phase-noise view
+      (like the <a href="05-afpll.html">AFPLL</a>).</td></tr>
     <tr><td>(4) Main penalty</td>
       <td>Correction transient / switched-filter artifact (charge sharing, glitch → deterministic jitter);
       plus switched-dynamics stability and control complexity.</td></tr>
@@ -562,12 +569,12 @@ equation on this page and the full simulation engine are collected in the
 
   var d = PLL.defaults;
   var fBW    = d.fBW;                           // 2 MHz
-  var fcFpec = PLL.fcArch('fpec', p);           // (1+β)·f_BW = 10 MHz (engine)
+  var fcFpec = PLL.fcArch('fpec', p);           // latency-limited max-stable wall = f_ref/4 = 900 MHz (engine)
   var lg     = Math.log10;                      // log-axis shapes/annotations take log10 coords
   var fBWlab = 'f_BW = ' + (fBW/1e6) + ' MHz';                  // computed labels — never drift
-  var fcLab  = '(1+β)f_BW = ' + (fcFpec/1e6) + ' MHz';
+  var fcLab  = 'f_c,fpec = f_ref/4 = ' + (fcFpec/1e6) + ' MHz';
   var nameN  = 'narrow loop  f_c = f_BW (' + (fBW/1e6) + ' MHz)';
-  var nameW  = 'wide correction  f_c = (1+β)f_BW (' + (fcFpec/1e6) + ' MHz)';
+  var nameW  = 'wide correction  f_c = f_ref/4 (' + (fcFpec/1e6) + ' MHz)';
 
   // ---- (a) phase noise: fpec vs conv ----
   var pnF = PLL.phaseNoise('fpec', p);
@@ -591,7 +598,7 @@ equation on this page and the full simulation engine are collected in the
   });
 
   // ---- (b) conceptual settling: narrow vs wide effective BW ----
-  // envelopes exp(-2π f_c t); f_c = fBW (narrow) and (1+β)fBW (wide).
+  // envelopes exp(-2π f_c t); f_c = fBW (narrow) and f_ref/4 max-stable wall (wide).
   var fcN = fBW, fcW = fcFpec;
   var tauW = 1/(2*Math.PI*fcW);                 // wide time constant
   var tEnd = 5/(2*Math.PI*fcN);                 // five narrow time-constants of span
@@ -616,7 +623,7 @@ equation on this page and the full simulation engine are collected in the
   // ---- (c) correction residue: same random walk, narrow vs boosted per-cycle leak ----
   var cyc = 12000;
   var simN = PLL.rwInjectionSim({ rwCycles: cyc });               // conv leak at f_BW
-  var simW = PLL.rwInjectionSim({ rwCycles: cyc, fBW: fcFpec });  // conv leak at (1+β)·f_BW
+  var simW = PLL.rwInjectionSim({ rwCycles: cyc, fBW: fcFpec });  // conv leak at f_ref/4 max-stable wall
   function toFs(a){ var o=[],j; for(j=0;j<a.length;j++) o.push(a[j]*1e3); return o; }   // ps → fs
   var rmsN = simN.rms.conv*1e3, rmsW = simW.rms.conv*1e3;         // fs
   PLLCharts.plot('fpecResidue', [
@@ -624,7 +631,7 @@ equation on this page and the full simulation engine are collected in the
       line:{ color:'#5c6b7a', width:1.0, dash:'dot' } },
     { x: simN.t, y: toFs(simN.series.conv), mode:'lines', name:nameN,
       line:{ color:C.conv, width:1.5 } },
-    { x: simW.t, y: toFs(simW.series.conv), mode:'lines', name:'fast correction  f_c = (1+β)f_BW ('+(fcFpec/1e6)+' MHz)',
+    { x: simW.t, y: toFs(simW.series.conv), mode:'lines', name:'fast correction  f_c = f_ref/4 ('+(fcFpec/1e6)+' MHz)',
       line:{ color:C.fpec, width:1.5 } }
   ], {
     x:{ title:'VCO cycle index k' },
@@ -642,7 +649,7 @@ equation on this page and the full simulation engine are collected in the
   var kFpec = PLL.kArch('fpec', p), kAf = PLL.kArch('afpll', p);
   var kMd = PLL.kArch('mdll', p),  kIn = PLL.kArch('injpll', p);
   PLLCharts.plot('fpecBeta', [
-    { x: bArr, y: kArr, mode:'lines', name:'K_fpec(β) = 0.141·√(f0/((1+β)f_BW))',
+    { x: bArr, y: kArr, mode:'lines', name:'K_fpec = 0.141·√(f0/f_c,max), f_c,max = f_ref/4 = 900 MHz (flat in β)',
       line:{ color:C.fpec, width:2.4 } },
     { x: [d.betaFpec], y: [kFpec], mode:'markers',
       name:'default β = '+d.betaFpec+' → K = '+kFpec.toFixed(2),
