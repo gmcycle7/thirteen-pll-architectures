@@ -69,8 +69,10 @@ $f_{c,\mathrm{fpec}}=f_{c,\mathrm{max}}=f_{\mathrm{ref}}/4=900\ \mathrm{MHz}$，
      \qquad K_{\mathrm{fpec}} = \frac{1}{\sqrt{16\pi}}\sqrt{\frac{f_0}{f_{c,\mathrm{max}}}},\quad
      f_{c,\mathrm{max}}=\frac{f_{\mathrm{ref}}}{4}. $$
   <p style="margin:.4em 0 0">FPEC 是一種<strong>部分直接 VCO 抑制</strong>機制：它拓寬
-  有效的抑制轉角頻率（如同 <a href="05-afpll.zh.html">AFPLL</a>），但並不降低輸入端參考的
-  PD/CP 雜訊（與 <a href="04-sspll.zh.html">SSPLL</a> 不同）。結構上的近親是 AFPLL —
+  有效的抑制轉角頻率（如同 <a href="05-afpll.zh.html">AFPLL</a>）；在相位雜訊觀點下，校正增益也把
+  輸入端底限抑制 $(1+\beta_{\mathrm{fpec}})$ 倍（在預設 $\beta_{\mathrm{fpec}}=4$ 下為
+  $10\log_{10}5\approx7\ \mathrm{dB}$ 的下降），與 <a href="05-afpll.zh.html">AFPLL</a> 擁有的輸入端益處相同 —
+  但與 <a href="04-sspll.zh.html">SSPLL</a> 不同，這項輸入端抑制是副產物，而非本機制的招牌。結構上的近親是 AFPLL —
   兩者都是低延遲類比迴路，都把頻寬推到各自的半取樣穩定度牆。如今決定勝負的是<em>延遲</em>：
   FPEC 的可切換快速支路幾乎不增加延遲（$L=0$，牆 $f_{\mathrm{ref}}/4=900\ \mathrm{MHz}$），而
   AFPLL 的 feedforward 加總要付出一點代價（$L=0.05$，牆 $818\ \mathrm{MHz}$），所以 FPEC 以
@@ -193,8 +195,10 @@ $-91.7\ \mathrm{dBc/Hz}$，在 $10\ \mathrm{MHz}$ 處為 $-111.7\ \mathrm{dBc/Hz
 VCO 雜訊貢獻降為傳統值的 $0.913\times$。一個實用的讀圖技巧：在 $f=f_c$ 處，鎖定曲線
 恰好位於自由運行線下方 $3\ \mathrm{dB}$（轉角處 $|H_{\mathrm{hp}}|^2=\tfrac12$）—
 找到 $-3$ dB 的重合點，你就量到了該架構的有效轉角頻率。帶內方面，$100\ \mathrm{kHz}$
-附近的底限在本模型中約為 $-104\ \mathrm{dBc/Hz}$：參考路徑雜訊抵達時被抬升
-$20\log_{10}N = 12.0\ \mathrm{dB}$（在 $N=4$ 下抬升不大）。</p>
+附近的底限在本模型中約為 $-105\ \mathrm{dBc/Hz}$ — 約比傳統曲線低 $7\ \mathrm{dB}$，而非與之齊平：
+參考路徑雜訊抵達時被抬升 $20\log_{10}N = 12.0\ \mathrm{dB}$（在 $N=4$ 下抬升不大），但接著被校正增益
+$(1+\beta_{\mathrm{fpec}})$ 抑制，在預設 $\beta_{\mathrm{fpec}}=4$ 下為 $10\log_{10}5\approx7\ \mathrm{dB}$ 的下降 —
+與 <a href="05-afpll.zh.html">AFPLL</a> 展現的輸入端抑制相同。</p>
 
 <div id="fpecPN" class="chart"></div>
 <p class="figcap"><b>圖 6.1 — </b>於 $f_0=14.4\ \mathrm{GHz}$、$N=4$ 下，輸出相位雜訊
@@ -485,8 +489,9 @@ FPEC 重新組態一個回授迴路；injection locking 則在振盪器節點上
       透過 $A\to A/(1+\beta)$ 縮放而得：$138.8\ \mathrm{fs}$ 於
       $f_{\mathrm{BW,opt}}\approx5.4\ \mathrm{MHz}$，對比傳統的 $207.6\ \mathrm{fs}$。</td></tr>
     <tr><td>(3) 直接降低 VCO 對比僅降低輸入雜訊</td>
-      <td><span class="tag good">partial direct</span> — 延伸 VCO 抑制轉角頻率（並不降低
-      輸入端參考的 PD/CP 雜訊）。</td></tr>
+      <td><span class="tag good">partial direct + input</span> — 延伸 VCO 抑制轉角頻率（直接）
+      <em>並且</em>在相位雜訊觀點下把輸入端底限抑制 $(1+\beta_{\mathrm{fpec}})$ 倍
+      （如同 <a href="05-afpll.zh.html">AFPLL</a>）。</td></tr>
     <tr><td>(4) 主要代價</td>
       <td>校正暫態／切換濾波器假影（charge sharing、glitch → 確定性 jitter）；
       外加切換動態的穩定度與控制複雜度。</td></tr>
@@ -542,12 +547,12 @@ FPEC 重新組態一個回授迴路；injection locking 則在振盪器節點上
 
   var d = PLL.defaults;
   var fBW    = d.fBW;                           // 2 MHz
-  var fcFpec = PLL.fcArch('fpec', p);           // (1+β)·f_BW = 10 MHz (engine)
+  var fcFpec = PLL.fcArch('fpec', p);           // latency-limited max-stable wall = f_ref/4 = 900 MHz (engine)
   var lg     = Math.log10;                      // log-axis shapes/annotations take log10 coords
   var fBWlab = 'f_BW = ' + (fBW/1e6) + ' MHz';                  // computed labels — never drift
-  var fcLab  = '(1+β)f_BW = ' + (fcFpec/1e6) + ' MHz';
+  var fcLab  = 'f_c,fpec = f_ref/4 = ' + (fcFpec/1e6) + ' MHz';
   var nameN  = 'narrow loop  f_c = f_BW (' + (fBW/1e6) + ' MHz)';
-  var nameW  = 'wide correction  f_c = (1+β)f_BW (' + (fcFpec/1e6) + ' MHz)';
+  var nameW  = 'wide correction  f_c = f_ref/4 (' + (fcFpec/1e6) + ' MHz)';
 
   // ---- (a) phase noise: fpec vs conv ----
   var pnF = PLL.phaseNoise('fpec', p);
@@ -571,7 +576,7 @@ FPEC 重新組態一個回授迴路；injection locking 則在振盪器節點上
   });
 
   // ---- (b) conceptual settling: narrow vs wide effective BW ----
-  // envelopes exp(-2π f_c t); f_c = fBW (narrow) and (1+β)fBW (wide).
+  // envelopes exp(-2π f_c t); f_c = fBW (narrow) and f_ref/4 max-stable wall (wide).
   var fcN = fBW, fcW = fcFpec;
   var tauW = 1/(2*Math.PI*fcW);                 // wide time constant
   var tEnd = 5/(2*Math.PI*fcN);                 // five narrow time-constants of span
@@ -596,7 +601,7 @@ FPEC 重新組態一個回授迴路；injection locking 則在振盪器節點上
   // ---- (c) correction residue: same random walk, narrow vs boosted per-cycle leak ----
   var cyc = 12000;
   var simN = PLL.rwInjectionSim({ rwCycles: cyc });               // conv leak at f_BW
-  var simW = PLL.rwInjectionSim({ rwCycles: cyc, fBW: fcFpec });  // conv leak at (1+β)·f_BW
+  var simW = PLL.rwInjectionSim({ rwCycles: cyc, fBW: fcFpec });  // conv leak at f_ref/4 max-stable wall
   function toFs(a){ var o=[],j; for(j=0;j<a.length;j++) o.push(a[j]*1e3); return o; }   // ps → fs
   var rmsN = simN.rms.conv*1e3, rmsW = simW.rms.conv*1e3;         // fs
   PLLCharts.plot('fpecResidue', [
@@ -604,7 +609,7 @@ FPEC 重新組態一個回授迴路；injection locking 則在振盪器節點上
       line:{ color:'#5c6b7a', width:1.0, dash:'dot' } },
     { x: simN.t, y: toFs(simN.series.conv), mode:'lines', name:nameN,
       line:{ color:C.conv, width:1.5 } },
-    { x: simW.t, y: toFs(simW.series.conv), mode:'lines', name:'fast correction  f_c = (1+β)f_BW ('+(fcFpec/1e6)+' MHz)',
+    { x: simW.t, y: toFs(simW.series.conv), mode:'lines', name:'fast correction  f_c = f_ref/4 ('+(fcFpec/1e6)+' MHz)',
       line:{ color:C.fpec, width:1.5 } }
   ], {
     x:{ title:'VCO cycle index k' },
@@ -622,7 +627,7 @@ FPEC 重新組態一個回授迴路；injection locking 則在振盪器節點上
   var kFpec = PLL.kArch('fpec', p), kAf = PLL.kArch('afpll', p);
   var kMd = PLL.kArch('mdll', p),  kIn = PLL.kArch('injpll', p);
   PLLCharts.plot('fpecBeta', [
-    { x: bArr, y: kArr, mode:'lines', name:'K_fpec(β) = 0.141·√(f0/((1+β)f_BW))',
+    { x: bArr, y: kArr, mode:'lines', name:'K_fpec = 0.141·√(f0/f_c,max), f_c,max = f_ref/4 = 900 MHz (flat in β)',
       line:{ color:C.fpec, width:2.4 } },
     { x: [d.betaFpec], y: [kFpec], mode:'markers',
       name:'default β = '+d.betaFpec+' → K = '+kFpec.toFixed(2),

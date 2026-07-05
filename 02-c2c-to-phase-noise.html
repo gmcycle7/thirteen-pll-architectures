@@ -361,7 +361,7 @@ c = 1/np.sqrt(16*np.pi)                       # = 0.141
 print(f"numeric integral : {sig_num*1e15:6.1f} fs")
 print(f"closed form      : {sig_cf*1e15:6.1f} fs  (K = {c*np.sqrt(f0/fc):.3f})")
 corners = {'casc':1500e6, 'fpec':900e6, 'afpll':818e6, 'conv':750e6,
-           'sspll':750e6, 'ospll':692e6, 'firfn':321e6, 'injpll':91e6}  # latency-limited max stable BW
+           'sspll':750e6, 'ospll':692e6, 'firfn':321.43e6, 'injpll':90.71e6}  # latency-limited max stable BW
 for a, fca in corners.items():
     K = c*np.sqrt(f0/fca)
     print(f"{a:7s} fc = {fca/1e6:6.2f} MHz  K = {K:5.3f}  sigma = {K*sigma_c2c*1e15:6.1f} fs")
@@ -408,8 +408,8 @@ $\sigma_{\mathrm{VCO,c2c}}=30$ fs), every number from <code>PLL.kArch</code>:</p
 <tr><td><span class="chip c-mdll"></span>MDLL</td><td>$\approx f_{\mathrm{ref}}$ — hard reset every $N$ cycles ($c=\tfrac12$, $K\approx\tfrac12\sqrt N$)</td><td>3.6 GHz</td><td>1.000</td><td>30.0 fs</td><td><span class="tag bad">1.62</span></td><td><a href="07-mdll.html">Page 7</a></td></tr>
 <tr><td><span class="chip c-dtcqnc"></span>DTC Fractional-N PLL</td><td>$f_{c,\max}$ — DTC pipeline latency ($L=1.50$) limits the wall; quantization cancellation buys nothing on the VCO axis</td><td>225 MHz</td><td>1.128</td><td>33.9 fs</td><td><span class="tag bad">1.83</span></td><td><a href="10-dtc-fractional-n.html">Page 10</a></td></tr>
 <tr><td><span class="chip c-adpll"></span>All-Digital PLL</td><td>$f_{c,\max}$ — digital pipeline latency ($L=1.50$) sets the wall</td><td>225 MHz</td><td>1.128</td><td>33.9 fs</td><td><span class="tag bad">1.83</span></td><td><a href="12-adpll.html">Page 12</a></td></tr>
-<tr><td><span class="chip c-bbpll"></span>Bang-Bang PLL</td><td>$f_{c,\max}$ — binary phase detector + longest pipeline latency ($L=1.60$)</td><td>214 MHz</td><td>1.156</td><td>34.7 fs</td><td><span class="tag bad">1.88</span></td><td><a href="13-bbpll.html">Page 13</a></td></tr>
-<tr><td><span class="chip c-ilcm"></span>Calibrated ILCM</td><td>$\approx 2f_L$ — a reference doubler injects at $2f_{\mathrm{ref}}$ ($\sqrt2$ wider than plain injection's $f_L$), pulling directly on the VCO</td><td>181 MHz</td><td>1.257</td><td>37.7 fs</td><td><span class="tag bad">2.04</span></td><td><a href="15-ilcm.html">Page 15</a></td></tr>
+<tr><td><span class="chip c-bbpll"></span>Bang-Bang PLL</td><td>$f_{c,\max}$ — binary phase detector + longest pipeline latency ($L=1.60$)</td><td>214 MHz</td><td>1.156</td><td>34.7 fs</td><td><span class="tag bad">1.87</span></td><td><a href="13-bbpll.html">Page 13</a></td></tr>
+<tr><td><span class="chip c-ilcm"></span>Calibrated ILCM</td><td>$\approx 2f_L$ — a reference doubler injects at $2f_{\mathrm{ref}}$ ($2\times$ wider than plain injection's $f_L$, so $K$ improves by $\sqrt2$), pulling directly on the VCO</td><td>181 MHz</td><td>1.257</td><td>37.7 fs</td><td><span class="tag bad">2.03</span></td><td><a href="15-ilcm.html">Page 15</a></td></tr>
 <tr><td><span class="chip c-injpll"></span>Injection-Locked PLL</td><td>$\approx f_L$ — the lock range, set by injection, not by the loop</td><td>91 MHz</td><td>1.777</td><td>53.3 fs</td><td><span class="tag bad">2.88</span></td><td><a href="08-injection-locked.html">Page 8</a></td></tr>
 </tbody>
 </table>
@@ -457,7 +457,7 @@ $f_{\mathrm{ref}}/4$; digital pipeline latency drops the wall to $\sim f_{\mathr
 This is why none of these is the realistic operating point: at $N=4$ the conventional loop's
 <em>operating</em> bandwidth is set by input-referred noise that grows as $\sqrt{f_{\mathrm{BW}}}$,
 and <a href="17-optimum-bandwidth.html">Page 17</a> shows the conventional optimum lands near
-11.6 MHz (total jitter 207.6 fs) — far below the 750 MHz stability wall, and at that realistic
+12.0 MHz (total jitter 207.6 fs) — far below the 750 MHz stability wall, and at that realistic
 operating point the optimum-BW champion is the <a href="15-ilcm.html">calibrated ILCM</a> at 45.9 fs.
 The two rankings — best-case VCO suppression at the stability wall versus realistic total jitter at
 the input-noise-limited optimum — are the twin threads running through the next thirteen pages.</p>

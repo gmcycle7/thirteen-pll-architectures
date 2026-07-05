@@ -139,7 +139,7 @@ scale) towers over everything — the loop is forced left of the ≈2.5-MHz cap 
 falling VCO term (grey) is still hundreds of fs. The 62-dB FIR pins the ΔΣ residual at 15.9&nbsp;fs
 (red dotted), so the total (lime) keeps falling until the rising input term (orange,
 $\propto\sqrt{f_{\mathrm{BW}}}$, suppressed by $G_{\mathrm{FIR}}$) takes over — minimum 67.5&nbsp;fs at
-116&nbsp;MHz (open marker, §8). Both axes log.</p>
+120&nbsp;MHz (open marker, §8). Both axes log.</p>
 
 <h2>3. The idea: filter the ΔΣ noise, not the VCO</h2>
 <p>Before this paper, the standard attacks on the trap were <em>cancellation</em>: estimate the ΔΣ
@@ -332,7 +332,7 @@ floor = 20e-12*10**(-62/20)                # residual DSM floor, 15.9 fs
 fopt  = np.sqrt(G*A/B)
 smin  = np.sqrt(2*np.sqrt(A*B/G) + floor**2)
 print(f"f_BW,opt      : {fopt/1e6:.1f} MHz = f_REF/{fref/fopt:.1f}"
-      f"   (engine grid: 116.4 MHz)")
+      f"   (engine grid: 120.1 MHz)")
 print(f"sigma_total,min: {smin*1e15:.1f} fs   (engine grid: 67.5 fs)")
 print(f"vs ilcm 45.9 fs, injpll 59.4 fs, mdll 64.3 fs at their optima -&gt; firfn is NOT the optimum-BW winner")
 # prints: f_c = 321 MHz ;  K = 0.9438 (closed) = 0.9438 (numerical) -&gt; 28.3 fs ;  K_conv = 11.97 (ratio 0.0789)
@@ -444,7 +444,7 @@ $$ f_{\mathrm{BW,opt}}=\sqrt{\frac{G_{\mathrm{FIR}}\,A}{B}},\qquad
   <ul style="margin:.2em 0 0">
     <li>$f_{\mathrm{BW,opt}}=\sqrt{100\times2.58\times10^{-19}/1.8\times10^{-33}}
         =\mathbf{119.7}$ <b>MHz</b> $\approx f_{\mathrm{REF}}/30$ — the engine's 80-point grid lands at
-        116.4&nbsp;MHz, the same point to grid resolution. Comfortably below the 321-MHz latency-limited
+        120.1&nbsp;MHz, the same point to grid resolution. Comfortably below the 321-MHz latency-limited
         max stable bandwidth, so the optimum is <em>interior</em>: past ≈120 MHz the wide loop admits
         more input noise than it removes VCO noise.</li>
     <li>$2\sqrt{AB/G_{\mathrm{FIR}}}=4.31\times10^{-27}\ \mathrm{s^2}$, plus the floor
@@ -460,18 +460,18 @@ $$ f_{\mathrm{BW,opt}}=\sqrt{\frac{G_{\mathrm{FIR}}\,A}{B}},\qquad
 10</a> ties firfn here at 67.7&nbsp;≈&nbsp;67.5&nbsp;fs, and the reference-oversampling PLL of <a href="11-reference-oversampling.html">Page
 11</a>, the ADPLL and the Bang-Bang PLL sit with the conventional-class loops; among all thirteen the
 optimum order runs ilcm 45.9 &lt; injpll 59.4 &lt; mdll 64.3 &lt; firfn 67.5 ≈ dtcqnc 67.7 &lt; ospll 111 &lt; adpll 123 &lt;
-sspll 132.6 &lt; … &lt; bbpll 158 &lt; <a href="14-cascaded.html">casc</a> 179 &lt; conv 207.6 fs):</p>
+sspll 132.7 &lt; … &lt; bbpll 158 &lt; <a href="14-cascaded.html">casc</a> 179 &lt; conv 207.6 fs):</p>
 <div class="tablewrap"><table>
 <thead><tr><th>Architecture</th><th>$f_{\mathrm{BW,opt}}$ (engine)</th><th>$\sigma_{\mathrm{total,min}}$</th><th>verdict at optimum BW</th></tr></thead>
 <tbody>
-<tr><td><span class="chip c-conv"></span>Conventional</td><td>11.6 MHz</td><td>207.6 fs</td><td><span class="tag bad">baseline</span></td></tr>
-<tr><td><span class="chip c-sspll"></span>SSPLL</td><td>29.5 MHz</td><td>132.6 fs</td><td><span class="tag mid">input-side win</span></td></tr>
-<tr><td><span class="chip c-afpll"></span>AFPLL</td><td>6.1 MHz</td><td>146.8 fs</td><td><span class="tag mid">partial</span></td></tr>
-<tr><td><span class="chip c-fpec"></span>FPEC</td><td>5.5 MHz</td><td>138.8 fs</td><td><span class="tag mid">partial</span></td></tr>
+<tr><td><span class="chip c-conv"></span>Conventional</td><td>12.1 MHz</td><td>207.6 fs</td><td><span class="tag bad">baseline</span></td></tr>
+<tr><td><span class="chip c-sspll"></span>SSPLL</td><td>30.4 MHz</td><td>132.7 fs</td><td><span class="tag mid">input-side win</span></td></tr>
+<tr><td><span class="chip c-afpll"></span>AFPLL</td><td>6.2 MHz</td><td>146.8 fs</td><td><span class="tag mid">partial</span></td></tr>
+<tr><td><span class="chip c-fpec"></span>FPEC</td><td>5.4 MHz</td><td>138.8 fs</td><td><span class="tag mid">partial</span></td></tr>
 <tr><td><span class="chip c-ilcm"></span>Calibrated ILCM</td><td>1.8 MHz†</td><td><b>45.9 fs</b></td><td><span class="tag good">best</span></td></tr>
 <tr><td><span class="chip c-injpll"></span>Injection-Locked PLL</td><td>1.8 MHz†</td><td>59.4 fs</td><td><span class="tag good">2nd best</span></td></tr>
 <tr><td><span class="chip c-mdll"></span>MDLL</td><td>1.8 MHz†</td><td>64.3 fs</td><td><span class="tag good">3rd best</span></td></tr>
-<tr><td><span class="chip c-firfn"></span>FIR Fractional-N PLL</td><td>116.4 MHz</td><td>67.5 fs</td><td><span class="tag good">4th best</span></td></tr>
+<tr><td><span class="chip c-firfn"></span>FIR Fractional-N PLL</td><td>120.1 MHz</td><td>67.5 fs</td><td><span class="tag good">4th best</span></td></tr>
 </tbody></table></div>
 <p style="font-size:13px;color:var(--ink-dim);margin-top:-.6em">† The MDLL's reset, the
 injection-locked PLL's pull and the calibrated ILCM's doubler-widened injection suppress VCO noise
@@ -584,7 +584,7 @@ locking starts with only the center tap $\alpha_{17}$ enabled, the other 34 swit
       latency</b> (§5 warnbox).</li>
   <li><b>Optimum-BW total:</b> $F_{\mathrm{firfn}}=\sqrt{A/f_{\mathrm{BW}}
       +(B/G_{\mathrm{FIR}})f_{\mathrm{BW}}+(\sigma_{\Delta\Sigma}10^{-\mathrm{Rej}/20})^2}$, minimized
-      near $f_{\mathrm{BW}}\approx f_{\mathrm{REF}}/30$ canonical — engine: 116.4 MHz, <b>67.5 fs</b>;
+      near $f_{\mathrm{BW}}\approx f_{\mathrm{REF}}/30$ canonical — engine: 120.1 MHz, <b>67.5 fs</b>;
       fourth behind the calibrated ILCM (45.9 fs), the injection-locked PLL (59.4 fs) and MDLL (64.3 fs),
       because its VCO suppression is still bandwidth-bought (§8).</li>
   <li><b>Mechanism:</b> <span class="tag good">fractional synthesis + input-noise/spur fix</span> — the
@@ -626,7 +626,7 @@ injection-locked PLL it dueled with in §8 are on <a href="07-mdll.html">Page 7<
    All numeric labels are COMPUTED from the engine so they can never drift. */
 (function () {
   var C = PLL.COLORS, P = PLL.defaults, LBL = PLL.LABELS;
-  var fcF = PLL.fcArch('firfn', {});            // 900 MHz = f_REF/4
+  var fcF = PLL.fcArch('firfn', {});            // 321 MHz = latency-limited max stable BW (L=0.90), NOT f_REF/4
   var fBW = P.fBW;                              // 2 MHz canonical loop
   var capHz = 0.0007 * P.fref;                  // 2.52 MHz no-FIR DSM cap (paper sec. I)
   function lg(v) { return Math.log10(v); }      // log-axis shapes/annotations take log10 coords
@@ -696,7 +696,7 @@ injection-locked PLL it dueled with in §8 are on <a href="07-mdll.html">Page 7<
       shapes: [PLLCharts.vline(lg(fBW), C.conv), PLLCharts.vline(lg(fcF), C.firfn, 'dash'),
                PLLCharts.vline(lg(P.fref / 2), '#ff6b6b')],
       annotations: [PLLCharts.ann(lg(fBW), 0.06, ' f_BW = 2 MHz', C.conv),
-                    PLLCharts.ann(lg(fcF), 0.06, ' f_REF/4 = ' + (fcF / 1e6).toFixed(0) + ' MHz', C.firfn),
+                    PLLCharts.ann(lg(fcF), 0.06, ' latency corner = ' + (fcF / 1e6).toFixed(0) + ' MHz', C.firfn),
                     PLLCharts.ann(lg(P.fref / 2), 0.22, 'ΔΣ peak f_REF/2 ', '#ff6b6b')]
     });
   })();
@@ -745,9 +745,9 @@ injection-locked PLL it dueled with in §8 are on <a href="07-mdll.html">Page 7<
       var k = PLL.kArch('firfn', {}), kc = PLL.kArch('conv', {});
       var opt = PLL.optimumBW('firfn', {});
       ro.innerHTML =
-        "<div class='r'><b>" + k.toFixed(3) + "</b><span>K_firfn (PLL.kArch), corner f_REF/4 = " + (fcF / 1e6).toFixed(0) + " MHz</span></div>" +
+        "<div class='r'><b>" + k.toFixed(3) + "</b><span>K_firfn (PLL.kArch), latency-limited corner = " + (fcF / 1e6).toFixed(0) + " MHz</span></div>" +
         "<div class='r'><b>" + (PLL.sigmaVco('firfn', {}) * 1e15).toFixed(1) + " fs</b><span>σ_PLL,VCO,firfn = K·σ_c2c at σ_c2c = 30 fs</span></div>" +
-        "<div class='r'><b>" + (k / kc).toFixed(3) + "</b><span>relative to conventional — a " + (kc / k).toFixed(1) + "× reduction</span></div>" +
+        "<div class='r'><b>" + (k / kc).toFixed(2) + "×</b><span>LARGER than conventional (" + kc.toFixed(3) + ") — firfn's latency-limited corner is narrower</span></div>" +
         "<div class='r'><b>" + (opt.fBWopt / 1e6).toFixed(1) + " MHz / " + (opt.sigmaTotalMin * 1e15).toFixed(1) + " fs</b><span>optimum-BW point, PLL.optimumBW('firfn') — see §8</span></div>";
     }
   })();

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Bang-bang (binary-phase-detector) digital PLL deep dive (Da Dalt 2005): the 1-bit PD reports only the SIGN of the phase error, so its effective small-signal gain is the Gaussian-slicer gain √(2/π)/σ_in — enormous at small jitter, collapsing the input-referred PD noise at near-zero power. The catch: that gain is NONLINEAR (∝1/σ_in), and its 1-bit pipeline is the SLOWEST of the digital loops (latency L=1.60), so its latency-limited maximum stable bandwidth is only 214 MHz — fixed-BW VCO-suppression K = 1.156, the WORST of the divider loops. At optimum BW it still reaches 158 fs at ≈21 MHz with a 12-fs limit-cycle/hunting floor. A low-power CDR/SerDes architecture, not a low-jitter record.">
+<meta name="description" content="Bang-bang (binary-phase-detector) digital PLL deep dive (Da Dalt 2005): the 1-bit PD reports only the SIGN of the phase error, so its effective small-signal gain is the Gaussian-slicer gain √(2/π)/σ_in — enormous at small jitter, collapsing the input-referred PD noise at near-zero power. The catch: that gain is NONLINEAR (∝1/σ_in), and its 1-bit pipeline is the SLOWEST of the digital loops (latency L=1.60), so its latency-limited maximum stable bandwidth is only 214 MHz — fixed-BW VCO-suppression K = 1.156, the WORST of the divider loops. At optimum BW it still reaches 158 fs at ≈20.2 MHz with a 12-fs limit-cycle/hunting floor. A low-power CDR/SerDes architecture, not a low-jitter record.">
 <link rel="icon" href="favicon.svg">
 <title>Bang-Bang PLL Deep Dive — Da Dalt 2005 TCAS-I | Thirteen PLL Architectures</title>
 <link rel="stylesheet" href="vendor/katex/katex.min.css">
@@ -359,7 +359,7 @@ total minimum is</p>
 
 $$ \boxed{\;F_{\mathrm{bbpll}}
    =\sqrt{\Big(\sqrt2\,\big(AB/G_{\mathrm{bb}}\big)^{1/4}\Big)^2+\sigma_{\mathrm{bb,hunt}}^2}
-   \;\approx\;158\ \text{fs at}\ f_{\mathrm{BW,opt}}\approx21\ \text{MHz}\;} $$
+   \;\approx\;158\ \text{fs at}\ f_{\mathrm{BW,opt}}\approx20.2\ \text{MHz}\;} $$
 
 <div class="note">
   <span class="callout-t">Worked example — the optimum at the canonical point</span>
@@ -369,8 +369,8 @@ $$ \boxed{\;F_{\mathrm{bbpll}}
   $B = \dfrac{\sigma_{\mathrm{in}}^2}{f_{\mathrm{BW}}}\Big|_{2\,\mathrm{MHz}}
   = \dfrac{(60\times10^{-15})^2}{2\times10^{6}}=1.8\times10^{-33}\ \text{s}^2/\text{Hz}$.<br>
   With $G_{\mathrm{bb}}=3$: the input coefficient becomes $B/G_{\mathrm{bb}}=6.0\times10^{-34}$, so the
-  floor-flattened U-curve bottoms at $f_{\mathrm{BW,opt}}\approx\sqrt{A/B}=20.7$ MHz (engine grid
-  $20.8$ MHz). The geometric-mean part is
+  floor-flattened U-curve bottoms at $f_{\mathrm{BW,opt}}\approx\sqrt{G_{\mathrm{bb}}\,A/B}=20.7$ MHz (engine grid
+  $20.2$ MHz). The geometric-mean part is
   $\sqrt2\,(AB/G_{\mathrm{bb}})^{1/4}=3^{-1/4}\times207.6=0.760\times207.6=157.7$ fs (each of the VCO
   and input terms contributing $111.5$ fs).<br>
   Add the hunting floor in quadrature:
@@ -391,7 +391,7 @@ Solid totals from <code>PLL.totalJitterCurve</code> for <code>'bbpll'</code>, <c
 <code>'conv'</code>; the shared falling VCO term and the rising input terms shown faint. Dotted
 verticals mark each $f_{\mathrm{BW,opt}}$ from <code>PLL.optimumBW</code>; the dashed horizontal marks
 the bang-bang hunting floor $\sigma_{\mathrm{bb,hunt}}=12$ fs (engine <code>bbHunt</code>). The
-bang-bang loop’s minimum, $158$ fs at $\approx21$ MHz, sits between conventional ($207.6$ fs) and SSPLL
+bang-bang loop’s minimum, $158$ fs at $\approx20.2$ MHz, sits between conventional ($207.6$ fs) and SSPLL
 ($132.6$ fs): a modest input-side win plus an irreducible floor. x-axis log.</p>
 
 <p>The snippet below confirms the optimum against the engine, sweeping a finer grid, and shows the
@@ -454,15 +454,15 @@ $G_{\mathrm{bb}}=3$ is the smallest input divisor of that family, and the huntin
 <tr><td><span class="chip c-ilcm"></span>Calibrated ILCM</td><td>$1.8$ MHz†</td><td><b>$45.9$ fs</b></td><td><span class="tag good">best</span></td></tr>
 <tr><td><span class="chip c-injpll"></span>Injection-Locked PLL</td><td>$1.8$ MHz†</td><td>$59.4$ fs</td><td><span class="tag good">2nd</span></td></tr>
 <tr><td><span class="chip c-mdll"></span>MDLL</td><td>$1.8$ MHz†</td><td>$64.3$ fs</td><td><span class="tag good">3rd</span></td></tr>
-<tr><td><span class="chip c-firfn"></span>FIR Fractional-N PLL</td><td>$116$ MHz</td><td>$67.5$ fs</td><td><span class="tag good">4th</span></td></tr>
-<tr><td><span class="chip c-dtcqnc"></span>DTC Fractional-N PLL</td><td>$116$ MHz</td><td>$67.7$ fs</td><td><span class="tag good">4th (tie)</span></td></tr>
-<tr><td><span class="chip c-ospll"></span>Reference-Oversampling PLL</td><td>$41.8$ MHz</td><td>$111.5$ fs</td><td><span class="tag mid">best input-side</span></td></tr>
-<tr><td><span class="chip c-adpll"></span>All-Digital PLL</td><td>$33$ MHz</td><td>$123$ fs</td><td><span class="tag mid">input-side</span></td></tr>
-<tr><td><span class="chip c-sspll"></span>SSPLL</td><td>$29.5$ MHz</td><td>$132.6$ fs</td><td><span class="tag mid">input-side</span></td></tr>
-<tr><td><span class="chip c-afpll"></span>AFPLL</td><td>$6.1$ MHz</td><td>$146.8$ fs</td><td><span class="tag mid">partial</span></td></tr>
-<tr><td><span class="chip c-bbpll"></span><b>Bang-Bang PLL</b></td><td>$20.8$ MHz</td><td><b>$158.2$ fs</b></td><td><span class="tag mid">input-side + floor</span></td></tr>
-<tr><td><span class="chip c-casc"></span>Cascaded PLL</td><td>$16$ MHz</td><td>$179$ fs</td><td><span class="tag mid">VCO-side</span></td></tr>
-<tr><td><span class="chip c-conv"></span>Conventional</td><td>$11.6$ MHz</td><td>$207.6$ fs</td><td><span class="tag bad">baseline</span></td></tr>
+<tr><td><span class="chip c-firfn"></span>FIR Fractional-N PLL</td><td>$120$ MHz</td><td>$67.5$ fs</td><td><span class="tag good">4th</span></td></tr>
+<tr><td><span class="chip c-dtcqnc"></span>DTC Fractional-N PLL</td><td>$122$ MHz</td><td>$67.7$ fs</td><td><span class="tag good">4th (tie)</span></td></tr>
+<tr><td><span class="chip c-ospll"></span>Reference-Oversampling PLL</td><td>$42.6$ MHz</td><td>$111.5$ fs</td><td><span class="tag mid">best input-side</span></td></tr>
+<tr><td><span class="chip c-adpll"></span>All-Digital PLL</td><td>$33.8$ MHz</td><td>$123.4$ fs</td><td><span class="tag mid">input-side</span></td></tr>
+<tr><td><span class="chip c-sspll"></span>SSPLL</td><td>$30.4$ MHz</td><td>$132.6$ fs</td><td><span class="tag mid">input-side</span></td></tr>
+<tr><td><span class="chip c-afpll"></span>AFPLL</td><td>$6.2$ MHz</td><td>$146.8$ fs</td><td><span class="tag mid">partial</span></td></tr>
+<tr><td><span class="chip c-bbpll"></span><b>Bang-Bang PLL</b></td><td>$20.2$ MHz</td><td><b>$158.2$ fs</b></td><td><span class="tag mid">input-side + floor</span></td></tr>
+<tr><td><span class="chip c-casc"></span>Cascaded PLL</td><td>$16.5$ MHz</td><td>$179.1$ fs</td><td><span class="tag mid">VCO-side</span></td></tr>
+<tr><td><span class="chip c-conv"></span>Conventional</td><td>$12.1$ MHz</td><td>$207.6$ fs</td><td><span class="tag bad">baseline</span></td></tr>
 </tbody>
 </table>
 </div>
@@ -506,7 +506,7 @@ no interior minimum — the engine parks at the grid’s low edge.</p>
   correction path; the bang-bang loop is <em>not</em> a direct VCO-noise suppressor.</li>
   <li><b>$F$ at optimum BW:</b>
   $\sqrt{(\sqrt2(AB/G_{\mathrm{bb}})^{1/4})^2+\sigma_{\mathrm{bb,hunt}}^2}\approx\mathbf{158.2}$ fs at
-  $f_{\mathrm{BW,opt}}\approx20.8$ MHz — input coefficient cut by $G_{\mathrm{bb}}=3$, plus a $12$-fs
+  $f_{\mathrm{BW,opt}}\approx20.2$ MHz — input coefficient cut by $G_{\mathrm{bb}}=3$, plus a $12$-fs
   hunting floor.</li>
   <li><b>Mechanism:</b> <span class="tag mid">input-side reduction only</span> — the 1-bit slicer’s
   gain $K_{\mathrm{bb}}=\sqrt{2/\pi}/\sigma_{\mathrm{in}}$ collapses the input-referred PD noise at
@@ -526,7 +526,7 @@ the divider loops at fixed bandwidth ($K_{\mathrm{bbpll}}=1.156$ at $f_{c}=214$ 
 $K_{\mathrm{conv}}=0.618$ at $750$ MHz), because its 1-bit pipeline is the slowest digital correction
 path and caps the stable bandwidth lowest; its win is the input-side noise collapse the slicer gain
 $\sqrt{2/\pi}/\sigma_{\mathrm{in}}$ delivers at near-zero power, booked as $G_{\mathrm{bb}}=3$, which
-relocates the optimum to $20.8$ MHz / $158.2$ fs — modest, and floored by a $12$-fs hunting limit
+relocates the optimum to $20.2$ MHz / $158.2$ fs — modest, and floored by a $12$-fs hunting limit
 cycle. Its closest relative is the <a href="12-adpll.html">all-digital PLL</a> (Page&nbsp;12): both are
 digital input-side loops, and a bang-bang detector is in fact the most common phase detector inside a
 modern ADPLL — but bang-bang's pipeline latency is even higher, so its corner ($214$ MHz) sits just
@@ -715,9 +715,9 @@ corner itself.</p>
       var opt = PLL.optimumBW('bbpll', {});
       var huntFs = Math.sqrt(PLL.totalJitterCurve('bbpll', {}).floor2) * 1e15;
       ro.innerHTML =
-        "<div class='r'><b>" + k.toFixed(2) + "</b><span>K_bbpll (PLL.kArch), corner f_c = f_BW = " + (PLL.fcArch('bbpll', {}) / 1e6).toFixed(0) + " MHz</span></div>" +
-        "<div class='r'><b>" + (PLL.sigmaVco('bbpll', {}) * 1e15).toFixed(1) + " fs</b><span>σ_PLL,VCO,bbpll = K·σ_c2c at σ_c2c = 30 fs — equals conv</span></div>" +
-        "<div class='r'><b>" + (k / kc).toFixed(2) + "×</b><span>vs conventional (K_conv = " + kc.toFixed(2) + ") — an exact tie at fixed BW</span></div>" +
+        "<div class='r'><b>" + k.toFixed(2) + "</b><span>K_bbpll (PLL.kArch), latency-limited corner f_c = " + (PLL.fcArch('bbpll', {}) / 1e6).toFixed(0) + " MHz</span></div>" +
+        "<div class='r'><b>" + (PLL.sigmaVco('bbpll', {}) * 1e15).toFixed(1) + " fs</b><span>σ_PLL,VCO,bbpll = K·σ_c2c at σ_c2c = 30 fs — highest of the divider loops</span></div>" +
+        "<div class='r'><b>" + (k / kc).toFixed(2) + "×</b><span>vs conventional (K_conv = " + kc.toFixed(2) + ", " + (PLL.sigmaVco('conv', {}) * 1e15).toFixed(1) + " fs) — the widest ratio, worst of the divider loops</span></div>" +
         "<div class='r'><b>" + (opt.fBWopt / 1e6).toFixed(1) + " MHz / " + (opt.sigmaTotalMin * 1e15).toFixed(1) + " fs</b><span>optimum-BW point, PLL.optimumBW('bbpll'); G_bb = " + GBB + ", hunting floor " + huntFs.toFixed(0) + " fs</span></div>";
     }
   })();

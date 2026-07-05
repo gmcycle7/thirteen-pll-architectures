@@ -166,7 +166,8 @@ they correct every reference/injection edge directly, so a once-per-$N$-cycles m
 sampling wall, sets their corner: the MDLL's reset rate $f_{\mathrm{ref}}=3.6$ GHz, the injection-locked
 PLL's lock range $f_L=90.7$ MHz, and the calibrated ILCM's doubler-widened lock range $2f_L=181$ MHz
 (a reference doubler injects at $2f_{\mathrm{ref}}$, so the correction lands twice as often and the
-corner is $\sqrt2$ wider than plain injection). Those three need their own derivations (next section),
+corner is $2\times$ wider than plain injection, which drops $K$ by $\sqrt2$ since $K\propto1/\sqrt{f_c}$).
+Those three need their own derivations (next section),
 because a once-per-$N$-cycles correction is not a continuous high-pass.</p>
 
 <div class="tablewrap"><table>
@@ -213,7 +214,7 @@ into the ring once every $N$ cycles — a hard phase reset at rate $f_{\mathrm{r
 sampling wall at all. <b>InjPLL:</b> sub-harmonic injection pulls the VCO phase toward the reference
 every $N$ cycles, suppressing VCO noise out to the lock range $f_L=90.7$ MHz; the divider loop only
 does slow frequency tracking. <b>ILCM:</b> the same injection mechanism, but a reference doubler injects
-at $2f_{\mathrm{ref}}$, widening the corner to $2f_L=181$ MHz, $\sqrt2$ past plain injection.</p>
+at $2f_{\mathrm{ref}}$, widening the corner to $2f_L=181$ MHz, $2\times$ past plain injection.</p>
 
 <div class="warnbox">
   <span class="callout-t">The MDLL corner is not a license to use $c=0.141$</span>
@@ -247,7 +248,9 @@ $$ \omega_L = \frac{\omega_0}{2Q}\,
   <span class="callout-t">Paper grounding — Lee &amp; Wang, JSSC 2009</span>
   $Q=10$ and $I_{\mathrm{inj}}/I_{\mathrm{osc}}=0.5$ are the paper's calibrated values, not free
   parameters: at the paper's chip-A design point (20-GHz VCO, $N=20$, 1-GHz reference) Eq. (7)
-  with these values predicts ≈25 MHz, matching the measured chip-A lock range. Our canonical point
+  with these values predicts ≈25 MHz, the Eq.-(7) (over-simplified-model) value the paper anchors
+  $Q$ and $I_{\mathrm{inj}}/I_{\mathrm{osc}}$ to; the actual swept-measured chip-A lock range is
+  3–5× smaller (~5–8 MHz). Our canonical point
   changes only $f_0$ and $N$. Two caveats travel with $f_L=90.7$ MHz: the paper finds measured
   lock ranges 3–5× below Eq. (7)'s prediction (substrate pulling, internal noise, temperature
   drift), so read 90.7 MHz as optimistic; and $f_L\propto1/N$ means a single-step high-$N$ design
@@ -519,7 +522,7 @@ $f_{\mathrm{BW}}$ is not the VCO-suppression knob — latency is.</p>
 <tr><td><span class="chip c-dtcqnc"></span><b>DTC Fractional-N PLL</b></td><td>High-pass, corner 225 MHz ($L=1.50$, digital pipeline)</td><td><span class="tag good">1.128</span></td><td>Digital pipeline (TDC + DLF + DTC update) caps the wall; the DTC cancellation is input-side only</td><td>DTC INL → fractional spurs, DTC thermal noise, background gain calibration needed</td></tr>
 <tr><td><span class="chip c-adpll"></span><b>All-Digital PLL</b></td><td>High-pass, corner 225 MHz ($L=1.50$, digital pipeline)</td><td><span class="tag good">1.128</span></td><td>Same digital-pipeline latency as DTC; the CP→TDC-quantization swap is input-side only</td><td>TDC quantization/resolution; DCO bang; reference spur</td></tr>
 <tr><td><span class="chip c-bbpll"></span><b>Bang-Bang PLL</b></td><td>High-pass, corner 214 MHz ($L=1.60$, longest pipeline)</td><td><span class="tag good">1.156</span></td><td>Longest digital pipeline here → lowest stable corner; the 1-bit-PD gain is input-side and nonlinear</td><td>Limit-cycle / hunting jitter; signal-dependent gain</td></tr>
-<tr><td><span class="chip c-ilcm"></span><b>Calibrated ILCM</b></td><td>Injection on a <b>reference-doubler-widened</b> corner $\approx 2f_L=181$ MHz</td><td><span class="tag good">1.257</span></td><td><b>Calibrated injection pulling directly on the VCO phase trajectory up to $2f_L$ ($\sqrt2$ wider than plain injection); background loop nulls the spur</b></td><td>Calibration-loop complexity/dither, doubler-path noise &amp; duty-cycle, residual PVT, injection-source floor</td></tr>
+<tr><td><span class="chip c-ilcm"></span><b>Calibrated ILCM</b></td><td>Injection on a <b>reference-doubler-widened</b> corner $\approx 2f_L=181$ MHz</td><td><span class="tag good">1.257</span></td><td><b>Calibrated injection pulling directly on the VCO phase trajectory up to $2f_L$ ($2\times$ wider than plain injection); background loop nulls the spur</b></td><td>Calibration-loop complexity/dither, doubler-path noise &amp; duty-cycle, residual PVT, injection-source floor</td></tr>
 <tr><td><span class="chip c-injpll"></span><b>Injection-Locked PLL</b></td><td>Injection lock range $\approx f_L=90.7$ MHz (narrowest corner here)</td><td><span class="tag good">1.78</span></td><td><b>Injection pulling acts directly on the VCO phase trajectory up to $f_L$ — but $f_L$ is the narrowest corner on this axis</b></td><td><b>Lock range, PVT sensitivity, pseudo-locking, injection spur, injection-source noise</b></td></tr>
 </tbody></table></div>
 

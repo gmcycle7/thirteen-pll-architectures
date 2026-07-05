@@ -123,7 +123,7 @@ $$ f_{\mathrm{BW}}\;\lesssim\;0.0007\,f_{\mathrm{REF}}, $$
 <code>{firRej_dB:0}</code>。沒有 FIR 時，ΔΣ jitter（紅虛線，引擎的 20-ps 未濾波尺度）凌駕一切——
 迴路被迫推到 ≈2.5-MHz 上限（紅線）的左側，那裡下降中的 VCO 項（灰）仍有數百 fs。62-dB 的 FIR
 把 ΔΣ 殘餘釘在 15.9&nbsp;fs（紅點線），所以總量（萊姆綠）持續下降，直到上升中的輸入項（橘，
-$\propto\sqrt{f_{\mathrm{BW}}}$，被 $G_{\mathrm{FIR}}$ 抑制）接手——在 116&nbsp;MHz 處達到最小
+$\propto\sqrt{f_{\mathrm{BW}}}$，被 $G_{\mathrm{FIR}}$ 抑制）接手——在 120&nbsp;MHz 處達到最小
 67.5&nbsp;fs（空心標記，§8）。兩軸皆為對數。</p>
 
 <h2>3. 構想：濾掉 ΔΣ 雜訊，而不是 VCO</h2>
@@ -298,7 +298,7 @@ floor = 20e-12*10**(-62/20)                # residual DSM floor, 15.9 fs
 fopt  = np.sqrt(G*A/B)
 smin  = np.sqrt(2*np.sqrt(A*B/G) + floor**2)
 print(f"f_BW,opt      : {fopt/1e6:.1f} MHz = f_REF/{fref/fopt:.1f}"
-      f"   (engine grid: 116.4 MHz)")
+      f"   (engine grid: 120.1 MHz)")
 print(f"sigma_total,min: {smin*1e15:.1f} fs   (engine grid: 67.5 fs)")
 print(f"vs ilcm 45.9 fs, injpll 59.4 fs, mdll 64.3 fs at their optima -&gt; firfn is NOT the optimum-BW winner")
 # prints: f_c = 321 MHz ;  K = 0.9438 (closed) = 0.9438 (numerical) -&gt; 28.3 fs ;  K_conv = 11.97 (ratio 0.0789)
@@ -399,7 +399,7 @@ $$ f_{\mathrm{BW,opt}}=\sqrt{\frac{G_{\mathrm{FIR}}\,A}{B}},\qquad
   <ul style="margin:.2em 0 0">
     <li>$f_{\mathrm{BW,opt}}=\sqrt{100\times2.58\times10^{-19}/1.8\times10^{-33}}
         =\mathbf{119.7}$ <b>MHz</b> $\approx f_{\mathrm{REF}}/30$——引擎的 80 點格點落在
-        116.4&nbsp;MHz，同一點到格點解析度。舒適地低於 321-MHz 的 latency 限制最大穩定頻寬，所以
+        120.1&nbsp;MHz，同一點到格點解析度。舒適地低於 321-MHz 的 latency 限制最大穩定頻寬，所以
         最佳點是<em>內部解</em>：越過 ≈120 MHz 後，寬迴路放進的輸入雜訊比它移除的 VCO 雜訊還多。</li>
     <li>$2\sqrt{AB/G_{\mathrm{FIR}}}=4.31\times10^{-27}\ \mathrm{s^2}$，加上底層
         $(15.9\,\mathrm{fs})^2=2.5\times10^{-28}$：
@@ -414,19 +414,19 @@ $$ f_{\mathrm{BW,opt}}=\sqrt{\frac{G_{\mathrm{FIR}}\,A}{B}},\qquad
 fractional-N 雙生兄弟在此以 67.7&nbsp;≈&nbsp;67.5&nbsp;fs 與 firfn 並列，而
 <a href="11-reference-oversampling.zh.html">第 11 頁</a>的 reference-oversampling PLL、ADPLL 與
 Bang-Bang PLL 則與 conventional 級的迴路坐在一起；十三種之中最佳點的順序為 ilcm 45.9 &lt; injpll 59.4 &lt; mdll 64.3 &lt;
-firfn 67.5 ≈ dtcqnc 67.7 &lt; ospll 111 &lt; adpll 123 &lt; sspll 132.6 &lt; … &lt; bbpll 158 &lt;
+firfn 67.5 ≈ dtcqnc 67.7 &lt; ospll 111 &lt; adpll 123 &lt; sspll 132.7 &lt; … &lt; bbpll 158 &lt;
 <a href="14-cascaded.zh.html">casc</a> 179 &lt; conv 207.6 fs）：</p>
 <div class="tablewrap"><table>
 <thead><tr><th>架構</th><th>$f_{\mathrm{BW,opt}}$（引擎）</th><th>$\sigma_{\mathrm{total,min}}$</th><th>最佳 BW 下的裁決</th></tr></thead>
 <tbody>
-<tr><td><span class="chip c-conv"></span>Conventional</td><td>11.6 MHz</td><td>207.6 fs</td><td><span class="tag bad">基準</span></td></tr>
-<tr><td><span class="chip c-sspll"></span>SSPLL</td><td>29.5 MHz</td><td>132.6 fs</td><td><span class="tag mid">輸入側勝出</span></td></tr>
-<tr><td><span class="chip c-afpll"></span>AFPLL</td><td>6.1 MHz</td><td>146.8 fs</td><td><span class="tag mid">部分</span></td></tr>
-<tr><td><span class="chip c-fpec"></span>FPEC</td><td>5.5 MHz</td><td>138.8 fs</td><td><span class="tag mid">部分</span></td></tr>
+<tr><td><span class="chip c-conv"></span>Conventional</td><td>12.1 MHz</td><td>207.6 fs</td><td><span class="tag bad">基準</span></td></tr>
+<tr><td><span class="chip c-sspll"></span>SSPLL</td><td>30.4 MHz</td><td>132.7 fs</td><td><span class="tag mid">輸入側勝出</span></td></tr>
+<tr><td><span class="chip c-afpll"></span>AFPLL</td><td>6.2 MHz</td><td>146.8 fs</td><td><span class="tag mid">部分</span></td></tr>
+<tr><td><span class="chip c-fpec"></span>FPEC</td><td>5.4 MHz</td><td>138.8 fs</td><td><span class="tag mid">部分</span></td></tr>
 <tr><td><span class="chip c-ilcm"></span>校正型 ILCM</td><td>1.8 MHz†</td><td><b>45.9 fs</b></td><td><span class="tag good">最佳</span></td></tr>
 <tr><td><span class="chip c-injpll"></span>Injection-Locked PLL</td><td>1.8 MHz†</td><td>59.4 fs</td><td><span class="tag good">第二好</span></td></tr>
 <tr><td><span class="chip c-mdll"></span>MDLL</td><td>1.8 MHz†</td><td>64.3 fs</td><td><span class="tag good">第三好</span></td></tr>
-<tr><td><span class="chip c-firfn"></span>FIR Fractional-N PLL</td><td>116.4 MHz</td><td>67.5 fs</td><td><span class="tag good">第四好</span></td></tr>
+<tr><td><span class="chip c-firfn"></span>FIR Fractional-N PLL</td><td>120.1 MHz</td><td>67.5 fs</td><td><span class="tag good">第四好</span></td></tr>
 </tbody></table></div>
 <p style="font-size:13px;color:var(--ink-dim);margin-top:-.6em">† MDLL 的重置、injection-locked PLL
 的拉動，以及校正型 ILCM 經倍頻器拓寬的注入，都<em>與迴路頻寬無關地</em>抑制 VCO 雜訊，所以它們的掃描沒有內部極小值——引擎停在格點的低端，
@@ -527,7 +527,7 @@ $|f_{\mathrm{REF}}-f_{\mathrm{FB}}|&lt; f_{\mathrm{REF}}/2$——遠寬於論文
       latency 牆坐在 $f_{\mathrm{REF}}/4$ 之上：<b>$K$ 騎在迴路 latency 之上</b>（§5 警告框）。</li>
   <li><b>最佳 BW 的總量：</b>$F_{\mathrm{firfn}}=\sqrt{A/f_{\mathrm{BW}}
       +(B/G_{\mathrm{FIR}})f_{\mathrm{BW}}+(\sigma_{\Delta\Sigma}10^{-\mathrm{Rej}/20})^2}$，在
-      標準的 $f_{\mathrm{BW}}\approx f_{\mathrm{REF}}/30$ 附近最小化——引擎：116.4 MHz、<b>67.5 fs</b>；
+      標準的 $f_{\mathrm{BW}}\approx f_{\mathrm{REF}}/30$ 附近最小化——引擎：120.1 MHz、<b>67.5 fs</b>；
       第四，落後校正型 ILCM（45.9 fs）、injection-locked PLL（59.4 fs）與 MDLL（64.3 fs），因為它的 VCO 抑制仍是用頻寬
       買來的（§8）。</li>
   <li><b>機制：</b><span class="tag good">fractional synthesis + 輸入雜訊／spur 修法</span>——35-tap
@@ -565,7 +565,7 @@ injection-locked PLL 分別在<a href="07-mdll.zh.html">第 7 頁</a>與
    All numeric labels are COMPUTED from the engine so they can never drift. */
 (function () {
   var C = PLL.COLORS, P = PLL.defaults, LBL = PLL.LABELS;
-  var fcF = PLL.fcArch('firfn', {});            // 900 MHz = f_REF/4
+  var fcF = PLL.fcArch('firfn', {});            // 321 MHz = latency-limited max stable BW (L=0.90), NOT f_REF/4
   var fBW = P.fBW;                              // 2 MHz canonical loop
   var capHz = 0.0007 * P.fref;                  // 2.52 MHz no-FIR DSM cap (paper sec. I)
   function lg(v) { return Math.log10(v); }      // log-axis shapes/annotations take log10 coords
@@ -635,7 +635,7 @@ injection-locked PLL 分別在<a href="07-mdll.zh.html">第 7 頁</a>與
       shapes: [PLLCharts.vline(lg(fBW), C.conv), PLLCharts.vline(lg(fcF), C.firfn, 'dash'),
                PLLCharts.vline(lg(P.fref / 2), '#ff6b6b')],
       annotations: [PLLCharts.ann(lg(fBW), 0.06, ' f_BW = 2 MHz', C.conv),
-                    PLLCharts.ann(lg(fcF), 0.06, ' f_REF/4 = ' + (fcF / 1e6).toFixed(0) + ' MHz', C.firfn),
+                    PLLCharts.ann(lg(fcF), 0.06, ' latency corner = ' + (fcF / 1e6).toFixed(0) + ' MHz', C.firfn),
                     PLLCharts.ann(lg(P.fref / 2), 0.22, 'ΔΣ peak f_REF/2 ', '#ff6b6b')]
     });
   })();
@@ -684,9 +684,9 @@ injection-locked PLL 分別在<a href="07-mdll.zh.html">第 7 頁</a>與
       var k = PLL.kArch('firfn', {}), kc = PLL.kArch('conv', {});
       var opt = PLL.optimumBW('firfn', {});
       ro.innerHTML =
-        "<div class='r'><b>" + k.toFixed(3) + "</b><span>K_firfn (PLL.kArch), corner f_REF/4 = " + (fcF / 1e6).toFixed(0) + " MHz</span></div>" +
+        "<div class='r'><b>" + k.toFixed(3) + "</b><span>K_firfn (PLL.kArch), latency-limited corner = " + (fcF / 1e6).toFixed(0) + " MHz</span></div>" +
         "<div class='r'><b>" + (PLL.sigmaVco('firfn', {}) * 1e15).toFixed(1) + " fs</b><span>σ_PLL,VCO,firfn = K·σ_c2c at σ_c2c = 30 fs</span></div>" +
-        "<div class='r'><b>" + (k / kc).toFixed(3) + "</b><span>relative to conventional — a " + (kc / k).toFixed(1) + "× reduction</span></div>" +
+        "<div class='r'><b>" + (k / kc).toFixed(2) + "×</b><span>LARGER than conventional (" + kc.toFixed(3) + ") — firfn's latency-limited corner is narrower</span></div>" +
         "<div class='r'><b>" + (opt.fBWopt / 1e6).toFixed(1) + " MHz / " + (opt.sigmaTotalMin * 1e15).toFixed(1) + " fs</b><span>optimum-BW point, PLL.optimumBW('firfn') — see §8</span></div>";
     }
   })();

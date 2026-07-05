@@ -38,8 +38,8 @@ $\sigma_{\mathrm{VCO,c2c}}$、$\sigma_{\mathrm{in}}$、$Q$）、只搬動自家�
     <tr><td>VCO c2c jitter</td><td>$\sigma_{\mathrm{VCO,c2c}}$</td><td>定下整條自由運行 $1/f^2$ 線的單一數值；每個 $K_{\mathrm{arch}}$ 的被乘數</td><td>30 fs → 每週期 $\sigma_T=21.2$ fs</td></tr>
     <tr><td>輸入雜訊</td><td>$\sigma_{\mathrm{in}}$</td><td>在 $f_{\mathrm{BW}}$ 之內被放進來的輸入端等效參考 + PFD/CP + 除頻器 jitter；隨頻寬<em>上升</em>、並決定 $f_{\mathrm{BW,opt}}$ 的那一項</td><td>2-MHz 預設值下 60 fs</td></tr>
     <tr><td>諧振腔品質</td><td>$Q$</td><td>Eq. 7 的分母：$\omega_L\propto1/Q$——越好的諧振腔越抗拒被拉動</td><td>10（依論文校準）</td></tr>
-    <tr><td>AFPLL feedforward</td><td>$A_{\mathrm{ff}}$</td><td>把 VCO 抑制轉角延伸到 $(1+A_{\mathrm{ff}})f_{\mathrm{BW}}$</td><td>3 → 轉角 8 MHz，$K$ 減半</td></tr>
-    <tr><td>FPEC 增幅</td><td>$\beta_{\mathrm{fpec}}$</td><td>快速 / 切換式校正把有效轉角拓寬到 $(1+\beta_{\mathrm{fpec}})f_{\mathrm{BW}}$</td><td>4 → 轉角 10 MHz</td></tr>
+    <tr><td>AFPLL feedforward</td><td>$A_{\mathrm{ff}}$</td><td>低延遲前饋（$L=0.05$）把最大穩定頻寬轉角設在 818 MHz ⇒ $K=0.592$；同時降低最佳頻寬處的 VCO A 項，$A\to A/(1+A_{\mathrm{ff}})$</td><td>3 → 轉角 818 MHz，$K=0.592$（比 conv 0.618 低約 4%）</td></tr>
+    <tr><td>FPEC 增幅</td><td>$\beta_{\mathrm{fpec}}$</td><td>零額外延遲校正（$L=0$）達到裸迴路 900-MHz 牆 ⇒ $K=0.564$；最佳頻寬處 $A\to A/(1+\beta_{\mathrm{fpec}})$</td><td>4 → 轉角 900 MHz，$K=0.564$</td></tr>
     <tr><td>MDLL 失配</td><td>$r_{\mathrm{mux}}$</td><td>Mux / 邊緣替換失配：$K_{\mathrm{mdll}}=\tfrac12\sqrt{N\,r_{\mathrm{mux}}}$，外加一根突波</td><td>1.00 = 理想重置</td></tr>
     <tr><td>FIR ΔΣ rejection</td><td>$\mathrm{Rej}$</td><td>FIR 在 $f_{\mathrm{REF}}/2$ 處對 fractional-N ΔΣ 量化雜訊的衰減：決定 $\sigma_{\mathrm{total,min}}$ 裡的殘留底線 $\sigma_{\Delta\Sigma}10^{-\mathrm{Rej}/20}$，以及相位雜訊圖中的 ΔΣ shoulder（1 dB 對 1 dB）</td><td>62 dB（論文）→ 15.9-fs 底線</td></tr>
     <tr><td>DTC cancellation</td><td>$\mathrm{Cancel}$</td><td>digital-to-time converter 在時域中<em>cancel</em> ΔΣ 殘餘的深度（相對於 FIR 的 filtering）：決定 $\sigma_{\mathrm{total,min}}$ 裡的 dtcqnc 底線 $\sqrt{(\sigma_{\Delta\Sigma}10^{-\mathrm{Cancel}/20})^2+\sigma_{\mathrm{DTC,th}}^2}$。是輸入端機制——dtcqnc 的固定頻寬 VCO 轉角是它的 225-MHz 延遲牆（$K=1.128$），不是 cancellation 深度</td><td>62 dB（Tasca/Markulić/Wu）→ 16.4-fs 底線</td></tr>
@@ -366,7 +366,7 @@ fractional-N PLL 的延遲受限 $f_{c,\max}$ 轉角（虛線；321 與 225 MHz�
 $f_L\approx90.7$ MHz、casc 以 $f_{\mathrm{int}}=7.2$ GHz 取樣）它完全重現第 16 頁的數字：
 $0.437$ / $0.564$ / $0.592$ / $0.618$ / $0.618$ / $0.643$ / $0.944$ / $1.00$ / $1.128$ / $1.128$ / $1.156$ / $1.257$ / $1.777$（casc / fpec / afpll / conv / sspll / ospll / firfn / mdll / dtcqnc / adpll / bbpll / ilcm / injpll），
 亦即 13.1 / 16.9 / 17.8 / 18.5 / 18.5 / 19.3 / 28.3 / 30 / 33.9 / 33.9 / 34.7 / 37.7 / 53.3 fs。注意固定頻寬的贏家
-現在是取樣與校正最快的迴路：級聯 PLL 以 $f_{\mathrm{int}}$ 取樣、守在 conventional 的 $0.073\times$，類比低延遲迴路
+現在是取樣與校正最快的迴路：級聯 PLL 以 $f_{\mathrm{int}}$ 取樣、守在 conventional 的 $0.71\times$，類比低延遲迴路
 （FPEC、AFPLL）緊隨，再來是純 conv/sspll/ospll，而數位迴路（firfn、dtcqnc=adpll、bbpll）付 pipeline 延遲稅、掉到
 中段。重置／注入迴路坐在它們的機制轉角上（MDLL $1.00$、ILCM $1.257$、injPLL $1.777$）——沒有通往更寬牆的
 分頻調變路徑。排名為
@@ -586,8 +586,9 @@ rejection 的 FIR，讓論文那顆 2.4-GHz 的 fractional-N 迴路得以在 $\a
 $=0.25\,f_{\mathrm{REF}}$（由 22.6-MHz 參考）下運行——若沒有 FIR，ΔΣ 雜訊會把頻寬封在
 $\approx0.0007\,f_{\mathrm{REF}}$，所以這個濾波器買到 $\approx357\times$ 的頻寬。實測：
 10-MHz 偏移處 −121.4 dBc/Hz、1.5-ps RMS jitter、45 nm 下 10 mW，fractional spur $\approx$−41 dBc、
-reference spur $\approx$−60 dBc（即引擎的 firfn spur 菱形）。同一組 $0.25\,f_{\mathrm{REF}}$ 校準放到
-我們標準的 3.6-GHz 參考上，正是把轉角擺在 900 MHz 的原因——並請注意，no-FIR cap
+reference spur $\approx$−60 dBc（即引擎的 firfn spur 菱形）。$0.25\,f_{\mathrm{REF}}$ 校準<em>移除的是 ΔΣ 雜訊的頻寬上限</em>，
+讓迴路得以跑到它受延遲限制的最大穩定牆；在我們標準的 3.6-GHz 參考上，35-tap FIR delay line 就是 $L=0.90$ 的 pipeline 延遲，
+所以那道牆落在 321 MHz（裸迴路的 $f_{\mathrm{ref}}/4=900$ MHz 是 FPEC 的零延遲轉角，不是 firfn 的）——並請注意，no-FIR cap
 $0.0007\,f_{\mathrm{REF}}\approx2.5$ MHz 幾乎正好落在標準的 2-MHz 迴路上：沒有 FIR，fractional-N
 這個選項在這裡什麼也加不到。
 </div>

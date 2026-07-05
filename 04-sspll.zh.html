@@ -148,27 +148,32 @@ $L=0.10\,T_{\mathrm{ref}}$）。</p>
 
 <p>下面的圖表把這一點具體化。我們疊上引擎對
 <span class="chip c-sspll"></span>SSPLL 與 <span class="chip c-conv"></span>傳統架構
-在最大穩定頻寬處的輸出相位雜訊 $L(f)$，連同共用的自由振盪 VCO。橫跨頻帶內
-肩部，這兩條輸出曲線完全疊在一起——這就是
-固定 BW 下相同的 VCO 轉移函數。在 1 MHz 偏移處兩者都讀到 $-117.7$ dBc/Hz，比
-$-91.8$ dBc/Hz 的自由振盪線低 $25.9$ dB——這是 750 MHz 轉角的深度抑制。兩條曲線
-只有在頻帶外很遠處才分開，那裡 VCO 肩部終於跌到 PD/CP 基底之下，SSPLL 較乾淨的輸入
-才顯現出來（到 2 GHz 約有 $4$ dB 落差）。被隔離出來的 PD/CP
-輸入基底分量以虛線繪製，把那道落差的來源說清楚：在頻帶內，傳統迴路的基底位於 $-136.0$ dBc/Hz，
+在最大穩定頻寬處的輸出相位雜訊 $L(f)$，連同共用的自由振盪 VCO。在頻帶內深處
+這兩條輸出曲線完全疊在一起——但並非因為那裡是 VCO 轉移函數在主導。在這個
+750 MHz 轉角處，頻帶內坐在最上面的是 $\times N^2$ 的參考源基底，而那個基底對兩個迴路
+是<em>相同</em>的（$G_{ss}$ 碰不到它），所以總量重合。在 1 MHz 偏移處兩者都讀到
+$-117.7$ dBc/Hz——其中約 $98\%$ 就是那個參考基底——比 $-91.8$ dBc/Hz 的自由振盪線
+低 $25.9$ dB。兩條曲線在參考項（隨 $1/f^2$ 下降）跌到足以讓平坦的 PD/CP 分量變得重要時
+才分開：PD/CP 那部分在 SSPLL 中<em>確實</em>被 $G_{ss}$ 削減，所以落差從幾 MHz 起就往外
+張開，到 2 GHz 飽和在 $\approx4$ dB。被隔離出來的 PD/CP 輸入基底分量以虛線繪製，把那道
+落差的來源說清楚：在頻帶內，傳統迴路的基底位於 $-136.0$ dBc/Hz，
 SSPLL 的位於 $-143.8$ dBc/Hz——一道平坦的 $7.8$ dB 落差，恰好就是 $10\log_{10}G_{ss}$。</p>
 
 <div id="ssplPN" class="chart"></div>
 <p class="figcap"><b>圖 4.1 — 輸出相位雜訊，SSPLL 與傳統架構在最大穩定頻寬 $f_{c,\mathrm{max}}=750$ MHz 下。</b>
 實線：來自 <code>PLL.phaseNoise('sspll',{})</code> 與
-<code>PLL.phaseNoise('conv',{})</code> 的完整輸出 $L(f)$——在頻帶內它們重合，因為在固定 BW 下 VCO 高通轉角、
-肩部與自由振盪尾部（灰色）都相同；它們只在頻帶外很遠處才分開。虛線：被隔離的 PD/CP 輸入基底
+<code>PLL.phaseNoise('conv',{})</code> 的完整輸出 $L(f)$——它們在頻帶內深處重合，因為那裡是
+$\times N^2$ 的參考源基底在主導，而它對兩個迴路相同；它們在 PD/CP 分量（$G_{ss}$ 真正削減的
+那部分）變得不可忽略時才分開。虛線：被隔離的 PD/CP 輸入基底
 分量；SSPLL 的低了 $10\log_{10}6=7.8$ dB（引擎 $G_{ss}=6$）。在此頻寬下
-VCO 肩部在大部分頻段把基底掩埋超過 35 dB，因此更乾淨的輸入幾乎不在總量中顯現出來——這
-正是為何只有在允許頻寬移動之後，好處才會出現。</p>
+VCO 肩部在頻帶內坐落在參考基底<em>之下</em>（低 15–30 dB），因此更乾淨的 PD/CP 輸入
+只以 $\approx4$ dB 的頻帶外落差顯現出來——這
+正是為何好處只有在允許頻寬移動之後才在抖動預算中出現。</p>
 
 <p>你不必相信圖也能驗證頻帶內的重合。下面的程式片段用二十行 NumPy 重建
-引擎的相位雜訊模型，並印出兩條輸出曲線的最大差異——只有幾 dB，而且完全
-落在頻帶外很遠處，那裡較乾淨的 SSPLL 基底冒出頭；橫跨頻帶內肩部兩條曲線是相同的：</p>
+引擎的相位雜訊模型，並印出兩條輸出曲線的最大差異——只有幾 dB，而且落在頻帶外
+（在 2 GHz 處達到峰值），那裡較乾淨的 SSPLL PD/CP 基底冒出頭；在頻帶內深處，
+共用的 $\times N^2$ 參考基底主導之處，兩條曲線是相同的：</p>
 
 <pre><code>import numpy as np
 # Engine phase-noise model (pll-core.js phaseNoise) rebuilt in numpy.
@@ -190,7 +195,7 @@ print(f"max|L_conv - L_sspll| = {np.max(np.abs(Lc - Ls)):.4f} dB")
 print(f"isolated PD/CP floor gap = {10*np.log10(Gss):.2f} dB")
 i = np.argmin(np.abs(f - 1e6))
 print(f"L(1 MHz): conv {Lc[i]:.1f}  sspll {Ls[i]:.1f}  dBc/Hz")
-# prints:  max|L_conv - L_sspll| = 0.0014 dB
+# prints:  max|L_conv - L_sspll| = 4.1026 dB   (max at f = 2 GHz, out of band)
 #          isolated PD/CP floor gap = 7.78 dB
 #          L(1 MHz): conv -117.7  sspll -117.7  dBc/Hz</code></pre>
 
@@ -364,17 +369,18 @@ $\approx1.13$）。參考過取樣 PLL 是同一個輸入端家族再往前推�
 </div>
 
 <p>另外注意，經典的穩定度上限 $f_{\mathrm{BW}}\le f_{\mathrm{ref}}/20$ 在這裡位於
-$3.6\ \text{GHz}/20=180$ MHz——兩個最佳值都比它低了六倍以上，因此在這個
+$3.6\ \text{GHz}/20=180$ MHz——兩個最佳值都遠低於它（兩者都在 $31$ MHz 以下，
+相對 $180$ MHz 大約差六倍），因此在這個
 高參考頻率的工作點上，最佳值是真正搆得到的；沒有任何東西截斷這個權衡。
 這項權衡的完整十三架構版本是
-<a href="17-optimum-bandwidth.zh.html">第&nbsp;16 頁</a>的主題。</p>
+<a href="17-optimum-bandwidth.zh.html">第&nbsp;17 頁</a>的主題。</p>
 
 <div id="ssplOpt" class="chart"></div>
 <p class="figcap"><b>圖 4.2 — 總抖動相對於迴路頻寬。</b> 實線總量來自
 <code>PLL.totalJitterCurve('conv',{})</code> 與 <code>PLL.totalJitterCurve('sspll',{})</code>，
 並以淡色顯示下降的 VCO 項與上升的輸入項。點狀垂直線標出來自
 <code>PLL.optimumBW</code> 的各個 $f_{\mathrm{BW,opt}}$。次取樣迴路把最佳
-頻寬從 $\approx 11.6$ MHz 推到 $\approx 29.5$ MHz（引擎掃描網格；解析值為
+頻寬從 $\approx 12.1$ MHz 推到 $\approx 30.4$ MHz（引擎掃描網格；解析值為
 $11.97$ 與 $29.3$ MHz，比值 $\sqrt{G_{ss}}=\sqrt6\approx2.45\times$），並把最小
 總抖動從 $\approx 207.6$ fs 降到 $\approx 132.6$ fs（$G_{ss}^{-1/4}=6^{-1/4}\approx0.639\times$）。
 x 軸為對數刻度。</p>
@@ -411,13 +417,13 @@ print(f"BW ratio = sqrt(6) = {np.sqrt(6):.3f}   "
 <table>
 <thead><tr><th>架構（重新最佳化 BW）</th><th>$f_{\mathrm{BW,opt}}$（引擎掃描）</th><th>$\sigma_{\mathrm{total,min}}$</th></tr></thead>
 <tbody>
-<tr><td><span class="chip c-conv"></span>傳統</td><td>$\approx11.6$ MHz</td><td>$207.6$ fs</td></tr>
-<tr><td><span class="chip c-sspll"></span><b>SSPLL</b></td><td>$\approx29.5$ MHz</td><td><b>$132.6$ fs</b> <span class="tag good">四種經典迴路中最佳</span></td></tr>
-<tr><td><span class="chip c-afpll"></span>AFPLL</td><td>$\approx6.1$ MHz</td><td>$146.8$ fs</td></tr>
+<tr><td><span class="chip c-conv"></span>傳統</td><td>$\approx12.1$ MHz</td><td>$207.6$ fs</td></tr>
+<tr><td><span class="chip c-sspll"></span><b>SSPLL</b></td><td>$\approx30.4$ MHz</td><td><b>$132.6$ fs</b> <span class="tag good">四種經典迴路中最佳</span></td></tr>
+<tr><td><span class="chip c-afpll"></span>AFPLL</td><td>$\approx6.2$ MHz</td><td>$146.8$ fs</td></tr>
 <tr><td><span class="chip c-fpec"></span>FPEC</td><td>$\approx5.4$ MHz</td><td>$138.8$ fs</td></tr>
 <tr><td><span class="chip c-mdll"></span>MDLL</td><td>掃描下限（$1.8$ MHz）*</td><td>$64.3$ fs</td></tr>
 <tr><td><span class="chip c-injpll"></span>注入鎖定 PLL</td><td>掃描下限（$1.8$ MHz）*</td><td>$59.4$ fs</td></tr>
-<tr><td><span class="chip c-firfn"></span>FIR Fractional-N PLL</td><td>$\approx116$ MHz</td><td>$67.5$ fs</td></tr>
+<tr><td><span class="chip c-firfn"></span>FIR Fractional-N PLL</td><td>$\approx120$ MHz</td><td>$67.5$ fs</td></tr>
 </tbody>
 </table>
 </div>
@@ -434,9 +440,9 @@ print(f"BW ratio = sqrt(6) = {np.sqrt(6):.3f}   "
   <em>乘積</em>縮減量的四次方根縮放，而 $6$ 是較大的除數。
   <a href="09-fir-fractional-n.zh.html">FIR fractional-N PLL</a> 玩的是同一場迴路權衡，
   只是移除了 ΔΣ 上限（$B\to B/G_{\mathrm{FIR}}$，$G_{\mathrm{FIR}}=100$），把最佳值一路推到
-  $\approx116$ MHz 與 $67.5$ fs——但離散校正的那一對在重新最佳化頻寬後仍然全面勝出
-  （$59.4$ 與 $64.3$ fs），即使在<em>固定</em>的 2-MHz 頻寬下 FIR 迴路的 $K=0.564$
-  是十三種之中最佳（與 DTC fractional-N 迴路並列）。那些比較是
+  $\approx120$ MHz 與 $67.5$ fs——但離散校正的那一對在重新最佳化頻寬後仍然全面勝出
+  （$59.4$ 與 $64.3$ fs），即使在其自己的最大穩定頻寬上評估，FIR 迴路的固定 BW $K=0.944$
+  也只是中段（固定 BW 的冠軍是 $K=0.437$ 的串接迴路）。那些比較是
   <a href="07-mdll.zh.html">第 7 頁</a>、<a href="08-injection-locked.zh.html">第 8 頁</a>與
   <a href="09-fir-fractional-n.zh.html">第 9 頁</a>的主題。</p>
 </div>
@@ -465,7 +471,7 @@ print(f"BW ratio = sqrt(6) = {np.sqrt(6):.3f}   "
 <tr><td>PD 路徑中的除頻器</td><td>有（增添雜訊）</td><td><b>無</b>——已消除 <span class="tag good">勝出</span></td></tr>
 <tr><td>PD/CP 頻帶內雜訊縮放</td><td>$\times N^2$（$N{=}4$ 時 $+12.0$ dB）</td><td><b>不</b> $\times N^2$ <span class="tag good">勝出</span></td></tr>
 <tr><td>最佳 BW 形式 $F_{\mathrm{arch}}$</td><td>$\sqrt2(AB)^{1/4}$</td><td>$\sqrt2(AB/G_{ss})^{1/4}$</td></tr>
-<tr><td>$f_{\mathrm{BW,opt}}$ / $\sigma_{\mathrm{total,min}}$</td><td>$\approx11.6$ MHz / $207.6$ fs</td><td>$\approx29.5$ MHz / $132.6$ fs</td></tr>
+<tr><td>$f_{\mathrm{BW,opt}}$ / $\sigma_{\mathrm{total,min}}$</td><td>$\approx12.1$ MHz / $207.6$ fs</td><td>$\approx30.4$ MHz / $132.6$ fs</td></tr>
 <tr><td>直接降低 VCO 靈敏度？</td><td>否（基準）</td><td><b>否</b>——僅在輸入端 <span class="tag mid">間接</span></td></tr>
 <tr><td>懲罰</td><td>高 $f_0$ 時 VCO 主導；BW 受限</td>
     <td>取樣／混疊突波、參考突波、PD 死區；需要脈衝產生器 ＋ VCO–取樣器隔離緩衝器 ＋ 獨立的頻率鎖定迴路 <span class="tag bad">代價</span></td></tr>
@@ -570,9 +576,9 @@ $2.45\times$ 的頻寬與 $0.639\times$ 的最小總抖動
 ΔΣ 上限，讓迴路本身得以跑在 $f_{\mathrm{REF}}/4$；SSPLL 是用來理解輸入端的乾淨基準。</p>
 
 <div class="note"><span class="callout-t">這一列在對決中的位置</span>
-SSPLL 在十三架構比較中的那一列：在<a href="16-fixed-bandwidth.zh.html">固定頻寬比較（第&nbsp;15 頁）</a>中
+SSPLL 在十三架構比較中的那一列：在<a href="16-fixed-bandwidth.zh.html">固定頻寬比較（第&nbsp;16 頁）</a>中
 相對於傳統的比值為 $1.00$（$K=0.618$、$\sigma=18.5$ fs）；在
-<a href="17-optimum-bandwidth.zh.html">最佳頻寬比較（第&nbsp;16 頁）</a>中為
+<a href="17-optimum-bandwidth.zh.html">最佳頻寬比較（第&nbsp;17 頁）</a>中為
 $F_{\mathrm{sspll}}=\sqrt2(AB/G_{ss})^{1/4}=132.6$ fs。完整的固定 BW VCO 排序（各迴路在其自己的最大穩定頻寬上）為
 <b>Cascaded &lt; FPEC &lt; AFPLL &lt; Conventional = SSPLL &lt; OSPLL &lt; FIR-FracN &lt; MDLL &lt; DTC-FracN = ADPLL &lt; BangBang &lt; ILCM &lt; InjPLL</b>——
 傳統與 SSPLL 在 $K=0.618$ 並列，因為兩者共用相同的延遲
@@ -580,7 +586,7 @@ $F_{\mathrm{sspll}}=\sqrt2(AB/G_{ss})^{1/4}=132.6$ fs。完整的固定 BW VCO �
 （<a href="11-reference-oversampling.zh.html">參考過取樣 PLL（第&nbsp;11 頁）</a>、
 <a href="12-adpll.zh.html">ADPLL（第&nbsp;12 頁）</a>、<a href="13-bbpll.zh.html">bang-bang PLL
 （第&nbsp;13 頁）</a>）同樣在固定 BW 下不動 VCO 高通，但各自坐落在自己延遲所設的轉角上。
-所有方程式與完整引擎收錄於<a href="20-appendix.zh.html">附錄（第&nbsp;19 頁）</a>。</div>
+所有方程式與完整引擎收錄於<a href="20-appendix.zh.html">附錄（第&nbsp;20 頁）</a>。</div>
 
 <!-- ===== shared script stack (identical on every page) ===== -->
 <script src="vendor/plotly/plotly.min.js" charset="utf-8"></script>

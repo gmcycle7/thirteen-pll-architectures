@@ -270,7 +270,7 @@ the corner back toward the conventional $750\ \mathrm{MHz}$. Three physical limi
   <li><strong>Gain matching.</strong> A fractional gain error $\epsilon$ in the feedforward path
   weakens the reference/PFD cancellation from $\div(1+A_{\mathrm{ff}})$ toward
   $\div(1+(1-\epsilon)A_{\mathrm{ff}})$; with $\epsilon=10\%$ and $A_{\mathrm{ff}}=3$ the divisor
-  drops from $4$ to $3.7$, a $\approx0.7\ \mathrm{dB}$ loss of input-noise suppression. Gain error is
+  drops from $4$ to $3.7$, a $\approx0.3\ \mathrm{dB}$ loss of input-noise suppression. Gain error is
   the forgiving one; it matters mainly because the required <em>absolute</em> matching tightens as
   the nominal $A_{\mathrm{ff}}$ grows.</li>
   <li><strong>Analog complexity.</strong> A second precision summing path into the VCO control node
@@ -374,9 +374,15 @@ $$ \sigma_{\mathrm{total}}^2 = \frac{A}{f_{\mathrm{BW}}} + B\,f_{\mathrm{BW}},\q
    f_{\mathrm{BW,opt}}=\sqrt{\frac{A}{B}},\quad
    \sigma_{\mathrm{total,min}}^2 = 2\sqrt{AB}, $$
 <p>the geometric-mean floor $\sigma_{\mathrm{total,min}}=\sqrt2\,(AB)^{1/4}$ where the two terms
-are equal. AFPLL extends the VCO suppression corner by $1+A_{\mathrm{ff}}$, which reduces the VCO
-coefficient — $A\to A/(1+A_{\mathrm{ff}})$ — while leaving $B$ at its conventional value (the
-feedforward path is not a wider input low-pass). Carrying that through the same minimization:</p>
+are equal. At the optimum bandwidth AFPLL's feedforward branch adds $1+A_{\mathrm{ff}}$ of
+<em>extra in-band VCO suppression at the operating point</em> — a broadband correction summed onto
+the control node <em>inside</em> the loop bandwidth, on top of the latency-set stability ceiling —
+so the VCO coefficient drops, $A\to A/(1+A_{\mathrm{ff}})$, while $B$ stays at its conventional value
+(the feedforward path is not a wider input low-pass). This is a <em>different</em> lever from the
+fixed-BW corner: the $818\ \mathrm{MHz}$ max-stable wall is set purely by loop delay and does
+<em>not</em> move with $A_{\mathrm{ff}}$ (Fig 5.2), so the fixed-BW $K$ stays at $0.592$; the
+$1+A_{\mathrm{ff}}$ credit here acts only on the in-band VCO term at the few-MHz optimum, far below
+that wall. Carrying that through the same minimization:</p>
 $$ f_{\mathrm{BW,opt}}=\sqrt{\frac{A}{(1+A_{\mathrm{ff}})\,B}},\qquad
    \boxed{\;\sigma_{\mathrm{total,min}} = F_{\mathrm{afpll}} = \sqrt{2}\,\Big(\frac{AB}{1+A_{\mathrm{ff}}}\Big)^{1/4}\;}. $$
 
@@ -467,7 +473,7 @@ for name, Aeff in [("conv ", A), ("afpll", A/(1+Aff))]:
       $A$ is reduced by $1+A_{\mathrm{ff}}$; $\approx146.8\ \mathrm{fs}$ vs the conventional
       $\approx207.6\ \mathrm{fs}$ at the canonical point.</li>
     <li><strong>Direct VCO reduction or only input?</strong> <span class="tag mid">partial direct + input</span>
-      — it extends the VCO suppression corner (direct) <em>and</em> can cancel reference/PFD noise (input).</li>
+      — it adds in-band VCO suppression at the operating bandwidth (direct) <em>and</em> can cancel reference/PFD noise (input).</li>
     <li><strong>Main penalty:</strong> <span class="tag bad">feedforward path matching</span> — gain/delay
       mismatch limits cancellation; added analog complexity; feedforward-amplifier bandwidth and
       noise at the control node.</li>

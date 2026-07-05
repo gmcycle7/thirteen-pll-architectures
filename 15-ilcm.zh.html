@@ -41,7 +41,7 @@ $N f_{\mathrm{ref}}$ 上時，修正在零相位、不花成本。當 $f_{0,\mat
 $$ \theta_0 = \sin^{-1}\!\left(\frac{\Delta f}{f_L}\right), $$
 <p>而那單一個偏移造成兩種損害：</p>
 <ul>
-<li><b>corner 縮小。</b>注入的回復斜率正比於 $\cos\theta_0$，因此有效抑制 corner 不是 $f_L$ 而是 $f_L\cos\theta_0$。$\Delta f=45$-MHz 的漂移（lock range 的一半）給出 $\theta_0=30^\circ$、$\cos\theta_0=0.87$ —— 直接打進 $K$ 的 13% corner 損失。</li>
+<li><b>corner 縮小。</b>注入的回復斜率正比於 $\cos\theta_0$，因此有效抑制 corner 不是 $f_L$ 而是 $f_L\cos\theta_0$。$\Delta f=45$-MHz 的漂移（lock range 的一半）給出 $\theta_0=30^\circ$、$\cos\theta_0=0.87$ —— 13% 的 corner 損失（因 $K\propto1/\sqrt{f_c}$，換算成 $K$ 約抬高 7%）。</li>
 <li><b>出現 reference spur。</b>一個每個 reference 週期重複的靜態相位偏移，依定義就是在 $f_{\mathrm{ref}}$ 的週期性誤差 —— 在 $3.6$-GHz offset 的確定性 <b>reference spur</b>。注入鎖定 PLL 的引擎預設是 $-46$&nbsp;dBc；漂移越糟，spur 越大，而在 $|\Delta f|\to f_L$ 時偏移達 $90^\circ$、回復 corner 崩潰到零，迴路<b>滑一個 cycle</b>（失鎖）。</li>
 </ul>
 <p>所以原始注入是個帶兩個負債的短跑選手：它的 corner 釘死在 $f_L$，而它整個好處假設 $f_{0,\mathrm{free}}\approx N f_{\mathrm{ref}}$ —— 一個 PVT 整天都在打破的假設。兩者都可修，且兩個修法彼此獨立。</p>
@@ -137,15 +137,15 @@ $G_{\mathrm{inj}}=6$（注入也對 reference 相位做平均），而僅剩的�
 <tbody>
 <tr><td><span class="chip c-ilcm"></span><b>校正型 ILCM</b></td><td><b>1.8 MHz（地板）</b></td><td><b>45.9 fs</b></td><td><span class="tag good">冠軍</span></td></tr>
 <tr><td><span class="chip c-injpll"></span>注入鎖定 PLL</td><td>1.8 MHz（地板）</td><td>59.4 fs</td><td><span class="tag good">亞軍</span></td></tr>
-<tr><td><span class="chip c-firfn"></span>FIR 分數-N PLL</td><td>116.4 MHz</td><td>67.5 fs</td><td><span class="tag good">分數-N 雙人組</span></td></tr>
-<tr><td><span class="chip c-mdll"></span>MDLL</td><td>—</td><td>≈70 fs</td><td><span class="tag good">direct-VCO，reset</span></td></tr>
-<tr><td><span class="chip c-conv"></span>傳統</td><td>11.6 MHz</td><td>207.6 fs</td><td><span class="tag bad">基準</span></td></tr>
+<tr><td><span class="chip c-mdll"></span>MDLL</td><td>1.8 MHz（地板）</td><td>64.3 fs</td><td><span class="tag good">direct-VCO，reset</span></td></tr>
+<tr><td><span class="chip c-firfn"></span>FIR 分數-N PLL</td><td>120.1 MHz</td><td>67.5 fs</td><td><span class="tag good">分數-N 雙人組</span></td></tr>
+<tr><td><span class="chip c-conv"></span>傳統</td><td>12.1 MHz</td><td>207.6 fs</td><td><span class="tag bad">基準</span></td></tr>
 </tbody></table></div>
 <p style="font-size:13px;color:var(--ink-dim);margin-top:-.6em">完整的十三種架構 optimum 排名在<a href="17-optimum-bandwidth.zh.html">第 17 頁</a>；ILCM 的 45.9&nbsp;fs 是表中最低的一項。它與固定頻寬位置（1.26，$K$ 倒數第二）的對比，正是 §6 的課題。</p>
 
 <div id="ilcmU" class="chart"></div>
 <p class="figcap"><b>圖 15.3 —— 反轉的 optimum，ILCM 對 injpll 對傳統。</b>總輸出抖動對 loop bandwidth，取自
-<code>PLL.totalJitterCurve('ilcm',&nbsp;{})</code>、<code>('injpll',&nbsp;{})</code> 與 <code>('conv',&nbsp;{})</code>。傳統總抖動（灰虛線）是一條 U，最小值在 11.6&nbsp;MHz / 207.6&nbsp;fs。ILCM（玫瑰）與 injpll（粉）的 VCO 項<em>平坦</em> —— 注入把它們釘住 —— 所以它們的總抖動只隨頻寬上升，並在低頻寬地板達到最小：ILCM 在
+<code>PLL.totalJitterCurve('ilcm',&nbsp;{})</code>、<code>('injpll',&nbsp;{})</code> 與 <code>('conv',&nbsp;{})</code>。傳統總抖動（灰虛線）是一條 U，最小值在 12.1&nbsp;MHz / 207.6&nbsp;fs。ILCM（玫瑰）與 injpll（粉）的 VCO 項<em>平坦</em> —— 注入把它們釘住 —— 所以它們的總抖動只隨頻寬上升，並在低頻寬地板達到最小：ILCM 在
 <b>45.9&nbsp;fs</b>、injpll 在 59.4&nbsp;fs（空心標記）。水平虛線是 ILCM 合併後的 VCO+注入地板；它在 injpll 線下方的差距，恰好就是 doubler 的 $\sqrt2$ corner win。雙軸對數。</p>
 
 <h2>5. 跑一遍 —— doubler、校正、optimum，四十行</h2>
@@ -216,7 +216,7 @@ print(f"ILCM/inj ratio = {rms['ilcm']/rms['inj']:.2f}  (doubled correction rate 
 # the unbounded free walk dwarfs both; ILCM's doubled-rate correction holds the walk tighter than plain injection
 </code></pre>
 <div id="ilcmTraj" class="chart"></div>
-<p class="figcap"><b>圖 15.5 —— doubler 在時域裡收緊鎖。</b>來自 <code>PLL.rwInjectionSim({})</code> 的 seeded random-walk 時序誤差軌跡：自由振盪 VCO（灰，它的 walk 跑出畫面上緣）、每個 reference 週期修正一次的原始注入（粉），以及透過 reference doubler 修正<em>兩倍</em>頻繁的校正型 ILCM（玫瑰）。三者看到<em>相同</em>的雜訊抽樣，因此唯一的差別是修正<em>速率</em> —— ILCM 加倍的速率把每段未修正區段砍半，明顯把 walk 守得比原始注入更緊（圖例顯示引擎 RMS，單位 fs）。MDLL 的硬 reset（綠虛線）更緊，但要付注入家族避開的 $\tfrac12\sqrt N$ reset 代價。這就是 optimum-BW 數字所依據的同一個逐脈衝模型 —— 這張圖正是 $\sqrt2$ 背後的圖像。</p>
+<p class="figcap"><b>圖 15.4 —— doubler 在時域裡收緊鎖。</b>來自 <code>PLL.rwInjectionSim({})</code> 的 seeded random-walk 時序誤差軌跡：自由振盪 VCO（灰，它的 walk 跑出畫面上緣）、每個 reference 週期修正一次的原始注入（粉），以及透過 reference doubler 修正<em>兩倍</em>頻繁的校正型 ILCM（玫瑰）。三者看到<em>相同</em>的雜訊抽樣，因此唯一的差別是修正<em>速率</em> —— ILCM 加倍的速率把每段未修正區段砍半，明顯把 walk 守得比原始注入更緊（圖例顯示引擎 RMS，單位 fs）。MDLL 的硬 reset（綠虛線）更緊，但要付注入家族避開的 $\tfrac12\sqrt N$ reset 代價。這就是 optimum-BW 數字所依據的同一個逐脈衝模型 —— 這張圖正是 $\sqrt2$ 背後的圖像。</p>
 
 <h2>6. 兩張表、一個課題 —— 固定頻寬排名 ≠ optimum 頻寬排名</h2>
 <p>ILCM 是全站對一個貫穿整個比較之主題最乾淨的示範：固定頻寬 $K$ 與 optimum 頻寬總抖動量測的是<em>不同的東西</em>，一個架構在兩者上的排名可以天差地遠。固定頻寬 $K$ 現在是在各迴路的<b>延遲受限最大穩定頻寬</b>下評分，那條軸線獎賞<em>取樣與修正最快、延遲最小</em>的迴路：cascade 領先（它在高中頻 $f_{\mathrm{int}}$ 取樣，延遲最小，$f_c=1500$&nbsp;MHz、$K=0.437$）。注入家族則是相反的情況 —— 它的 corner 被釘死在機制的 lock range、沒有分頻調變路徑可把它往外推 —— 所以 ILCM 在 $K$ 上落在<em>底部</em>、倒數第二，只有原始注入在它之下：</p>
@@ -240,7 +240,7 @@ print(f"ILCM/inj ratio = {rms['ilcm']/rms['inj']:.2f}  (doubled correction rate 
 </div>
 
 <div id="ilcmK" class="chart"></div>
-<p class="figcap"><b>圖 15.4 —— 固定頻寬 VCO 抖動比 $K$，全部十三種架構。</b>取自 <code>PLL.jitterRatioTable({})</code>，標準工作點。ILCM 的 1.26（玫瑰）位在高端 —— 只有原始注入（1.78）更差 —— 因為它的 $2f_L=181$-MHz 注入 corner 雖是 injpll 的兩倍，卻遠不及領先全場的 cascade $1500$-MHz 最大穩定 corner（$K=0.437$）。幾乎每個分頻迴路在固定頻寬下 $K$ 都更低，但 ILCM 在 <em>optimum</em> 頻寬下（§6）反超它們全部；bar chart 與 optimum 排名刻意講相反的故事。</p>
+<p class="figcap"><b>圖 15.5 —— 固定頻寬 VCO 抖動比 $K$，全部十三種架構。</b>取自 <code>PLL.jitterRatioTable({})</code>，標準工作點。ILCM 的 1.26（玫瑰）位在高端 —— 只有原始注入（1.78）更差 —— 因為它的 $2f_L=181$-MHz 注入 corner 雖是 injpll 的兩倍，卻遠不及領先全場的 cascade $1500$-MHz 最大穩定 corner（$K=0.437$）。幾乎每個分頻迴路在固定頻寬下 $K$ 都更低，但 ILCM 在 <em>optimum</em> 頻寬下（§6）反超它們全部；bar chart 與 optimum 排名刻意講相反的故事。</p>
 <div class="readout" id="ilcmReadout">正在計算引擎數值…</div>
 
 <h2>7. 代價 —— 校正與 doubler 要付什麼</h2>
@@ -410,7 +410,7 @@ MDLL &lt; DTC-FracN = ADPLL &lt; BangBang &lt; ILCM &lt; InjPLL</b> —— 取�
     });
   })();
 
-  // Fig 15.4 — fixed-BW K bar chart, all thirteen, plus engine readouts
+  // Fig 15.5 — fixed-BW K bar chart, all thirteen, plus engine readouts
   (function () {
     var rows = PLL.jitterRatioTable({});
     PLLCharts.plot('ilcmK', [{
@@ -435,7 +435,7 @@ MDLL &lt; DTC-FracN = ADPLL &lt; BangBang &lt; ILCM &lt; InjPLL</b> —— 取�
     }
   })();
 
-  // Fig 15.5 — random-walk trajectories: the doubler tightening the lock (time domain)
+  // Fig 15.4 — random-walk trajectories: the doubler tightening the lock (time domain)
   (function () {
     var d = PLL.rwInjectionSim({});
     PLLCharts.plot('ilcmTraj', [

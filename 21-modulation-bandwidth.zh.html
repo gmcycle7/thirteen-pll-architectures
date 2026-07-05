@@ -117,8 +117,9 @@ $f_{\mathrm{int}}=N_1 f_{\mathrm{ref}}=7.2$ GHz 取樣——是 reference 率的
 最窄</b>——FIR 分數-N 在 $321$ MHz、DTC 分數-N 與全數位 PLL 在 $225$ MHz、bang-bang 在 $214$ MHz——因為它們的
 TDC → 數位濾波器 → DCO <em>pipeline</em> 在半週期取樣項之上又疊了一個半 reference 週期的延遲。對那兩個 fractional-N
 迴路而言，這是對舊敘事的重要修正：它們的 ΔΣ 量化抵消在迴路／VCO 軸上<em>買不到任何東西</em>（迴路無論如何都受延遲限制）；
-它真正的價值是相位調變能力與輸入雜訊／spur 抵消，這正是為何它們在雜訊軸上仍贏得
-<a href="17-optimum-bandwidth.zh.html">最佳頻寬</a>表。為何數位 pipeline 要付出這麼多頻寬，正是新的
+它真正的價值是相位調變能力與輸入雜訊／spur 抵消，這正是為何它們真正的回報是在
+<a href="17-optimum-bandwidth.zh.html">最佳頻寬</a>雜訊軸上（$\approx67$ fs，並列第四，落在校正型 ILCM、MDLL
+與 injection 迴路之後——遠比這道延遲階梯所暗示的好），而非這場延遲競賽。為何數位 pipeline 要付出這麼多頻寬，正是新的
 <a href="23-latency-peaking.zh.html">第 23 章</a>的整個主題。</p>
 
 <div class="note">
@@ -217,7 +218,7 @@ $L\approx1.5$ 把斜率乘了四倍，把它自己的牆拉進到 $\approx f_{\m
 那延遲的另一半故事是第 23 頁；這裡下面的曲線顯示每個迴路共享的純取樣（$L=0$）極限。</p>
 
 <div id="mbMargin" class="chart"></div>
-<p class="figcap"><b>圖 21.5 —— sampling 吃掉的 phase margin，對 loop 頻寬（$L=0$）。</b>來自 <code>PLL.loopStability</code>：
+<p class="figcap"><b>圖 21.3 —— sampling 吃掉的 phase margin，對 loop 頻寬（$L=0$）。</b>來自 <code>PLL.loopStability</code>：
 continuous-time phase margin（灰，固定的 $52^\circ$——CT 模型從未看見 sampling）對上 discrete-time margin
 （玫瑰色），後者對裸的半取樣迴路依 $52^\circ-180^\circ(f_c/f_{\mathrm{ref}})$ 下降。標記點：$f_{\mathrm{ref}}/20$
 （舒適、max-flat）、$f_{\mathrm{ref}}/4$（崎嶇的 $7^\circ$ 邊緣——FPEC 的 $L{=}0$ 上限），以及 loop 震盪的
@@ -229,7 +230,7 @@ continuous-time phase margin（灰，固定的 $52^\circ$——CT 模型從未�
 在 $f_{\mathrm{ref}}/4$，這個分歧十分劇烈。</p>
 
 <div id="mbCTDT" class="chart"></div>
-<p class="figcap"><b>圖 21.6 —— 同一個 loop，CT 模型對 DT 現實，在 $f_c=f_{\mathrm{ref}}/4$。</b>來自
+<p class="figcap"><b>圖 21.4 —— 同一個 loop，CT 模型對 DT 現實，在 $f_c=f_{\mathrm{ref}}/4$。</b>來自
 <code>PLL.loopBode</code>、一個被推到 $f_c=f_{\mathrm{ref}}/4=900$ MHz 的 loop 的 closed-loop 大小 $|T(f)|$。
 <b>continuous-time</b> 模型（灰）預測一個良性的響應，只帶輕微的 type-II zero-peaking；<b>discrete-time</b> 模型
 （玫瑰色）——同一個 loop，如今帶著半個樣本的延遲——在 crossover 處 peak 了<b>超過 15 dB</b>，一個瀕臨震盪的 loop。
@@ -245,7 +246,8 @@ CT 模型在這裡根本是<em>錯</em>的。在 $f_{\mathrm{ref}}/20$（readout
   （FIR 為 $L=0.90$，DTC 為 $1.50$）是比類比迴路所帶的<em>更長</em>的延遲。移除 ΔΣ 量化雜訊上限——FIR filter
   （Kong &amp; Razavi）抑制它，DTC（Tasca／Wu）抵消它——<b>在迴路／VCO 頻寬軸上買不到任何東西</b>：迴路在那裡從來
   就不是受量化限制，而是受延遲限制。那個抵消<em>真正</em>買到的是相位調變能力與輸入雜訊／spur 抑制，這正是為何這些
-  迴路仍贏得<a href="17-optimum-bandwidth.zh.html">最佳頻寬</a>雜訊表（67 fs）。而且沒有任何東西——在任何延遲下——
+  迴路真正的回報是在<a href="17-optimum-bandwidth.zh.html">最佳頻寬</a>雜訊軸上（67 fs——並列第四，落在校正型 ILCM
+  的 45.9 fs 之後，並非奪冠），而非這場延遲競賽。而且沒有任何東西——在任何延遲下——
   能超過 $f_{\mathrm{ref}}/3.5$：sampling theorem 是本頁每個數字之下的地板。（脫離迴路上限的唯一脫逃是附錄裡的
   two-point modulation，它根本不拓寬 <em>loop</em>——它加上一條第二、與 loop 無關、直入 VCO 的路徑。）</p>
 </div>
@@ -317,8 +319,10 @@ print(f"\nconv 3-dB point: {f[np.argmin(np.abs(20*np.log10(T)+3))]/1e6:.0f} MHz 
 </tbody></table></div>
 <p>把它對照 <a href="16-fixed-bandwidth.zh.html">第 16 頁</a> 與 <a href="17-optimum-bandwidth.zh.html">第 17
 頁</a> 的雜訊表，這兩條軸就鮮明地分開——有時還互換。<b>串接式 PLL 是這裡最寬的 divider 迴路</b>（它取樣最快），
-然而在固定頻寬雜訊軸上，它每樣本的小校正使它成為<em>最不</em>具壓制力者（$K=0.437$ 其實是最好的 VCO 數字，因為它
-取樣最快——但其最佳點的總 jitter 落在中下）。fractional-N 雙人組，最佳頻寬雜訊表的冠軍，在這裡卻是<em>中段到底部</em>：
+而這兩條軸依然分開：串接<em>同時</em>贏得固定頻寬 VCO 軸（$K=0.437$，全部十三種中最低 ⇒ $\sigma_{\mathrm{VCO}}=13.1$ fs
+——<a href="16-fixed-bandwidth.zh.html">第 16 頁</a>的冠軍），然而在<em>最佳頻寬</em>總 jitter 表上，它的中間級 jitter
+地板把它推到接近底部（$179$ fs，13 名中第 12）——每樣本最好的 VCO 壓制，而非最好的總 jitter。fractional-N 雙人組雖然
+掌握雜訊軸，卻在最佳頻寬表上只是<em>並列第四</em>（$\approx67$ fs），在這裡也是<em>中段到底部</em>：
 是延遲、而非量化，決定了它們的迴路寬度。injection 家族整個退出（沒有 divider 路徑）。最乾淨的一句話：<b>最大穩定頻寬
 是一場延遲競賽——最快、延遲最少的校正者勝出——而它與一個迴路在其操作點壓制雜訊的能力解耦。</b></p>
 
@@ -335,8 +339,8 @@ print(f"\nconv 3-dB point: {f[np.argmin(np.abs(20*np.log10(T)+3))]/1e6:.0f} MHz 
   <li><b>一個頻寬、兩條路徑：</b>reference-to-output 與 divider-control-to-output 轉移共用相同的 closed-loop
       poles（$\pm N\,T(s)$），因此這單一個頻寬也是你能多快透過 divider 字推動輸出的上限——也就是 modulation 頻寬。</li>
   <li><b>fractional-N 的重新框定：</b>移除 ΔΣ 量化上限（FIR 抑制、DTC 抵消）在迴路／VCO 頻寬軸上<em>買不到任何
-      東西</em>——迴路無論如何都受延遲限制。它的價值是 modulation 能力與輸入雜訊／spur 抑制，這正是為何這些迴路仍贏得
-      雜訊最佳值（第 17 頁），而非這道延遲階梯。</li>
+      東西</em>——迴路無論如何都受延遲限制。它的價值是 modulation 能力與輸入雜訊／spur 抑制，這正是為何這些迴路真正的
+      回報是在雜訊最佳值上有亮眼表現（並列第四，$\approx67$ fs，第 17 頁），而非這道延遲階梯。</li>
   <li><b>解耦：</b>MDLL、injpll 與 ILCM 以窄 loop 達到寬的 VCO 雜訊 corner，但都是 integer-$N$ 的 reset／injection
       機制——<b>根本沒有 divider-modulation 路徑</b>。優秀的倍頻器，而非調變器。</li>
   <li><b>那道牆：</b>沒有任何 PFD 迴路，在任何延遲下，能越過 $f_{\mathrm{ref}}/3.5$——sampling theorem（第 22 頁）。
@@ -451,10 +455,19 @@ modulation。</p>
   // Fig 21.A1 — two-point modulation: LP divider + HP direct-VCO = flat (appendix)
   (function () {
     var t = PLL.twoPointTF({}, 'conv');
+    // Render the two component paths with the SAME 2nd-order Butterworth shape the body
+    // figures use (PLL.modTF): |T|=1/sqrt(1+x^4) low-pass, |1-T| its power-complement.
+    // f3dB stays engine-driven; their power sum is still exactly flat (t.total = 0 dB).
+    var lp = [], hp = [], i;
+    for (i = 0; i < t.f.length; i++) {
+      var x2 = (t.f[i] / t.f3dB) * (t.f[i] / t.f3dB), x4 = x2 * x2;
+      lp.push(-10 * Math.log10(1 + x4));                 // |T| 2nd-order low-pass (matches modTF)
+      hp.push(10 * Math.log10(x4 / (1 + x4)));           // |1−T| power-complementary high-pass
+    }
     PLLCharts.plot('mbTwoPoint', [
-      { x: t.f, y: t.lp, name: 'divider path  |T|  (low-pass)', mode: 'lines',
+      { x: t.f, y: lp, name: 'divider path  |T|  (low-pass)', mode: 'lines',
         line: { color: C.conv, width: 2 } },
-      { x: t.f, y: t.hp, name: 'direct-VCO path  |1−T|  (high-pass)', mode: 'lines',
+      { x: t.f, y: hp, name: 'direct-VCO path  |1−T|  (high-pass)', mode: 'lines',
         line: { color: C.injpll, width: 2 } },
       { x: t.f, y: t.total, name: 'two-point sum  T+(1−T)=1  (flat)', mode: 'lines',
         line: { color: C.firfn, width: 3 } }
@@ -481,7 +494,7 @@ modulation。</p>
     });
   })();
 
-  // Fig 21.5 — phase margin the sampling eats: CT (flat) vs DT (eroded) vs fc/fref
+  // Fig 21.3 — phase margin the sampling eats: CT (flat) vs DT (eroded) vs fc/fref
   (function () {
     var st = PLL.loopStability({});
     var mk = function (r) { return st.ratio.reduce(function (best, v, i) { return Math.abs(v - r) < Math.abs(st.ratio[best] - r) ? i : best; }, 0); };
@@ -504,7 +517,7 @@ modulation。</p>
     });
   })();
 
-  // Fig 21.6 — same loop, CT model vs DT reality, at fc = f_ref/4 (the divergence)
+  // Fig 21.4 — same loop, CT model vs DT reality, at fc = f_ref/4 (the divergence)
   (function () {
     var b = PLL.loopBode({}, 1 / 4);
     PLLCharts.plot('mbCTDT', [

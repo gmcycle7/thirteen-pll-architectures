@@ -30,7 +30,7 @@ latency，並說明那份額外 delay 做了什麼：它是一份<em>隨頻率�
   <p style="margin:.2em 0 0"><b>迴路校正的是它片刻之前所量測的東西；那個片刻愈久遠，它就愈不穩定。</b>總迴路
   delay $T_d=T_{\mathrm{ref}}(0.5+L)$ 添上一份隨頻率無界增長的 excess phase lag $360^\circ f T_d$。把 crossover
   往上推，lag 便線性攀升，直到 phase margin 耗盡——closed loop 峰起、繼而振盪。一個裸 half-sample 迴路
-  （$L=0$）在 $f_{\mathrm{ref}}/4$ 撞上那道牆；一個背負 $L\!\approx\!1.5$ reference 週期 pipeline 的 digital
+  （$L=0$）在 $f_{\mathrm{ref}}/3.5$ 撞上那道牆；一個背負 $L\!\approx\!1.5$ reference 週期 pipeline 的 digital
   迴路，在約 $f_{\mathrm{ref}}/14$ 撞上它。與<a href="22-sampled-loop-limit.zh.html">第 22 頁</a>同一份物理，按
   latency 縮放。</p>
 </div>
@@ -116,15 +116,16 @@ $f_{\mathrm{ref}}/14$。latency 不改變上限的<em>種類</em>——它把它
 <div class="note">
   <span class="callout-t">範例計算 —— 各 latency 類別在何處築牆（$f_{\mathrm{ref}}=3.6$ GHz）</span>
   <ul style="margin:.2em 0 0">
-    <li><b>$L=0$（純取樣）：</b>牆在 $f_{\mathrm{ref}}/3.5\approx1.03$ GHz——第 22 頁的裸 half-sample 邊緣，
-        analog 迴路棲身於它附近。</li>
+    <li><b>$L=0$（純取樣）：</b>PM$=0$ 的<em>振盪</em>牆坐落在 $f_{\mathrm{ref}}/3.5\approx1.03$ GHz——第 22 頁的裸
+        half-sample 邊緣。退回到 $7^\circ$ 設計底線（即後面三個 bullet 與第 9 節所用的同一最大穩定 BW 慣例）給出
+        $f_{\mathrm{ref}}/4=\mathbf{900}$ MHz、$K=0.141\sqrt{14.4/0.90}=\mathbf{0.564}$——analog 迴路據以建構的裸取樣牆。</li>
     <li><b>$L=0.1$（analog conv/SSPLL）：</b>lag 斜率 $\times1.2$；最大穩定 BW $=(52-7)/(360\,T_d)=
         \mathbf{750}$ MHz $=f_{\mathrm{ref}}/4.8$——而 $K=0.141\sqrt{14.4/0.75}=\mathbf{0.618}$。</li>
     <li><b>$L=0.9$（FIR fractional-N）：</b>lag 斜率 $\times2.8$；最大穩定 BW $=\mathbf{321}$ MHz
         $=f_{\mathrm{ref}}/11$——$K=0.141\sqrt{14.4/0.321}=\mathbf{0.944}$。</li>
     <li><b>$L=1.5$（ADPLL / DTC）：</b>lag 斜率 $\times4$；最大穩定 BW $=\mathbf{225}$ MHz
-        $=f_{\mathrm{ref}}/16$——$K=0.141\sqrt{14.4/0.225}=\mathbf{1.128}$，比裸取樣牆所容許的 VCO 抑制
-        差 $1.8\times$。</li>
+        $=f_{\mathrm{ref}}/16$——$K=0.141\sqrt{14.4/0.225}=\mathbf{1.128}$，比裸取樣牆（$K=0.564$）所容許的 VCO 抑制
+        差 $2\times$。</li>
   </ul>
 </div>
 
@@ -160,7 +161,7 @@ VCO 相位雜訊，因為迴路再不能把它抑制到那麼遠），要嘛花�
   <li><b>縮短 pipeline：</b>單週期 TDC readout、組合邏輯（未 register）的 loop-filter 路徑、推測式 DCO 更新——
   每移除一個 register，就討回一片頻寬。</li>
   <li><b>phase prediction / feedforward：</b>估計相位<em>將會</em>在哪裡並提早施加校正，把 latency 抵消掉，
-  正如 two-point modulation（<a href="21-modulation-bandwidth.zh.html">第 21 頁</a>§5）徹底繞開迴路那般。
+  正如 two-point modulation（<a href="21-modulation-bandwidth.zh.html">第 21 頁</a>附錄）徹底繞開迴路那般。
   <a href="06-fpec.zh.html">FPEC</a>（$L=0$）是這個想法的 analog 極端——一份<em>不</em>攜帶任何迴路 latency 的
   feedforward 校正。</li>
   <li><b>cascade：</b>在 $f_{\mathrm{int}}=N_1 f_{\mathrm{ref}}$ 取樣那個快速內迴路，使同一個絕對 delay 成為

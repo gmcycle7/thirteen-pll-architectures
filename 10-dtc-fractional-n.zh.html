@@ -20,7 +20,8 @@
 quantization error，一個 digital-to-time converter（DTC）便能<b>在時域裡把那個誤差減掉</b>，在任何
 phase detector 看見它之前。Cancel，而不是 filter。但這裡有一個新的 latency 模型逼出的關鍵手法——也是
 這一頁的全部重點：消去 ΔΣ 雜訊對 VCO 軸<em>毫無</em>幫助。DTC 坐在一條<b>數位 pipeline</b> 上，所以
-迴路是 <b>latency-limited</b>（延遲 $L=1.50\,T_{\mathrm{REF}}$，是所有除頻迴路中最深的）；它的最大穩定
+迴路是 <b>latency-limited</b>（延遲 $L=1.50\,T_{\mathrm{REF}}$，是除頻迴路中最深的之一——與全數位 PLL
+打平，僅次於 $L=1.60$ 的 bang-bang PLL）；它的最大穩定
 頻寬只有 <b>225 MHz</b>，給出一個固定頻寬的 VCO 比值 $K=1.128$（$\sigma=33.9$ fs）——是中段班，而非它
 曾經看起來的並列最低。消去是一個<em>輸入雜訊</em>工具，不是迴路／VCO 工具。這兩個 fractional-N 迴路在
 VCO 軸上不再打平（firfn 0.944、dtcqnc 1.128）；它們只在<b>最佳頻寬</b>下打平（67.5 / 67.7 fs）。而握有
@@ -170,9 +171,9 @@ FIR PLL 的 67.5 打平。注意這個最佳的 122&nbsp;MHz 坐落於迴路的 
 
 <h2>5. 它在主公式中的位置——latency-limited，而非 f_REF/4</h2>
 <p>把實作剝掉，結果<em>不是</em>這一頁舊版所宣稱的那個寬敞轉角。消去 ΔΣ 雜訊掀掉了 ΔΣ 對頻寬的天花板
-——但它對<b>繞迴路一圈的延遲</b>毫無作用，而 DTC fractional-N PLL 是本站 pipeline 最深的<em>數位</em>
+——但它對<b>繞迴路一圈的延遲</b>毫無作用，而 DTC fractional-N PLL 是本站 pipeline 最深之一的<em>數位</em>
 迴路。每參考一次的取樣（一個半取樣延遲 $T_{\mathrm{REF}}/2$）加上 DTC + 相關 + 累加器 pipeline，給出
-總迴路延遲 $L=1.50\,T_{\mathrm{REF}}$——是十個除頻迴路中最大的。那個延遲加進過量的相位落後，隨頻寬上升
+總迴路延遲 $L=1.50\,T_{\mathrm{REF}}$——與全數位 PLL 打平，僅次於 bang-bang PLL 的 $L=1.60$。那個延遲加進過量的相位落後，隨頻寬上升
 侵蝕相位裕度，所以迴路只能被推到它的<b>latency-limited 最大穩定頻寬</b>（取樣半取樣見
 <a href="22-sampled-loop-limit.zh.html">第 22 章</a>，多出的 pipeline latency 如何侵蝕裕度見第 23 章）：</p>
 $$ T_d=T_{\mathrm{REF}}\!\left(\tfrac12+L\right)=\tfrac{1}{3.6\,\mathrm{GHz}}(0.5+1.50)=555.6\ \mathrm{ps},
@@ -193,8 +194,9 @@ fpec 0.564）。DTC fractional-N PLL 在固定頻寬的 VCO 比值上是<b>中�
   <span class="callout-t">算例 — $K_{\mathrm{dtcqnc}}$，latency-limited</span>
   <ul style="margin:.2em 0 0">
     <li><b>Latency-limited 轉角：</b>$T_d=T_{\mathrm{REF}}(0.5+1.50)=555.6$ ps，所以
-        $f_{c}=(52-7)/(360\cdot555.6\,\mathrm{ps})=\mathbf{225}$ <b>MHz</b>——最深的 pipeline
-        （$L=1.50$）給出除注入鎖定外最低的除頻迴路轉角。</li>
+        $f_{c}=(52-7)/(360\cdot555.6\,\mathrm{ps})=\mathbf{225}$ <b>MHz</b>——第二深的 pipeline
+        （$L=1.50$，與 ADPLL 打平）；只有 bang-bang PLL（$L=1.60$、214 MHz）有更低的除頻迴路轉角。
+        注入迴路（injpll/ilcm）坐得更低，但那是在一條不同的、非除頻的軸上。</li>
     <li><b>主公式：</b>$f_0/f_c=14.4\times10^9/225\times10^6=64$，所以
         $K=0.141\sqrt{64}=\mathbf{1.128}$，$\sigma=\mathbf{33.9}$ <b>fs</b>——緊跟在
         $K_{\mathrm{firfn}}=0.944$ 之後，兩者皆中段班。</li>
@@ -215,8 +217,10 @@ fpec 0.564）。DTC fractional-N PLL 在固定頻寬的 VCO 比值上是<b>中�
 latency-limited 轉角（dtcqnc 225 MHz、firfn 321 MHz）、以及同樣被抑制、位於 $f_{\mathrm{REF}}/2$
 附近的 ΔΣ 肩部——兩者都掀掉 ΔΣ 天花板，兩者隨後都被數位 pipeline latency 築牆。conventional 迴路
 （灰）在 2&nbsp;MHz 把頻譜交還給自由運行線（虛線），比 DTC 轉角窄了約 110×。
-菱形是位於 $f_{\mathrm{REF}}$ 偏移處的 −62-dBc DTC-INL fractional spur（對照 firfn 的 −60-dBc
-reference spur）。</p>
+菱形是 −62-dBc DTC-INL fractional spur，畫在 $f_{\mathrm{REF}}$ 偏移處（對照 firfn 的 −60-dBc
+reference spur）。<span style="color:var(--ink-dim)">物理上 DTC-INL 諧波坐落在<em>分數</em>偏移
+（$\alpha_{\mathrm{frac}}f_{\mathrm{REF}}$ 的倍數）；簡化的引擎模型只在 $f_{\mathrm{REF}}$ 放一個
+代表性標記，而非解析出完整的分數偏移梳狀譜。</span></p>
 
 <h2>6. 多少消去才夠</h2>
 <p>一如 FIR 的 rejection，引擎把 DTC 殘餘當作一個底層
@@ -244,7 +248,8 @@ pipeline-latency 稅</b>,把它們壓到遠低於類比迴路。完整順序（S
 fpec 0.564 &lt; afpll 0.592 &lt; conv = sspll 0.618 &lt; ospll 0.643 &lt; firfn 0.944 &lt; mdll 1.000 &lt;
 dtcqnc = adpll 1.128 &lt; bbpll 1.156 &lt; ilcm 1.257 &lt; injpll 1.777</b>。固定頻寬的 VCO 冠軍是
 <a href="14-cascaded.zh.html">cascaded fractional-N PLL</a>（0.437）——它在內部 $f_{\mathrm{int}}=N_1
-f_{\mathrm{REF}}$ 上以最少的延遲取樣,所以校正得最快。DTC 迴路,配上最深的 pipeline（$L=1.50$）,坐在慢
+f_{\mathrm{REF}}$ 上以最少的延遲取樣,所以校正得最快。DTC 迴路,配上最深之一的 pipeline（$L=1.50$，與
+adpll 打平；只有 bbpll 的 $L=1.60$ 更深）,坐在慢
 的那一端：消去在這裡買不到任何東西。</p>
 
 <div id="dtcK" class="chart"></div>
@@ -270,23 +275,24 @@ $$ f_{\mathrm{BW,opt}}=\sqrt{\frac{G_{\mathrm{DTC}}\,A}{B}}\approx120\ \mathrm{M
    \sigma_{\mathrm{total,min}}\approx\mathbf{67.7}\ \mathbf{fs}\ \text{(engine grid 122 MHz)}. $$
 <p>那個 67.7&nbsp;fs 就是 FIR PLL 的 67.5&nbsp;fs，差別僅在 DTC thermal 底層——這是引擎裡刻意安排的
 打平,因為<em>在最佳工作點上,這兩個 fractional-N 架構表現相同</em>：固定頻寬的 $K$ 差距（1.128 vs
-0.944）被洗掉了,因為兩者的最佳點都是受輸入雜訊、而非 VCO 限制。把各架構的最佳點並排
+0.944）被洗掉了,因為兩者的最佳點都坐在同一個受輸入雜訊平衡的頻寬（$\approx120$ MHz）——即標準的
+$\sqrt{AB}$ 極小值,VCO 項與輸入項相等,且都遠低於任一迴路的 latency 牆。把各架構的最佳點並排
 （<code>PLL.optimumBW</code>）；完整十三架構順序為 ilcm 45.9 &lt; injpll 59.4 &lt; mdll 64.3 &lt; firfn 67.5 ≈
 dtcqnc 67.7 &lt; ospll 111.5 &lt; adpll 123.4 &lt; sspll 132.7 &lt; fpec 138.8 &lt; afpll 146.8 &lt;
 bbpll 158.2 &lt; casc 179.1 &lt; conv 207.6 fs：</p>
 <div class="tablewrap"><table>
 <thead><tr><th>架構</th><th>$f_{\mathrm{BW,opt}}$（引擎）</th><th>$\sigma_{\mathrm{total,min}}$</th><th>最佳 BW 下的裁決</th></tr></thead>
 <tbody>
-<tr><td><span class="chip c-ilcm"></span>校正型 ILCM</td><td>1.8 MHz†</td><td><b>45.9 fs</b></td><td><span class="tag good">最佳</span></td></tr>
-<tr><td><span class="chip c-injpll"></span>Injection-Locked PLL</td><td>1.8 MHz†</td><td>59.4 fs</td><td><span class="tag good">第二好</span></td></tr>
-<tr><td><span class="chip c-mdll"></span>MDLL</td><td>1.8 MHz†</td><td>64.3 fs</td><td><span class="tag good">第三好</span></td></tr>
-<tr><td><span class="chip c-firfn"></span>FIR Fractional-N PLL</td><td>120 MHz</td><td>67.5 fs</td><td><span class="tag good">第四好</span></td></tr>
-<tr><td><span class="chip c-dtcqnc"></span>DTC Fractional-N PLL</td><td>122 MHz</td><td>67.7 fs</td><td><span class="tag good">第四好（打平）</span></td></tr>
-<tr><td><span class="chip c-ospll"></span>Reference-Oversampling PLL</td><td>42 MHz</td><td>111 fs</td><td><span class="tag mid">輸入側最佳</span></td></tr>
-<tr><td><span class="chip c-sspll"></span>SSPLL</td><td>29.5 MHz</td><td>132.6 fs</td><td><span class="tag mid">輸入側</span></td></tr>
-<tr><td><span class="chip c-fpec"></span>FPEC</td><td>5.5 MHz</td><td>138.8 fs</td><td><span class="tag mid">部分</span></td></tr>
-<tr><td><span class="chip c-afpll"></span>AFPLL</td><td>6.1 MHz</td><td>146.8 fs</td><td><span class="tag mid">部分</span></td></tr>
-<tr><td><span class="chip c-conv"></span>Conventional</td><td>11.6 MHz</td><td>207.6 fs</td><td><span class="tag bad">基準</span></td></tr>
+<tr><td><span class="chip c-ilcm"></span>校正型 ILCM</td><td><span id="ob_ilcm_bw">1.8</span> MHz†</td><td><b><span id="ob_ilcm_sig">45.9</span> fs</b></td><td><span class="tag good">最佳</span></td></tr>
+<tr><td><span class="chip c-injpll"></span>Injection-Locked PLL</td><td><span id="ob_injpll_bw">1.8</span> MHz†</td><td><span id="ob_injpll_sig">59.4</span> fs</td><td><span class="tag good">第二好</span></td></tr>
+<tr><td><span class="chip c-mdll"></span>MDLL</td><td><span id="ob_mdll_bw">1.8</span> MHz†</td><td><span id="ob_mdll_sig">64.3</span> fs</td><td><span class="tag good">第三好</span></td></tr>
+<tr><td><span class="chip c-firfn"></span>FIR Fractional-N PLL</td><td><span id="ob_firfn_bw">120</span> MHz</td><td><span id="ob_firfn_sig">67.5</span> fs</td><td><span class="tag good">第四好</span></td></tr>
+<tr><td><span class="chip c-dtcqnc"></span>DTC Fractional-N PLL</td><td><span id="ob_dtcqnc_bw">122</span> MHz</td><td><span id="ob_dtcqnc_sig">67.7</span> fs</td><td><span class="tag good">第四好（打平）</span></td></tr>
+<tr><td><span class="chip c-ospll"></span>Reference-Oversampling PLL</td><td><span id="ob_ospll_bw">42.6</span> MHz</td><td><span id="ob_ospll_sig">111.5</span> fs</td><td><span class="tag mid">輸入側最佳</span></td></tr>
+<tr><td><span class="chip c-sspll"></span>SSPLL</td><td><span id="ob_sspll_bw">30.4</span> MHz</td><td><span id="ob_sspll_sig">132.7</span> fs</td><td><span class="tag mid">輸入側</span></td></tr>
+<tr><td><span class="chip c-fpec"></span>FPEC</td><td><span id="ob_fpec_bw">5.4</span> MHz</td><td><span id="ob_fpec_sig">138.8</span> fs</td><td><span class="tag mid">部分</span></td></tr>
+<tr><td><span class="chip c-afpll"></span>AFPLL</td><td><span id="ob_afpll_bw">6.2</span> MHz</td><td><span id="ob_afpll_sig">146.8</span> fs</td><td><span class="tag mid">部分</span></td></tr>
+<tr><td><span class="chip c-conv"></span>Conventional</td><td><span id="ob_conv_bw">12.1</span> MHz</td><td><span id="ob_conv_sig">207.6</span> fs</td><td><span class="tag bad">基準</span></td></tr>
 </tbody></table></div>
 <p style="font-size:13px;color:var(--ink-dim);margin-top:-.6em">† MDLL 的重置、injection-locked PLL
 的拉動，以及校正型 ILCM 經倍頻器拓寬的注入，都<em>與迴路頻寬無關地</em>抑制 VCO 雜訊,所以它們的掃描沒有內部極小值——引擎停在格點的低端。</p>
@@ -347,8 +353,8 @@ noise 與 INL）——為了最後那幾 fs 多付出的複雜度。</li>
   <span class="callout-t">最終答案卡——DTC Fractional-N PLL（SPEC §11）</span>
   <ul style="margin:.3em 0 0">
   <li><b>固定 BW 的 VCO 比值：</b>$K_{\mathrm{dtcqnc}}=0.141\sqrt{f_0/f_{c}}\approx
-      \mathbf{1.128}$（33.9 fs）,在 latency-limited 轉角 $f_c=225$ MHz（最深的 pipeline,
-      $L=1.50\,T_{\mathrm{REF}}$）——是<b>中段班</b>,僅僅落在 firfn（0.944）之後,是 conventional
+      \mathbf{1.128}$（33.9 fs）,在 latency-limited 轉角 $f_c=225$ MHz（最深之一的 pipeline,
+      $L=1.50\,T_{\mathrm{REF}}$，與 adpll 打平，僅次於 bbpll 的 $L=1.60$）——是<b>中段班</b>,僅僅落在 firfn（0.944）之後,是 conventional
       的 1.83×；消去 ΔΣ 雜訊在 VCO 軸上買不到<em>任何東西</em>。</li>
   <li><b>最佳 BW 的總量：</b>$F_{\mathrm{dtcqnc}}=\sqrt{A/f_{\mathrm{BW}}
       +(B/G_{\mathrm{DTC}})f_{\mathrm{BW}}+(\sigma_{\Delta\Sigma}10^{-\mathrm{Cancel}/20})^2
@@ -512,6 +518,19 @@ noise 與 INL）——為了最後那幾 fs 多付出的複雜度。</li>
         "<div class='r'><b>" + (k / kf).toFixed(3) + "×</b><span>vs FIR fractional-N (K_firfn = " + kf.toFixed(3) + ") — both mid-pack, latency-limited</span></div>" +
         "<div class='r'><b>" + (opt.fBWopt / 1e6).toFixed(1) + " MHz / " + (opt.sigmaTotalMin * 1e15).toFixed(1) + " fs</b><span>optimum-BW point, PLL.optimumBW('dtcqnc') — see §8</span></div>";
     }
+  })();
+
+  // §8 optimum-BW table — fill f_BW,opt and σ_total,min cells from the engine so they cannot drift
+  (function () {
+    var tbl = ['ilcm', 'injpll', 'mdll', 'firfn', 'dtcqnc', 'ospll', 'sspll', 'fpec', 'afpll', 'conv'];
+    tbl.forEach(function (a) {
+      var ob = PLL.optimumBW(a, {});
+      var bwMHz = ob.fBWopt / 1e6;
+      var bwEl = document.getElementById('ob_' + a + '_bw');
+      var sgEl = document.getElementById('ob_' + a + '_sig');
+      if (bwEl) bwEl.textContent = bwMHz.toFixed(bwMHz >= 100 ? 0 : 1);
+      if (sgEl) sgEl.textContent = (ob.sigmaTotalMin * 1e15).toFixed(1);
+    });
   })();
 })();
 </script>

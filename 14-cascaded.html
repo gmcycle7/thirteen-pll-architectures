@@ -328,13 +328,13 @@ baseline and the architectures it sits among, all at their own engine optima
 <thead><tr><th>Architecture</th><th>$f_{\mathrm{BW,opt}}$ (engine)</th><th>$\sigma_{\mathrm{total,min}}$</th><th>verdict at optimum BW</th></tr></thead>
 <tbody>
 <tr><td><span class="chip c-ilcm"></span><b>Calibrated ILCM</b></td><td><b>1.8 MHz (floor)</b></td><td><b>45.9 fs</b></td><td><span class="tag good">champion</span></td></tr>
-<tr><td><span class="chip c-firfn"></span>FIR Fractional-N PLL</td><td>116.4 MHz</td><td>67.5 fs</td><td><span class="tag good">best class</span></td></tr>
-<tr><td><span class="chip c-dtcqnc"></span>DTC Fractional-N PLL</td><td>116.4 MHz</td><td>67.7 fs</td><td><span class="tag good">best class</span></td></tr>
-<tr><td><span class="chip c-ospll"></span>Reference-Oversampling PLL</td><td>41.8 MHz</td><td>111.5 fs</td><td><span class="tag good">input-side</span></td></tr>
-<tr><td><span class="chip c-adpll"></span>All-Digital PLL</td><td>33.2 MHz</td><td>123.4 fs</td><td><span class="tag mid">digital input-side</span></td></tr>
-<tr><td><span class="chip c-bbpll"></span>Bang-Bang PLL</td><td>20.8 MHz</td><td>158.2 fs</td><td><span class="tag mid">nonlinear input-side</span></td></tr>
-<tr><td><span class="chip c-casc"></span><b>Cascaded PLL</b></td><td><b>16.5 MHz</b></td><td><b>179.1 fs</b></td><td><span class="tag mid">modest at N=4</span></td></tr>
-<tr><td><span class="chip c-conv"></span>Conventional</td><td>11.6 MHz</td><td>207.6 fs</td><td><span class="tag bad">baseline</span></td></tr>
+<tr><td><span class="chip c-firfn"></span>FIR Fractional-N PLL</td><td><span id="optBWfirfn">120.1 MHz</span></td><td>67.5 fs</td><td><span class="tag good">best class</span></td></tr>
+<tr><td><span class="chip c-dtcqnc"></span>DTC Fractional-N PLL</td><td><span id="optBWdtcqnc">122.1 MHz</span></td><td>67.7 fs</td><td><span class="tag good">best class</span></td></tr>
+<tr><td><span class="chip c-ospll"></span>Reference-Oversampling PLL</td><td><span id="optBWospll">42.6 MHz</span></td><td>111.5 fs</td><td><span class="tag good">input-side</span></td></tr>
+<tr><td><span class="chip c-adpll"></span>All-Digital PLL</td><td><span id="optBWadpll">33.8 MHz</span></td><td>123.4 fs</td><td><span class="tag mid">digital input-side</span></td></tr>
+<tr><td><span class="chip c-bbpll"></span>Bang-Bang PLL</td><td><span id="optBWbbpll">20.2 MHz</span></td><td>158.2 fs</td><td><span class="tag mid">nonlinear input-side</span></td></tr>
+<tr><td><span class="chip c-casc"></span><b>Cascaded PLL</b></td><td><b><span id="optBWcasc">16.5 MHz</span></b></td><td><b>179.1 fs</b></td><td><span class="tag mid">modest at N=4</span></td></tr>
+<tr><td><span class="chip c-conv"></span>Conventional</td><td><span id="optBWconv">12.1 MHz</span></td><td>207.6 fs</td><td><span class="tag bad">baseline</span></td></tr>
 </tbody></table></div>
 <p style="font-size:13px;color:var(--ink-dim);margin-top:-.6em">The full thirteen-architecture optimum
 ranking lives on <a href="17-optimum-bandwidth.html">Page 17</a>; the cascade's 179&nbsp;fs places it
@@ -366,7 +366,7 @@ $G_{\mathrm{casc}}=2$) cross at the cascade optimum — minimum 179.1&nbsp;fs at
 marker). The horizontal dotted line is the 40-fs intermediate-stage floor that the cascade's total
 cannot dip below; the orange dashed vertical marks the stage-2 corner $f_c=1500$ MHz (the output stage's
 max stable bandwidth), far to the right of the interior optimum. The conventional total (grey dashed)
-bottoms out higher (207.6&nbsp;fs at 11.6&nbsp;MHz). Both axes log.</p>
+bottoms out higher (207.6&nbsp;fs at <span id="capConvBW">12.1&nbsp;MHz</span>). Both axes log.</p>
 
 <h2>7. Standing among the thirteen — fixed bandwidth</h2>
 <p>At the canonical fixed comparison (each loop run at its own <b>maximum stable bandwidth</b>), the
@@ -510,6 +510,15 @@ full-rate-sampling variants onto these thirteen and asks what the master formula
   var capSingle = PLL.fcArch('conv', {});       // 750 MHz single-stage max stable BW (samples at T_ref)
   var fBW = P.fBW;                              // 2 MHz canonical loop
   function lg(v) { return Math.log10(v); }      // log-axis shapes/annotations take log10 coords
+
+  // §6 optimum-BW table + Fig 14.3 caption: fill f_BW,opt cells live from PLL.optimumBW
+  // so the grid values can never drift from the engine sweep. σ column stays literal.
+  ['firfn', 'dtcqnc', 'ospll', 'adpll', 'bbpll', 'casc', 'conv'].forEach(function (a) {
+    var el = document.getElementById('optBW' + a);
+    if (el) el.textContent = (PLL.optimumBW(a, {}).fBWopt / 1e6).toFixed(1) + ' MHz';
+  });
+  var capConvBW = document.getElementById('capConvBW');
+  if (capConvBW) capConvBW.innerHTML = (PLL.optimumBW('conv', {}).fBWopt / 1e6).toFixed(1) + ' MHz';
 
   // Fig 14.1 — the raised VCO-suppression corner: casc vs conv vs free-running
   (function () {

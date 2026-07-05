@@ -31,8 +31,9 @@ $K_{\mathrm{conv}}=0.141\sqrt{f_0/f_c}$，其中有效的 VCO 抑制轉折頻率
   <p style="margin:.2em 0 0">$f_0 = 14.4\ \mathrm{GHz}$、$f_{\mathrm{ref}} = 3.6\ \mathrm{GHz}$、
   $N = f_0/f_{\mathrm{ref}} = 4$、$\sigma_{\mathrm{VCO,c2c}} = 30\ \mathrm{fs}$。
   <strong>本頁出現兩個頻寬，切勿混淆。</strong>迴路的<em>操作</em>頻寬
-  $f_{\mathrm{BW,op}} \approx 2\ \mathrm{MHz}$ 是輸入雜訊的最佳點——總抖動在此最小化
-  （<a href="17-optimum-bandwidth.zh.html">第 17 頁</a>）。而<em>最大穩定</em>頻寬
+  $f_{\mathrm{BW,op}} \approx 2\ \mathrm{MHz}$ 是傳統設計點——為壓低參考 spur 與所容許的輸入雜訊而選的
+  幾 MHz 頻寬，刻意設在真正的總抖動最小點（$\approx 12\ \mathrm{MHz}$，§4／
+  <a href="17-optimum-bandwidth.zh.html">第 17 頁</a>）<em>之下</em>。而<em>最大穩定</em>頻寬
   $f_c = 750\ \mathrm{MHz}$ 是迴路延遲所限的上限，由取樣＋類比延遲決定（§4）；它正是報出標題
   VCO 抑制值 $K_{\mathrm{conv}}=0.618$ 的那個轉折頻率。下面會反覆用到的導出常數：
   $T_{\mathrm{vco}} = 1/f_0 = 69.4\ \mathrm{ps}$、$T_{\mathrm{ref}} = 1/f_{\mathrm{ref}} = 277.8\ \mathrm{ps}$、
@@ -146,8 +147,9 @@ VCO 抑制轉折頻率以下，高通將 VCO 的 $1/f^2$ 軌跡截斷至被抑�
 （即被抬高 $20\log_{10}N = 12.0\ \mathrm{dB}$ 的輸入側雜訊）；在其之上輸出重新回到自由運行線。
 虛線標記即該轉折頻率 $f_{c,\mathrm{conv}}$，引擎將它置於迴路的<em>延遲所限最大穩定頻寬</em>
 $750\ \mathrm{MHz}$——即傳統迴路能穩定抑制 VCO 抖動的最快頻寬；標題值 $K_{\mathrm{conv}}=0.618$
-就是在這裡量得的。（你實際操作的 $\approx 2\ \mathrm{MHz}$ 點是輸入雜訊最佳點，而非這個穩定性
-轉折——見 §4 與<a href="17-optimum-bandwidth.zh.html">第 17 頁</a>。）</p>
+就是在這裡量得的。（你實際操作的 $\approx 2\ \mathrm{MHz}$ 點是傳統設計頻寬——為壓低 spur 與所容許的
+輸入雜訊而選，設在這個穩定性轉折與 $\approx 12\ \mathrm{MHz}$ 總抖動最小點<em>之下</em>——見 §4
+與<a href="17-optimum-bandwidth.zh.html">第 17 頁</a>。）</p>
 
 <p>自由運行軌跡由第 2 頁的擴散模型釘住：
 $S_{\phi,\mathrm{VCO}}(f) = (2\pi f_0)^2 D/(2\pi f)^2$，其中 $D=\tfrac12\sigma_{\mathrm{VCO,c2c}}^2 f_0$。
@@ -327,7 +329,8 @@ VCO 抑制值。</p>
     $2\ \mathrm{MHz}$ 下釘住 $\sigma_{\mathrm{in}}=60\ \mathrm{fs}$，並令其按 $\sqrt{f_{\mathrm{BW}}}$
     縮放。它增長得很快：在 $\approx12\ \mathrm{MHz}$ 的最佳點，它已等於 VCO 項（各 $146.8\ \mathrm{fs}$），
     而在 $750\text{-MHz}$ 穩定牆處，它會是毀滅性的 $60\sqrt{375}\approx1162\ \mathrm{fs}$，而 VCO 殘餘
-    僅 $18.5\ \mathrm{fs}$。所以迴路被操作在幾 MHz 處，總抖動在那裡最小化——<em>而非</em>在穩定上限。
+    僅 $18.5\ \mathrm{fs}$。所以迴路被操作在幾 MHz 處——在 $\approx12\ \mathrm{MHz}$ 的總抖動最小點<em>之下</em>、
+    也遠<em>低於</em>穩定上限——是為壓低 spur 與所容許的輸入雜訊而選。
     超過最佳點之後總和會再次上升（<a href="17-optimum-bandwidth.zh.html">第 17 頁</a>）。這就是為什麼
     操作頻寬（~2 MHz）與決定標題 $K$ 的轉折頻率（750 MHz）是兩個不同的數字。</li>
     <li><strong>穩定性／延遲——絕對上限。</strong>即使輸入雜訊為零，迴路也無法越過
@@ -390,8 +393,8 @@ $F_{\mathrm{conv}}=\sqrt2(AB)^{1/4}$ 是傳統迴路所能達到的最佳總抖�
   $$ f_{\mathrm{BW,opt}}=\sqrt{A/B}=\sqrt{1.43\times10^{14}}\ \mathrm{Hz} \approx 11.97\ \mathrm{MHz},\qquad
      \sigma_{\mathrm{total,min}}=\sqrt2\,(AB)^{1/4}=\sqrt2\times146.8\ \mathrm{fs} = 207.6\ \mathrm{fs}, $$
   此時 VCO 項與輸入項相等，各為 $146.8\ \mathrm{fs}$。引擎的網格搜尋
-  <code>PLL.optimumBW('conv',{})</code> 回傳 $11.6\ \mathrm{MHz}$／$207.6\ \mathrm{fs}$——頻寬與
-  解析值相差不到 3%，最小值相同，因為這個最佳點很平坦（把 $f_{\mathrm{BW,opt}}$ 偏離
+  <code>PLL.optimumBW('conv',{})</code> 回傳 $12.14\ \mathrm{MHz}$／$207.6\ \mathrm{fs}$——頻寬與
+  解析值相差不到 1.5%（略高於解析值），最小值相同，因為這個最佳點很平坦（把 $f_{\mathrm{BW,opt}}$ 偏離
   $2\times$ 只讓 $\sigma$ 多付 12%）。作為參考，在較窄的 $f_{\mathrm{BW}}=2\ \mathrm{MHz}$ 下，光是 VCO
   殘餘就是 $0.141\sqrt{f_0/2\,\mathrm{MHz}}\cdot30 = 359\ \mathrm{fs}$，總和 $\sqrt{359^2+60^2}=364\ \mathrm{fs}$
   ——VCO 主導且遠高於最佳點，這正是你為何要加寬到 $\approx12\ \mathrm{MHz}$。注意這個 $359\ \mathrm{fs}$ 是
@@ -535,7 +538,7 @@ print(f"at wall  : fBW = {fc_max/1e6:.0f} MHz, vco = {np.sqrt(A/fc_max)*1e15:5.1
     },
     {
       x: [P.fBW], y: [PLL.C_HP * Math.sqrt(P.f0 / P.fBW)], mode: 'markers',
-      name: 'operating BW ≈ ' + (P.fBW / 1e6) + ' MHz (input-noise optimum, not the K corner)',
+      name: 'operating BW ≈ ' + (P.fBW / 1e6) + ' MHz (design point, below the ~12 MHz optimum, not the K corner)',
       marker: { color: PLLCharts.DIM, size: 8, symbol: 'circle-open', line: { width: 1.6 } }
     },
     {

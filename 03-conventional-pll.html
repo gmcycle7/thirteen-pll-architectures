@@ -33,8 +33,10 @@ actually operate it; that operating point is set by <em>input</em> noise, not lo
   <p style="margin:.2em 0 0">$f_0 = 14.4\ \mathrm{GHz}$, $f_{\mathrm{ref}} = 3.6\ \mathrm{GHz}$,
   $N = f_0/f_{\mathrm{ref}} = 4$, $\sigma_{\mathrm{VCO,c2c}} = 30\ \mathrm{fs}$.
   <strong>Two bandwidths appear on this page and must not be confused.</strong> The loop's
-  <em>operating</em> bandwidth $f_{\mathrm{BW,op}} \approx 2\ \mathrm{MHz}$ is the input-noise optimum
-  — where total jitter is minimized (<a href="17-optimum-bandwidth.html">Page 17</a>). The
+  <em>operating</em> bandwidth $f_{\mathrm{BW,op}} \approx 2\ \mathrm{MHz}$ is the conventional design
+  point — a few-MHz bandwidth chosen to hold down reference spurs and admitted input noise, deliberately
+  set <em>below</em> the true total-jitter minimum ($\approx 12\ \mathrm{MHz}$, §4 /
+  <a href="17-optimum-bandwidth.html">Page 17</a>). The
   <em>maximum stable</em> bandwidth $f_c = 750\ \mathrm{MHz}$ is the loop's latency-limited ceiling,
   set by sampling + analog delay (§4); it is the corner at which the headline VCO-suppression
   $K_{\mathrm{conv}}=0.618$ is quoted. Derived constants used repeatedly below:
@@ -155,8 +157,9 @@ suppressed in-band floor (the input-side noise, raised by $20\log_{10}N = 12.0\ 
 output rejoins the free-running line. The dotted marker is that corner $f_{c,\mathrm{conv}}$, which the
 engine places at the loop's <em>latency-limited maximum stable bandwidth</em> $750\ \mathrm{MHz}$ — the
 fastest the conventional loop can stably suppress VCO jitter; the headline $K_{\mathrm{conv}}=0.618$ is
-measured there. (The $\approx 2\ \mathrm{MHz}$ point you actually operate at is the input-noise optimum,
-not this stability corner — see §4 and <a href="17-optimum-bandwidth.html">Page 17</a>.)</p>
+measured there. (The $\approx 2\ \mathrm{MHz}$ point you actually operate at is the conventional design
+bandwidth — chosen to hold down spurs and admitted input noise, set below both this stability corner and
+the $\approx 12\ \mathrm{MHz}$ total-jitter minimum — see §4 and <a href="17-optimum-bandwidth.html">Page 17</a>.)</p>
 
 <p>The free-running trace is pinned by Page 2's diffusion model,
 $S_{\phi,\mathrm{VCO}}(f) = (2\pi f_0)^2 D/(2\pi f)^2$ with $D=\tfrac12\sigma_{\mathrm{VCO,c2c}}^2 f_0$.
@@ -350,8 +353,9 @@ suppression at this maximum stable corner.</p>
     at $2\ \mathrm{MHz}$ and scales it as $\sqrt{f_{\mathrm{BW}}}$. It grows fast: by the optimum at
     $\approx12\ \mathrm{MHz}$ it already equals the VCO term ($146.8\ \mathrm{fs}$ each), and at the
     $750\text{-MHz}$ stability wall it would be a ruinous $60\sqrt{375}\approx1162\ \mathrm{fs}$ while the
-    VCO residual sits at a superb $18.5\ \mathrm{fs}$. So the loop is operated at a few MHz, where total
-    jitter is minimized — <em>not</em> at the stability ceiling. Past the optimum the total rises again
+    VCO residual sits at a superb $18.5\ \mathrm{fs}$. So the loop is operated at a few MHz — below the
+    total-jitter minimum at $\approx12\ \mathrm{MHz}$, and far <em>below</em> the stability ceiling — chosen
+    to hold down spurs and admitted input noise. Past the optimum the total rises again
     (<a href="17-optimum-bandwidth.html">Page 17</a>). This is why the operating BW (~2 MHz) and the
     corner that sets the headline $K$ (750 MHz) are two different numbers.</li>
     <li><strong>Stability / latency — the absolute ceiling.</strong> Even if input noise were zero, the
@@ -419,8 +423,8 @@ masters.</p>
   $$ f_{\mathrm{BW,opt}}=\sqrt{A/B}=\sqrt{1.43\times10^{14}}\ \mathrm{Hz} \approx 11.97\ \mathrm{MHz},\qquad
      \sigma_{\mathrm{total,min}}=\sqrt2\,(AB)^{1/4}=\sqrt2\times146.8\ \mathrm{fs} = 207.6\ \mathrm{fs}, $$
   with the VCO and input terms equal at $146.8\ \mathrm{fs}$ each. The engine's grid search,
-  <code>PLL.optimumBW('conv',{})</code>, returns $11.6\ \mathrm{MHz}$ / $207.6\ \mathrm{fs}$ — within
-  3% of the analytic bandwidth at the same minimum, because the optimum is flat (missing
+  <code>PLL.optimumBW('conv',{})</code>, returns $12.14\ \mathrm{MHz}$ / $207.6\ \mathrm{fs}$ — within
+  1.5% of (just above) the analytic bandwidth at the same minimum, because the optimum is flat (missing
   $f_{\mathrm{BW,opt}}$ by $2\times$ costs only 12% in $\sigma$). For reference, at a narrow
   $f_{\mathrm{BW}}=2\ \mathrm{MHz}$ the VCO residual alone is $0.141\sqrt{f_0/2\,\mathrm{MHz}}\cdot30 =
   359\ \mathrm{fs}$ and the total $\sqrt{359^2+60^2}=364\ \mathrm{fs}$ — VCO-dominated and well above the
@@ -572,7 +576,7 @@ this page's engine lives in the <a href="20-appendix.html">appendix</a>.</p>
     },
     {
       x: [P.fBW], y: [PLL.C_HP * Math.sqrt(P.f0 / P.fBW)], mode: 'markers',
-      name: 'operating BW ≈ ' + (P.fBW / 1e6) + ' MHz (input-noise optimum, not the K corner)',
+      name: 'operating BW ≈ ' + (P.fBW / 1e6) + ' MHz (design point, below the ~12 MHz optimum, not the K corner)',
       marker: { color: PLLCharts.DIM, size: 8, symbol: 'circle-open', line: { width: 1.6 } }
     },
     {

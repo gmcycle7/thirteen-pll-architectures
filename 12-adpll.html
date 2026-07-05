@@ -367,11 +367,11 @@ won on the input axis.</p>
   SSPLL ($G_{ss}=6$): $f_{\mathrm{BW,opt}}=\sqrt6\times11.97=29.3$ MHz,&ensp;
   $\sigma_{\mathrm{total,min}}=6^{-1/4}\times207.6=132.6$ fs.<br>
   <b>ADPLL ($G_{\mathrm{ADPLL}}=8$):</b>
-  $f_{\mathrm{BW,opt}}=\sqrt{8}\times11.97=33.9$ MHz (engine grid $33.2$ MHz),&ensp;
+  $f_{\mathrm{BW,opt}}=\sqrt{8}\times11.97=33.9$ MHz (engine grid $33.8$ MHz),&ensp;
   $\sigma_{\mathrm{total,min}}=8^{-1/4}\times207.6=0.595\times207.6=123.4$ fs.<br>
   Against the SSPLL: $\sqrt{8/6}=1.15\times$ more bandwidth and $(6/8)^{1/4}=0.931\times$ the minimum
   jitter ($132.6\to123.4$ fs). The engine confirms: <code>PLL.optimumBW('adpll',{})</code> $=123.4$ fs
-  at $33.2$ MHz, with the VCO and input terms each $\approx87$ fs — equal, as the geometric-mean optimum
+  at $33.8$ MHz, with the VCO and input terms each $\approx87$ fs — equal, as the geometric-mean optimum
   demands.</p>
 </div>
 
@@ -383,7 +383,7 @@ oversampling loop, with its minimum pushed right of the SSPLL's and below it.</p
 Solid totals from <code>PLL.totalJitterCurve</code> for <code>'adpll'</code>, <code>'sspll'</code>,
 <code>'conv'</code>; the shared falling VCO term and the rising input terms shown faint. Dotted
 verticals mark each $f_{\mathrm{BW,opt}}$ from <code>PLL.optimumBW</code>. The ADPLL pushes the optimum
-from $\approx29.5$ MHz (SSPLL) out to $\approx33.2$ MHz and drops the minimum total jitter from
+from $\approx30.4$ MHz (SSPLL) out to $\approx33.8$ MHz and drops the minimum total jitter from
 $132.6$ fs to $123.4$ fs — the bigger input divisor $G_{\mathrm{ADPLL}}=8$ vs the SSPLL's $G_{ss}=6$ —
 while the conventional loop sits highest at $207.6$ fs. x-axis log.</p>
 
@@ -489,13 +489,13 @@ rate, the lock range, or $f_{\mathrm{REF}}/4$.</p>
 <tr><td><span class="chip c-ilcm"></span>Calibrated ILCM</td><td>$1.8$ MHz†</td><td><b>$45.9$ fs</b></td><td><span class="tag good">best (direct-VCO champion)</span></td></tr>
 <tr><td><span class="chip c-injpll"></span>Injection-Locked PLL</td><td>$1.8$ MHz†</td><td>$59.4$ fs</td><td><span class="tag good">2nd</span></td></tr>
 <tr><td><span class="chip c-mdll"></span>MDLL</td><td>$1.8$ MHz†</td><td>$64.3$ fs</td><td><span class="tag good">direct-VCO</span></td></tr>
-<tr><td><span class="chip c-firfn"></span>FIR Fractional-N PLL</td><td>$116$ MHz</td><td>$67.5$ fs</td><td><span class="tag good">direct-VCO</span></td></tr>
-<tr><td><span class="chip c-dtcqnc"></span>DTC Fractional-N PLL</td><td>$116$ MHz</td><td>$67.7$ fs</td><td><span class="tag good">direct-VCO</span></td></tr>
-<tr><td><span class="chip c-ospll"></span>Reference-Oversampling PLL</td><td>$41.8$ MHz</td><td>$111.5$ fs</td><td><span class="tag mid">best input-side</span></td></tr>
-<tr><td><span class="chip c-adpll"></span><b>All-Digital PLL</b></td><td>$33.2$ MHz</td><td><b>$123.4$ fs</b></td><td><span class="tag mid">input-side, beats sspll</span></td></tr>
-<tr><td><span class="chip c-sspll"></span>SSPLL</td><td>$29.5$ MHz</td><td>$132.6$ fs</td><td><span class="tag mid">input-side</span></td></tr>
-<tr><td><span class="chip c-bbpll"></span>Bang-Bang PLL</td><td>$20.8$ MHz</td><td>$158.2$ fs</td><td><span class="tag mid">input-side (nonlinear)</span></td></tr>
-<tr><td><span class="chip c-conv"></span>Conventional</td><td>$11.6$ MHz</td><td>$207.6$ fs</td><td><span class="tag bad">baseline</span></td></tr>
+<tr><td><span class="chip c-firfn"></span>FIR Fractional-N PLL</td><td>$120$ MHz</td><td>$67.5$ fs</td><td><span class="tag good">direct-VCO</span></td></tr>
+<tr><td><span class="chip c-dtcqnc"></span>DTC Fractional-N PLL</td><td>$122$ MHz</td><td>$67.7$ fs</td><td><span class="tag good">direct-VCO</span></td></tr>
+<tr><td><span class="chip c-ospll"></span>Reference-Oversampling PLL</td><td>$42.6$ MHz</td><td>$111.5$ fs</td><td><span class="tag mid">best input-side</span></td></tr>
+<tr><td><span class="chip c-adpll"></span><b>All-Digital PLL</b></td><td>$33.8$ MHz</td><td><b>$123.4$ fs</b></td><td><span class="tag mid">input-side, beats sspll</span></td></tr>
+<tr><td><span class="chip c-sspll"></span>SSPLL</td><td>$30.4$ MHz</td><td>$132.6$ fs</td><td><span class="tag mid">input-side</span></td></tr>
+<tr><td><span class="chip c-bbpll"></span>Bang-Bang PLL</td><td>$20.2$ MHz</td><td>$158.2$ fs</td><td><span class="tag mid">input-side (nonlinear)</span></td></tr>
+<tr><td><span class="chip c-conv"></span>Conventional</td><td>$12.1$ MHz</td><td>$207.6$ fs</td><td><span class="tag bad">baseline</span></td></tr>
 </tbody>
 </table>
 </div>
@@ -524,7 +524,7 @@ no interior minimum — the engine parks at the grid's low edge.</p>
   low-latency analog loops, because the digital pipeline latency ($L=1.50\,T_{\mathrm{ref}}$) caps the
   stable bandwidth. The ADPLL is <em>not</em> a direct VCO-noise suppressor.</li>
   <li><b>$F$ at optimum BW:</b> $\sqrt2(AB/G_{\mathrm{ADPLL}})^{1/4}\approx\mathbf{123.4}$ fs at
-  $f_{\mathrm{BW,opt}}\approx33.2$ MHz — input coefficient cut by $G_{\mathrm{ADPLL}}=8$, beating the
+  $f_{\mathrm{BW,opt}}\approx33.8$ MHz — input coefficient cut by $G_{\mathrm{ADPLL}}=8$, beating the
   SSPLL ($132.6$ fs); still behind the oversampling loop ($111.5$ fs) and every direct-VCO
   architecture.</li>
   <li><b>Mechanism:</b> <span class="tag mid">input-side reduction only</span> — the
@@ -544,7 +544,7 @@ VCO-suppression axis, actually <em>pays</em> a digital pipeline-latency tax: at 
 maximum stable bandwidth $f_c=225$ MHz, $K_{\mathrm{adpll}}=1.128$, $\sigma=33.9$ fs — mid-pack, tied
 with the DTC fractional-N loop. Its win is the
 input-side noise-source swap — charge-pump-current noise out, TDC quantization noise in — which a fine
-TDC pushes to $G_{\mathrm{ADPLL}}=8$, relocating the optimum to $33.2$ MHz / $123.4$ fs and beating the
+TDC pushes to $G_{\mathrm{ADPLL}}=8$, relocating the optimum to $33.8$ MHz / $123.4$ fs and beating the
 SSPLL. Its lasting importance is as the digital platform that natively hosts the
 <a href="10-dtc-fractional-n.html">DTC fractional-N PLL</a>. Compare it directly with its VCO-axis twin,
 the <a href="03-conventional-pll.html">conventional PLL</a>, see it ranked at

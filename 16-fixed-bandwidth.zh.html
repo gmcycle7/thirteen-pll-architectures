@@ -155,7 +155,7 @@ $f_{\mathrm{int}}=N_1 f_{\mathrm{ref}}$ 取樣，所以它的 $T_{\mathrm{ref}}$
 根本不是取樣式除頻迴路 —— 它們每個參考／注入邊緣都直接校正，所以設定其轉角的是「每 $N$ 個週期一次」的機制、
 而不是取樣牆：MDLL 的重置速率 $f_{\mathrm{ref}}=3.6$ GHz、注入鎖定 PLL 的 lock range $f_L=90.7$ MHz，以及校正型
 ILCM 經倍頻器拓寬的 lock range $2f_L=181$ MHz（參考倍頻器在 $2f_{\mathrm{ref}}$ 處注入，所以校正落點的頻率加倍，
-轉角比一般注入寬 $\sqrt2$ 倍）。這三種需要各自的推導（見下一節），因為每 $N$ 個週期才校正一次並不是連續的高通。</p>
+轉角比一般注入寬 $2\times$，因而 $K$ 下降 $\sqrt2$，因為 $K\propto1/\sqrt{f_c}$）。這三種需要各自的推導（見下一節），因為每 $N$ 個週期才校正一次並不是連續的高通。</p>
 
 <div class="tablewrap"><table>
 <thead><tr><th>架構</th><th>額外延遲 $L$（$T_{\mathrm{ref}}$）</th><th>VCO 雜訊轉角 $f_{c,\mathrm{arch}}$</th><th>$K_{\mathrm{arch}}$ 形式</th></tr></thead>
@@ -192,7 +192,7 @@ DCO／DTC 更新，全部由時脈驅動）帶 $L=1.50$ → 225 MHz；DTC 抵消
 數位管線最長（$L=1.60$）→ 214 MHz，是這裡最慢的迴路（Da Dalt 2005）。<b>MDLL：</b>多工器每 $N$ 個週期把乾淨的
 參考邊緣換進環內一次 —— 以速率 $f_{\mathrm{ref}}=3.6$ GHz 進行的硬相位重置，根本沒有迴路取樣牆。<b>InjPLL：</b>
 次諧波注入每 $N$ 個週期把 VCO 相位往參考拉一次，把 VCO 雜訊抑制到 lock range $f_L=90.7$ MHz；除頻迴路只做緩慢的頻率追蹤。
-<b>ILCM：</b>同一個注入機制，但參考倍頻器在 $2f_{\mathrm{ref}}$ 處注入，把轉角拓寬到 $2f_L=181$ MHz，比一般注入再寬 $\sqrt2$ 倍。</p>
+<b>ILCM：</b>同一個注入機制，但參考倍頻器在 $2f_{\mathrm{ref}}$ 處注入，把轉角拓寬到 $2f_L=181$ MHz，比一般注入再寬 $2\times$。</p>
 
 <div class="warnbox">
   <span class="callout-t">MDLL 的轉角不是讓你套用 $c=0.141$ 的許可證</span>
@@ -225,7 +225,8 @@ $$ \omega_L = \frac{\omega_0}{2Q}\,
   <span class="callout-t">論文依據 — Lee &amp; Wang, JSSC 2009</span>
   $Q=10$ 與 $I_{\mathrm{inj}}/I_{\mathrm{osc}}=0.5$ 是論文校準過的數值，不是自由參數：
   在論文 chip-A 的設計點（20-GHz VCO、$N=20$、1-GHz 參考）下，式 (7) 以這組數值預測
-  ≈25 MHz，與 chip-A 實測的 lock range 吻合。我們的標準操作點只改了 $f_0$ 與 $N$。
+  ≈25 MHz，這是論文用來錨定 $Q$ 與 $I_{\mathrm{inj}}/I_{\mathrm{osc}}$ 的式 (7)（過度簡化模型）值；
+  chip-A 實際掃頻實測的 lock range 小 3–5 倍（約 5–8 MHz）。我們的標準操作點只改了 $f_0$ 與 $N$。
   $f_L=90.7$ MHz 伴隨兩個警語：論文發現實測 lock range 比式 (7) 的預測低 3–5 倍
   （基板牽引、內部雜訊、溫度漂移），所以 90.7 MHz 要當作樂觀值來讀；而且
   $f_L\propto1/N$ 意味著單級高 $N$ 設計會縮小自己的轉角 —— 這正是論文以級聯讓每級
@@ -468,7 +469,7 @@ MDLL 在 1.00。唯一的移動者是注入鎖定 PLL，持平於 1.78 直到右
 <tr><td><span class="chip c-dtcqnc"></span><b>DTC 分數-N PLL</b></td><td>高通，轉角 225 MHz（$L=1.50$，數位管線）</td><td><span class="tag good">1.128</span></td><td>數位管線（TDC + DLF + DTC 更新）限制其牆；DTC 抵消純在輸入端</td><td>DTC INL → fractional spurs、DTC 熱雜訊、需要背景增益校準</td></tr>
 <tr><td><span class="chip c-adpll"></span><b>全數位 PLL</b></td><td>高通，轉角 225 MHz（$L=1.50$，數位管線）</td><td><span class="tag good">1.128</span></td><td>與 DTC 相同的數位管線延遲；CP→TDC 量化置換純在輸入端</td><td>TDC 量化／解析度；DCO bang；參考突波</td></tr>
 <tr><td><span class="chip c-bbpll"></span><b>Bang-Bang PLL</b></td><td>高通，轉角 214 MHz（$L=1.60$，最長管線）</td><td><span class="tag good">1.156</span></td><td>這裡最長的數位管線 → 最低的穩定轉角；1-bit-PD 增益在輸入端且非線性</td><td>limit-cycle／hunting jitter；訊號相依增益</td></tr>
-<tr><td><span class="chip c-ilcm"></span><b>校正型 ILCM</b></td><td>注入作用在<b>參考倍頻器拓寬</b>的轉角 $\approx 2f_L=181$ MHz</td><td><span class="tag good">1.257</span></td><td><b>校正後的 injection pulling 直接作用於 VCO 相位軌跡，直到 $2f_L$（比一般注入寬 $\sqrt2$）；背景迴路消除突波</b></td><td>校正迴路複雜度/dither、doubler 路徑雜訊與 duty-cycle、殘餘 PVT、注入源地板</td></tr>
+<tr><td><span class="chip c-ilcm"></span><b>校正型 ILCM</b></td><td>注入作用在<b>參考倍頻器拓寬</b>的轉角 $\approx 2f_L=181$ MHz</td><td><span class="tag good">1.257</span></td><td><b>校正後的 injection pulling 直接作用於 VCO 相位軌跡，直到 $2f_L$（比一般注入寬 $2\times$）；背景迴路消除突波</b></td><td>校正迴路複雜度/dither、doubler 路徑雜訊與 duty-cycle、殘餘 PVT、注入源地板</td></tr>
 <tr><td><span class="chip c-injpll"></span><b>注入鎖定 PLL</b></td><td>注入 lock range $\approx f_L=90.7$ MHz（這裡最窄的轉角）</td><td><span class="tag good">1.78</span></td><td><b>injection pulling 直接作用於 VCO 相位軌跡，直到 $f_L$ —— 但 $f_L$ 是這條軸上最窄的轉角</b></td><td><b>lock range、PVT 敏感度、pseudo-locking、注入突波、注入源雜訊</b></td></tr>
 </tbody></table></div>
 

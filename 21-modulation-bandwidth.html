@@ -137,8 +137,10 @@ $214$ MHz — because their TDC → digital-filter → DCO <em>pipeline</em> sta
 periods of delay on top of the half-period sampling term. For the two fractional-N loops this is the
 important correction to the old narrative: their ΔΣ-quantization cancellation buys <em>nothing</em> on the
 loop/VCO axis (the loop is latency-limited regardless); its real value is phase-modulation capability and
-input-noise/spur cancellation, which is why they still win the <a href="17-optimum-bandwidth.html">optimum-BW</a>
-table on the noise axis. Why the digital pipeline costs so much bandwidth is the whole subject of the new
+input-noise/spur cancellation, which is why their real payoff is on the
+<a href="17-optimum-bandwidth.html">optimum-BW</a> noise axis ($\approx67$ fs, a <em>tied fourth</em> behind
+the calibrated ILCM, MDLL and injection loops — far better than this latency ladder suggests), not this
+latency contest. Why the digital pipeline costs so much bandwidth is the whole subject of the new
 <a href="23-latency-peaking.html">Ch 23</a>.</p>
 
 <div class="note">
@@ -256,7 +258,7 @@ $\approx f_{\mathrm{ref}}/14$, which is exactly why the digital bars sit at the 
 half of the story is Page 23; here the curves below show the pure-sampling ($L=0$) limit every loop shares.</p>
 
 <div id="mbMargin" class="chart"></div>
-<p class="figcap"><b>Fig. 21.5 — the phase margin the sampling eats, vs loop bandwidth ($L=0$).</b> From
+<p class="figcap"><b>Fig. 21.3 — the phase margin the sampling eats, vs loop bandwidth ($L=0$).</b> From
 <code>PLL.loopStability</code>: the continuous-time phase margin (grey, a constant $52^\circ$ — the CT
 model never sees the sampling) against the discrete-time margin (rose), which falls as
 $52^\circ-180^\circ(f_c/f_{\mathrm{ref}})$ for the bare half-sample loop. The markers: $f_{\mathrm{ref}}/20$
@@ -271,7 +273,7 @@ fast, because the DT margin is collapsing while the CT model serenely predicts t
 response at every bandwidth. At $f_{\mathrm{ref}}/4$ the divergence is dramatic.</p>
 
 <div id="mbCTDT" class="chart"></div>
-<p class="figcap"><b>Fig. 21.6 — the same loop, CT model vs DT reality, at $f_c=f_{\mathrm{ref}}/4$.</b>
+<p class="figcap"><b>Fig. 21.4 — the same loop, CT model vs DT reality, at $f_c=f_{\mathrm{ref}}/4$.</b>
 Closed-loop magnitude $|T(f)|$ from <code>PLL.loopBode</code> for a loop pushed to
 $f_c=f_{\mathrm{ref}}/4=900$ MHz. The <b>continuous-time</b> model (grey) predicts a benign response with
 only the mild type-II zero-peaking; the <b>discrete-time</b> model (rose) — the same loop, now with the
@@ -290,8 +292,9 @@ curves differ by under a dB; the error is what grows with $f_c/f_{\mathrm{ref}}$
   analog loops carry. Removing the ΔΣ quantization-noise cap — the FIR filter (Kong &amp; Razavi) suppresses
   it, the DTC (Tasca / Wu) cancels it — <b>buys nothing on the loop/VCO bandwidth axis</b>: the loop was
   never quantization-limited there, it was latency-limited. What the cancellation <em>does</em> buy is
-  phase-modulation capability and input-noise/spur rejection, which is why these loops still win the
-  <a href="17-optimum-bandwidth.html">optimum-BW</a> noise table (67 fs). And nothing — at any latency —
+  phase-modulation capability and input-noise/spur rejection, which is why their real payoff is on the
+  <a href="17-optimum-bandwidth.html">optimum-BW</a> noise axis (67 fs — a <em>tied fourth</em>, behind the
+  calibrated ILCM's 45.9 fs, not a win), not this latency contest. And nothing — at any latency —
   exceeds $f_{\mathrm{ref}}/3.5$: the sampling theorem is the floor under every number on this page. (The
   lone escape from the loop ceiling is two-point modulation, in the appendix, which does not widen the
   <em>loop</em> at all — it adds a second, loop-independent path straight into the VCO.)</p>
@@ -368,11 +371,13 @@ on top:</p>
 </tbody></table></div>
 <p>Read it against the noise tables of <a href="16-fixed-bandwidth.html">Page 16</a> and
 <a href="17-optimum-bandwidth.html">Page 17</a> and the two axes separate sharply — sometimes invert. The
-<b>cascaded PLL is the widest divider loop here</b> (it samples fastest), yet on the fixed-BW noise axis its
-small per-sample correction makes it the <em>least</em> suppressive ($K=0.437$ is actually the best VCO
-number, because it samples fastest — but its total jitter at the optimum is mid-to-low). The fractional-N
-pair, champions of the optimum-BW noise table, are <em>mid-pack to bottom</em> here: latency, not
-quantization, sets their loop width. The injection family drops out entirely (no divider path). The single
+<b>cascaded PLL is the widest divider loop here</b> (it samples fastest), and the two axes still separate: the
+cascade also <em>wins</em> the fixed-BW VCO axis ($K=0.437$, the lowest of all thirteen ⇒ $\sigma_{\mathrm{VCO}}=13.1$ fs
+— <a href="16-fixed-bandwidth.html">Page 16</a>'s champion), yet on the <em>optimum-BW</em> total-jitter table
+its intermediate-stage jitter floor drops it near the bottom ($179$ fs, 12th of 13) — best per-sample VCO
+suppression, not the best total jitter. The fractional-N pair, though they own the noise axis, finish a
+<em>tied fourth</em> ($\approx67$ fs) on the optimum-BW table and sit <em>mid-pack to bottom</em> here: latency,
+not quantization, sets their loop width. The injection family drops out entirely (no divider path). The single
 clean statement: <b>max stable bandwidth is a latency contest — fastest, least-delayed correction wins —
 and it is decoupled from how well a loop suppresses noise at its operating point.</b></p>
 
@@ -392,8 +397,8 @@ and it is decoupled from how well a loop suppresses noise at its operating point
       can steer the output through the divider word — the modulation bandwidth.</li>
   <li><b>The fractional-N reframe:</b> removing the ΔΣ quantization cap (FIR filters it, DTC cancels it) buys
       <em>nothing</em> on the loop/VCO bandwidth axis — the loop is latency-limited regardless. Its value is
-      modulation capability and input-noise/spur rejection, which is why these loops still win the noise
-      optimum (Page 17), not this latency ladder.</li>
+      modulation capability and input-noise/spur rejection, which is why their real payoff is a strong
+      showing on the noise optimum (a tied fourth, $\approx67$ fs, Page 17), not this latency ladder.</li>
   <li><b>The decoupling:</b> MDLL, injpll and ILCM reach a wide VCO-noise corner with a narrow loop, but are
       integer-$N$ reset/injection mechanisms — <b>no divider-modulation path at all</b>. Great multipliers,
       not modulators.</li>
@@ -522,10 +527,19 @@ page maps. Log–log.</p>
   // Fig 21.A1 — two-point modulation: LP divider + HP direct-VCO = flat (appendix)
   (function () {
     var t = PLL.twoPointTF({}, 'conv');
+    // Render the two component paths with the SAME 2nd-order Butterworth shape the body
+    // figures use (PLL.modTF): |T|=1/sqrt(1+x^4) low-pass, |1-T| its power-complement.
+    // f3dB stays engine-driven; their power sum is still exactly flat (t.total = 0 dB).
+    var lp = [], hp = [], i;
+    for (i = 0; i < t.f.length; i++) {
+      var x2 = (t.f[i] / t.f3dB) * (t.f[i] / t.f3dB), x4 = x2 * x2;
+      lp.push(-10 * Math.log10(1 + x4));                 // |T| 2nd-order low-pass (matches modTF)
+      hp.push(10 * Math.log10(x4 / (1 + x4)));           // |1−T| power-complementary high-pass
+    }
     PLLCharts.plot('mbTwoPoint', [
-      { x: t.f, y: t.lp, name: 'divider path  |T|  (low-pass)', mode: 'lines',
+      { x: t.f, y: lp, name: 'divider path  |T|  (low-pass)', mode: 'lines',
         line: { color: C.conv, width: 2 } },
-      { x: t.f, y: t.hp, name: 'direct-VCO path  |1−T|  (high-pass)', mode: 'lines',
+      { x: t.f, y: hp, name: 'direct-VCO path  |1−T|  (high-pass)', mode: 'lines',
         line: { color: C.injpll, width: 2 } },
       { x: t.f, y: t.total, name: 'two-point sum  T+(1−T)=1  (flat)', mode: 'lines',
         line: { color: C.firfn, width: 3 } }
@@ -552,7 +566,7 @@ page maps. Log–log.</p>
     });
   })();
 
-  // Fig 21.5 — phase margin the sampling eats: CT (flat) vs DT (eroded) vs fc/fref
+  // Fig 21.3 — phase margin the sampling eats: CT (flat) vs DT (eroded) vs fc/fref
   (function () {
     var st = PLL.loopStability({});
     var mk = function (r) { return st.ratio.reduce(function (best, v, i) { return Math.abs(v - r) < Math.abs(st.ratio[best] - r) ? i : best; }, 0); };
@@ -575,7 +589,7 @@ page maps. Log–log.</p>
     });
   })();
 
-  // Fig 21.6 — same loop, CT model vs DT reality, at fc = f_ref/4 (the divergence)
+  // Fig 21.4 — same loop, CT model vs DT reality, at fc = f_ref/4 (the divergence)
   (function () {
     var b = PLL.loopBode({}, 1 / 4);
     PLLCharts.plot('mbCTDT', [

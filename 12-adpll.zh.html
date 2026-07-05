@@ -341,11 +341,11 @@ $(6/8)^{1/4}=0.931$，所以 ADPLL 的最小值坐落於 SSPLL 之下 $\approx7\
   SSPLL（$G_{ss}=6$）：$f_{\mathrm{BW,opt}}=\sqrt6\times11.97=29.3$ MHz，&ensp;
   $\sigma_{\mathrm{total,min}}=6^{-1/4}\times207.6=132.6$ fs。<br>
   <b>ADPLL（$G_{\mathrm{ADPLL}}=8$）：</b>
-  $f_{\mathrm{BW,opt}}=\sqrt{8}\times11.97=33.9$ MHz（引擎網格 $33.2$ MHz），&ensp;
+  $f_{\mathrm{BW,opt}}=\sqrt{8}\times11.97=33.9$ MHz（引擎網格 $33.8$ MHz），&ensp;
   $\sigma_{\mathrm{total,min}}=8^{-1/4}\times207.6=0.595\times207.6=123.4$ fs。<br>
   相對於 SSPLL：$\sqrt{8/6}=1.15\times$ 更多頻寬，以及 $(6/8)^{1/4}=0.931\times$ 的最小抖動
   （$132.6\to123.4$ fs）。引擎確認：<code>PLL.optimumBW('adpll',{})</code> $=123.4$ fs 於
-  $33.2$ MHz，其中 VCO 與輸入兩項各為 $\approx87$ fs——相等，如幾何平均最佳值所要求。</p>
+  $33.8$ MHz，其中 VCO 與輸入兩項各為 $\approx87$ fs——相等，如幾何平均最佳值所要求。</p>
 </div>
 
 <p>下面的圖表展示這個權衡。ADPLL 的 U 形曲線坐落於 SSPLL 與過取樣迴路之間，其最小值被推到 SSPLL
@@ -356,7 +356,7 @@ $(6/8)^{1/4}=0.931$，所以 ADPLL 的最小值坐落於 SSPLL 之下 $\approx7\
 實線總量來自 <code>PLL.totalJitterCurve</code> 對 <code>'adpll'</code>、<code>'sspll'</code>、
 <code>'conv'</code>；以淡色顯示共用的下降 VCO 項與上升的輸入項。點狀
 垂直線標出來自 <code>PLL.optimumBW</code> 的各個 $f_{\mathrm{BW,opt}}$。ADPLL 把最佳值從
-$\approx29.5$ MHz（SSPLL）往外推到 $\approx33.2$ MHz，並把最小總抖動從
+$\approx30.4$ MHz（SSPLL）往外推到 $\approx33.8$ MHz，並把最小總抖動從
 $132.6$ fs 降到 $123.4$ fs——更大的輸入除數 $G_{\mathrm{ADPLL}}=8$ 對 SSPLL 的 $G_{ss}=6$——
 而傳統迴路坐在最高處 $207.6$ fs。x 軸為對數刻度。</p>
 
@@ -450,13 +450,13 @@ DTC-FracN = ADPLL &lt; BangBang &lt; ILCM &lt; InjPLL。</b></p>
 <tr><td><span class="chip c-ilcm"></span>校正型 ILCM</td><td>$1.8$ MHz†</td><td><b>$45.9$ fs</b></td><td><span class="tag good">最佳（直接作用於 VCO 之冠軍）</span></td></tr>
 <tr><td><span class="chip c-injpll"></span>注入鎖定 PLL</td><td>$1.8$ MHz†</td><td>$59.4$ fs</td><td><span class="tag good">第 2</span></td></tr>
 <tr><td><span class="chip c-mdll"></span>MDLL</td><td>$1.8$ MHz†</td><td>$64.3$ fs</td><td><span class="tag good">直接作用於 VCO</span></td></tr>
-<tr><td><span class="chip c-firfn"></span>FIR Fractional-N PLL</td><td>$116$ MHz</td><td>$67.5$ fs</td><td><span class="tag good">直接作用於 VCO</span></td></tr>
-<tr><td><span class="chip c-dtcqnc"></span>DTC Fractional-N PLL</td><td>$116$ MHz</td><td>$67.7$ fs</td><td><span class="tag good">直接作用於 VCO</span></td></tr>
-<tr><td><span class="chip c-ospll"></span>參考過取樣 PLL</td><td>$41.8$ MHz</td><td>$111.5$ fs</td><td><span class="tag mid">輸入端最佳</span></td></tr>
-<tr><td><span class="chip c-adpll"></span><b>全數位 PLL</b></td><td>$33.2$ MHz</td><td><b>$123.4$ fs</b></td><td><span class="tag mid">輸入端，勝過 sspll</span></td></tr>
-<tr><td><span class="chip c-sspll"></span>SSPLL</td><td>$29.5$ MHz</td><td>$132.6$ fs</td><td><span class="tag mid">輸入端</span></td></tr>
-<tr><td><span class="chip c-bbpll"></span>Bang-Bang PLL</td><td>$20.8$ MHz</td><td>$158.2$ fs</td><td><span class="tag mid">輸入端（非線性）</span></td></tr>
-<tr><td><span class="chip c-conv"></span>傳統</td><td>$11.6$ MHz</td><td>$207.6$ fs</td><td><span class="tag bad">基準</span></td></tr>
+<tr><td><span class="chip c-firfn"></span>FIR Fractional-N PLL</td><td>$120$ MHz</td><td>$67.5$ fs</td><td><span class="tag good">直接作用於 VCO</span></td></tr>
+<tr><td><span class="chip c-dtcqnc"></span>DTC Fractional-N PLL</td><td>$122$ MHz</td><td>$67.7$ fs</td><td><span class="tag good">直接作用於 VCO</span></td></tr>
+<tr><td><span class="chip c-ospll"></span>參考過取樣 PLL</td><td>$42.6$ MHz</td><td>$111.5$ fs</td><td><span class="tag mid">輸入端最佳</span></td></tr>
+<tr><td><span class="chip c-adpll"></span><b>全數位 PLL</b></td><td>$33.8$ MHz</td><td><b>$123.4$ fs</b></td><td><span class="tag mid">輸入端，勝過 sspll</span></td></tr>
+<tr><td><span class="chip c-sspll"></span>SSPLL</td><td>$30.4$ MHz</td><td>$132.6$ fs</td><td><span class="tag mid">輸入端</span></td></tr>
+<tr><td><span class="chip c-bbpll"></span>Bang-Bang PLL</td><td>$20.2$ MHz</td><td>$158.2$ fs</td><td><span class="tag mid">輸入端（非線性）</span></td></tr>
+<tr><td><span class="chip c-conv"></span>傳統</td><td>$12.1$ MHz</td><td>$207.6$ fs</td><td><span class="tag bad">基準</span></td></tr>
 </tbody>
 </table>
 </div>
@@ -483,7 +483,7 @@ DTC-FracN = ADPLL &lt; BangBang &lt; ILCM &lt; InjPLL。</b></p>
   因為數位 pipeline latency（$L=1.50\,T_{\mathrm{ref}}$）把穩定頻寬封頂。ADPLL <em>並非</em>一個
   直接的 VCO 雜訊抑制器。</li>
   <li><b>最佳 BW 下的 $F$：</b>$\sqrt2(AB/G_{\mathrm{ADPLL}})^{1/4}\approx\mathbf{123.4}$ fs 於
-  $f_{\mathrm{BW,opt}}\approx33.2$ MHz——輸入係數被 $G_{\mathrm{ADPLL}}=8$ 削減，勝過
+  $f_{\mathrm{BW,opt}}\approx33.8$ MHz——輸入係數被 $G_{\mathrm{ADPLL}}=8$ 削減，勝過
   SSPLL（$132.6$ fs）；仍落在過取樣迴路（$111.5$ fs）與每一種直接作用於 VCO 的架構之後。</li>
   <li><b>機制：</b><span class="tag mid">僅在輸入端降低</span>——CP→TDC-quantization 的 noise-source
   swap，靠一個精細／DTC 輔助的 TDC 做得很低，從而讓頻寬得以上升。</li>
@@ -501,7 +501,7 @@ DTC-FracN = ADPLL &lt; BangBang &lt; ILCM &lt; InjPLL。</b></p>
 數位 pipeline-latency 稅：在受延遲限制之最大穩定頻寬 $f_c=225$ MHz，$K_{\mathrm{adpll}}=1.128$、
 $\sigma=33.9$ fs——中段班，與 DTC fractional-N 迴路打平。它的勝出是
 輸入端的 noise-source swap——charge-pump-current noise 出，TDC quantization noise 入——一個精細的
-TDC 把它推到 $G_{\mathrm{ADPLL}}=8$，把最佳值重新定位到 $33.2$ MHz / $123.4$ fs 並勝過 SSPLL。它
+TDC 把它推到 $G_{\mathrm{ADPLL}}=8$，把最佳值重新定位到 $33.8$ MHz / $123.4$ fs 並勝過 SSPLL。它
 持久的重要性是作為那個天生承載 <a href="10-dtc-fractional-n.zh.html">DTC fractional-N PLL</a> 的
 數位平台。把它與它的 VCO 軸雙生子<a href="03-conventional-pll.zh.html">傳統 PLL</a> 直接對照，看它在
 <a href="16-fixed-bandwidth.zh.html">固定頻寬</a>下（在那裡數位延遲稅把它排在 conv 之後）以及在

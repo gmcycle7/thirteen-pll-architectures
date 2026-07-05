@@ -33,7 +33,7 @@ its maximum stable bandwidth, hence its VCO suppression, hence where it lands in
   it is.</b> Total loop delay $T_d=T_{\mathrm{ref}}(0.5+L)$ adds an excess phase lag $360^\circ f T_d$ that
   grows without bound with frequency. Push the crossover up and the lag climbs linearly until the phase margin
   is gone — the closed loop peaks, then oscillates. A bare half-sample loop ($L=0$) hits that wall at
-  $f_{\mathrm{ref}}/4$; a digital loop carrying $L\!\approx\!1.5$ reference cycles of pipeline hits it near
+  $f_{\mathrm{ref}}/3.5$; a digital loop carrying $L\!\approx\!1.5$ reference cycles of pipeline hits it near
   $f_{\mathrm{ref}}/14$. Same physics as <a href="22-sampled-loop-limit.html">Page 22</a>, scaled by latency.</p>
 </div>
 
@@ -131,15 +131,17 @@ $\approx f_{\mathrm{ref}}/14$. Latency does not change the <em>kind</em> of limi
 <div class="note">
   <span class="callout-t">WORKED EXAMPLE — where each latency class walls out ($f_{\mathrm{ref}}=3.6$ GHz)</span>
   <ul style="margin:.2em 0 0">
-    <li><b>$L=0$ (pure sampling):</b> wall at $f_{\mathrm{ref}}/3.5\approx1.03$ GHz — the bare half-sample edge
-        of Page 22, where the analog loops live near.</li>
+    <li><b>$L=0$ (pure sampling):</b> the PM$=0$ <em>oscillation</em> wall sits at $f_{\mathrm{ref}}/3.5\approx1.03$ GHz
+        — the bare half-sample edge of Page 22. Backing off to the $7^\circ$ design floor (the same max-stable-BW
+        convention the next three bullets and Section 9 use) gives $f_{\mathrm{ref}}/4=\mathbf{900}$ MHz,
+        $K=0.141\sqrt{14.4/0.90}=\mathbf{0.564}$ — the bare sampling wall the analog loops build from.</li>
     <li><b>$L=0.1$ (analog conv/SSPLL):</b> lag slope $\times1.2$; max stable BW $=(52-7)/(360\,T_d)=
         \mathbf{750}$ MHz $=f_{\mathrm{ref}}/4.8$ — and $K=0.141\sqrt{14.4/0.75}=\mathbf{0.618}$.</li>
     <li><b>$L=0.9$ (FIR fractional-N):</b> lag slope $\times2.8$; max stable BW $=\mathbf{321}$ MHz
         $=f_{\mathrm{ref}}/11$ — $K=0.141\sqrt{14.4/0.321}=\mathbf{0.944}$.</li>
     <li><b>$L=1.5$ (ADPLL / DTC):</b> lag slope $\times4$; max stable BW $=\mathbf{225}$ MHz
-        $=f_{\mathrm{ref}}/16$ — $K=0.141\sqrt{14.4/0.225}=\mathbf{1.128}$, a $1.8\times$ worse VCO
-        suppression than the bare sampling wall would allow.</li>
+        $=f_{\mathrm{ref}}/16$ — $K=0.141\sqrt{14.4/0.225}=\mathbf{1.128}$, a $2\times$ worse VCO
+        suppression than the bare sampling wall ($K=0.564$) would allow.</li>
   </ul>
 </div>
 
@@ -180,7 +182,7 @@ longer suppress it as far out), or spend silicon to <b>claw the latency back</b>
   speculative DCO updates — every removed register is a recovered slice of bandwidth.</li>
   <li><b>Phase prediction / feedforward:</b> estimate where the phase <em>will</em> be and apply the correction
   early, cancelling the latency the way two-point modulation
-  (<a href="21-modulation-bandwidth.html">Page 21</a> §5) sidesteps the loop entirely. The
+  (<a href="21-modulation-bandwidth.html">Page 21</a> Appendix) sidesteps the loop entirely. The
   <a href="06-fpec.html">FPEC</a> ($L=0$) is the analog extreme of this idea — a feedforward correction that
   carries <em>no</em> loop latency.</li>
   <li><b>Cascade:</b> sample the fast inner loop at $f_{\mathrm{int}}=N_1 f_{\mathrm{ref}}$ so the same absolute

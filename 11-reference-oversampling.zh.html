@@ -316,7 +316,7 @@ $\approx 42$ MHz,比 $692$-MHz 的延遲牆(第 3 節)低了一個數量級,所�
   SSPLL($G_{ss}=6$):$f_{\mathrm{BW,opt}}=\sqrt6\times11.97=29.3$ MHz,&ensp;
   $\sigma_{\mathrm{total,min}}=6^{-1/4}\times207.6=132.6$ fs。<br>
   <b>過取樣($G_{\mathrm{os}}=12$):</b>
-  $f_{\mathrm{BW,opt}}=\sqrt{12}\times11.97=41.5$ MHz(引擎網格 $41.8$ MHz),&ensp;
+  $f_{\mathrm{BW,opt}}=\sqrt{12}\times11.97=41.5$ MHz(引擎網格 $42.6$ MHz),&ensp;
   $\sigma_{\mathrm{total,min}}=12^{-1/4}\times207.6=0.537\times207.6=111.5$ fs。<br>
   相對於 SSPLL:$\sqrt{12/6}=1.41\times$ 更多頻寬,以及
   $(6/12)^{1/4}=0.841\times$ 的最小抖動($132.6\to111.5$ fs)。在最佳值處 VCO 與輸入
@@ -458,16 +458,16 @@ $G_{\mathrm{os}}^{-1/4}$ 平均無法與把 VCO 轉角本身往外推到重置�
 <tr><td><span class="chip c-ilcm"></span>校正型 ILCM</td><td>$1.8$ MHz†</td><td><b>$45.9$ fs</b></td><td><span class="tag good">最佳</span></td></tr>
 <tr><td><span class="chip c-injpll"></span>注入鎖定 PLL</td><td>$1.8$ MHz†</td><td><b>$59.4$ fs</b></td><td><span class="tag good">第 2</span></td></tr>
 <tr><td><span class="chip c-mdll"></span>MDLL</td><td>$1.8$ MHz†</td><td>$64.3$ fs</td><td><span class="tag good">第 3</span></td></tr>
-<tr><td><span class="chip c-firfn"></span>FIR Fractional-N PLL</td><td>$116$ MHz</td><td>$67.5$ fs</td><td><span class="tag good">第 4</span></td></tr>
-<tr><td><span class="chip c-dtcqnc"></span>DTC Fractional-N PLL</td><td>$116$ MHz</td><td>$67.7$ fs</td><td><span class="tag good">第 4(並列)</span></td></tr>
-<tr><td><span class="chip c-ospll"></span><b>參考過取樣 PLL</b></td><td>$41.8$ MHz</td><td><b>$111.5$ fs</b></td><td><span class="tag mid">輸入端最佳</span></td></tr>
-<tr><td><span class="chip c-adpll"></span>全數位 PLL</td><td>$33.2$ MHz</td><td>$123.4$ fs</td><td><span class="tag mid">輸入端(數位,第 2)</span></td></tr>
-<tr><td><span class="chip c-sspll"></span>SSPLL</td><td>$29.5$ MHz</td><td>$132.7$ fs</td><td><span class="tag mid">輸入端</span></td></tr>
-<tr><td><span class="chip c-fpec"></span>FPEC</td><td>$5.5$ MHz</td><td>$138.8$ fs</td><td><span class="tag mid">部分</span></td></tr>
-<tr><td><span class="chip c-afpll"></span>AFPLL</td><td>$6.1$ MHz</td><td>$146.8$ fs</td><td><span class="tag mid">部分</span></td></tr>
-<tr><td><span class="chip c-bbpll"></span>Bang-Bang PLL</td><td>$20.8$ MHz</td><td>$158.2$ fs</td><td><span class="tag mid">輸入端(非線性)</span></td></tr>
+<tr><td><span class="chip c-firfn"></span>FIR Fractional-N PLL</td><td>$120.1$ MHz</td><td>$67.5$ fs</td><td><span class="tag good">第 4</span></td></tr>
+<tr><td><span class="chip c-dtcqnc"></span>DTC Fractional-N PLL</td><td>$122.1$ MHz</td><td>$67.7$ fs</td><td><span class="tag good">第 4(並列)</span></td></tr>
+<tr><td><span class="chip c-ospll"></span><b>參考過取樣 PLL</b></td><td>$42.6$ MHz</td><td><b>$111.5$ fs</b></td><td><span class="tag mid">輸入端最佳</span></td></tr>
+<tr><td><span class="chip c-adpll"></span>全數位 PLL</td><td>$33.8$ MHz</td><td>$123.4$ fs</td><td><span class="tag mid">輸入端(數位,第 2)</span></td></tr>
+<tr><td><span class="chip c-sspll"></span>SSPLL</td><td>$30.4$ MHz</td><td>$132.7$ fs</td><td><span class="tag mid">輸入端</span></td></tr>
+<tr><td><span class="chip c-fpec"></span>FPEC</td><td>$5.4$ MHz</td><td>$138.8$ fs</td><td><span class="tag mid">部分</span></td></tr>
+<tr><td><span class="chip c-afpll"></span>AFPLL</td><td>$6.2$ MHz</td><td>$146.8$ fs</td><td><span class="tag mid">部分</span></td></tr>
+<tr><td><span class="chip c-bbpll"></span>Bang-Bang PLL</td><td>$20.2$ MHz</td><td>$158.2$ fs</td><td><span class="tag mid">輸入端(非線性)</span></td></tr>
 <tr><td><span class="chip c-casc"></span>Cascaded PLL</td><td>$16.5$ MHz</td><td>$179.1$ fs</td><td><span class="tag mid">N=4 時溫和</span></td></tr>
-<tr><td><span class="chip c-conv"></span>傳統</td><td>$11.6$ MHz</td><td>$207.6$ fs</td><td><span class="tag bad">基準</span></td></tr>
+<tr><td><span class="chip c-conv"></span>傳統</td><td>$12.1$ MHz</td><td>$207.6$ fs</td><td><span class="tag bad">基準</span></td></tr>
 </tbody>
 </table>
 </div>

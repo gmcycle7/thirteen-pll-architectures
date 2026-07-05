@@ -349,7 +349,7 @@ already chooses out to a lower jitter.</p>
   SSPLL ($G_{ss}=6$): $f_{\mathrm{BW,opt}}=\sqrt6\times11.97=29.3$ MHz,&ensp;
   $\sigma_{\mathrm{total,min}}=6^{-1/4}\times207.6=132.6$ fs.<br>
   <b>Oversampling ($G_{\mathrm{os}}=12$):</b>
-  $f_{\mathrm{BW,opt}}=\sqrt{12}\times11.97=41.5$ MHz (engine grid $41.8$ MHz),&ensp;
+  $f_{\mathrm{BW,opt}}=\sqrt{12}\times11.97=41.5$ MHz (engine grid $42.6$ MHz),&ensp;
   $\sigma_{\mathrm{total,min}}=12^{-1/4}\times207.6=0.537\times207.6=111.5$ fs.<br>
   Against the SSPLL: $\sqrt{12/6}=1.41\times$ more bandwidth and
   $(6/12)^{1/4}=0.841\times$ the minimum jitter ($132.6\to111.5$ fs). At the optimum the VCO and input
@@ -506,16 +506,16 @@ reset rate, the lock range, the cascade's intermediate frequency, or $f_{\mathrm
 <tr><td><span class="chip c-ilcm"></span>Calibrated ILCM</td><td>$1.8$ MHz†</td><td><b>$45.9$ fs</b></td><td><span class="tag good">best</span></td></tr>
 <tr><td><span class="chip c-injpll"></span>Injection-Locked PLL</td><td>$1.8$ MHz†</td><td><b>$59.4$ fs</b></td><td><span class="tag good">2nd</span></td></tr>
 <tr><td><span class="chip c-mdll"></span>MDLL</td><td>$1.8$ MHz†</td><td>$64.3$ fs</td><td><span class="tag good">3rd</span></td></tr>
-<tr><td><span class="chip c-firfn"></span>FIR Fractional-N PLL</td><td>$116$ MHz</td><td>$67.5$ fs</td><td><span class="tag good">4th</span></td></tr>
-<tr><td><span class="chip c-dtcqnc"></span>DTC Fractional-N PLL</td><td>$116$ MHz</td><td>$67.7$ fs</td><td><span class="tag good">4th (tie)</span></td></tr>
-<tr><td><span class="chip c-ospll"></span><b>Reference-Oversampling PLL</b></td><td>$41.8$ MHz</td><td><b>$111.5$ fs</b></td><td><span class="tag mid">best input-side</span></td></tr>
-<tr><td><span class="chip c-adpll"></span>All-Digital PLL</td><td>$33.2$ MHz</td><td>$123.4$ fs</td><td><span class="tag mid">input-side (digital, 2nd)</span></td></tr>
-<tr><td><span class="chip c-sspll"></span>SSPLL</td><td>$29.5$ MHz</td><td>$132.7$ fs</td><td><span class="tag mid">input-side</span></td></tr>
-<tr><td><span class="chip c-fpec"></span>FPEC</td><td>$5.5$ MHz</td><td>$138.8$ fs</td><td><span class="tag mid">partial</span></td></tr>
-<tr><td><span class="chip c-afpll"></span>AFPLL</td><td>$6.1$ MHz</td><td>$146.8$ fs</td><td><span class="tag mid">partial</span></td></tr>
-<tr><td><span class="chip c-bbpll"></span>Bang-Bang PLL</td><td>$20.8$ MHz</td><td>$158.2$ fs</td><td><span class="tag mid">input-side (nonlinear)</span></td></tr>
+<tr><td><span class="chip c-firfn"></span>FIR Fractional-N PLL</td><td>$120.1$ MHz</td><td>$67.5$ fs</td><td><span class="tag good">4th</span></td></tr>
+<tr><td><span class="chip c-dtcqnc"></span>DTC Fractional-N PLL</td><td>$122.1$ MHz</td><td>$67.7$ fs</td><td><span class="tag good">4th (tie)</span></td></tr>
+<tr><td><span class="chip c-ospll"></span><b>Reference-Oversampling PLL</b></td><td>$42.6$ MHz</td><td><b>$111.5$ fs</b></td><td><span class="tag mid">best input-side</span></td></tr>
+<tr><td><span class="chip c-adpll"></span>All-Digital PLL</td><td>$33.8$ MHz</td><td>$123.4$ fs</td><td><span class="tag mid">input-side (digital, 2nd)</span></td></tr>
+<tr><td><span class="chip c-sspll"></span>SSPLL</td><td>$30.4$ MHz</td><td>$132.7$ fs</td><td><span class="tag mid">input-side</span></td></tr>
+<tr><td><span class="chip c-fpec"></span>FPEC</td><td>$5.4$ MHz</td><td>$138.8$ fs</td><td><span class="tag mid">partial</span></td></tr>
+<tr><td><span class="chip c-afpll"></span>AFPLL</td><td>$6.2$ MHz</td><td>$146.8$ fs</td><td><span class="tag mid">partial</span></td></tr>
+<tr><td><span class="chip c-bbpll"></span>Bang-Bang PLL</td><td>$20.2$ MHz</td><td>$158.2$ fs</td><td><span class="tag mid">input-side (nonlinear)</span></td></tr>
 <tr><td><span class="chip c-casc"></span>Cascaded PLL</td><td>$16.5$ MHz</td><td>$179.1$ fs</td><td><span class="tag mid">modest at N=4</span></td></tr>
-<tr><td><span class="chip c-conv"></span>Conventional</td><td>$11.6$ MHz</td><td>$207.6$ fs</td><td><span class="tag bad">baseline</span></td></tr>
+<tr><td><span class="chip c-conv"></span>Conventional</td><td>$12.1$ MHz</td><td>$207.6$ fs</td><td><span class="tag bad">baseline</span></td></tr>
 </tbody>
 </table>
 </div>

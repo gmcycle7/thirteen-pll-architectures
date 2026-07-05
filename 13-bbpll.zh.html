@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Bang-bang（binary-phase-detector）數位 PLL 深入剖析（Da Dalt 2005）：1-bit PD 只回報相位誤差的「正負號」，因此其有效小訊號增益是高斯 slicer 增益 √(2/π)/σ_in——在小 jitter 下極為龐大，且能以近乎零功耗壓垮換算到輸入端的 PD 雜訊。代價是：該增益是「非線性」的（∝1/σ_in），而且其 1-bit 管線是數位迴路中最慢的（延遲 L=1.60），故其受延遲限制的最大穩定頻寬僅 214 MHz——固定 BW 下 VCO 抑制 K = 1.156，是所有分頻迴路中最差的。在最佳 BW 下它仍於 ≈21 MHz 達到 158 fs，並帶有 12-fs 的 limit-cycle／hunting jitter 基底。它是一種低功耗的 CDR/SerDes 架構，而非低 jitter 紀錄保持者。">
+<meta name="description" content="Bang-bang（binary-phase-detector）數位 PLL 深入剖析（Da Dalt 2005）：1-bit PD 只回報相位誤差的「正負號」，因此其有效小訊號增益是高斯 slicer 增益 √(2/π)/σ_in——在小 jitter 下極為龐大，且能以近乎零功耗壓垮換算到輸入端的 PD 雜訊。代價是：該增益是「非線性」的（∝1/σ_in），而且其 1-bit 管線是數位迴路中最慢的（延遲 L=1.60），故其受延遲限制的最大穩定頻寬僅 214 MHz——固定 BW 下 VCO 抑制 K = 1.156，是所有分頻迴路中最差的。在最佳 BW 下它仍於 ≈20.2 MHz 達到 158 fs，並帶有 12-fs 的 limit-cycle／hunting jitter 基底。它是一種低功耗的 CDR/SerDes 架構，而非低 jitter 紀錄保持者。">
 <link rel="icon" href="favicon.svg">
 <title>Bang-Bang PLL 深入剖析 — Da Dalt 2005 TCAS-I | 十三種 PLL 架構</title>
 <link rel="stylesheet" href="vendor/katex/katex.min.css">
@@ -332,7 +332,7 @@ $f_{\mathrm{BW,opt}}=\sqrt{G_{\mathrm{bb}}A/B}$，在該處 VCO 項與輸入項�
 
 $$ \boxed{\;F_{\mathrm{bbpll}}
    =\sqrt{\Big(\sqrt2\,\big(AB/G_{\mathrm{bb}}\big)^{1/4}\Big)^2+\sigma_{\mathrm{bb,hunt}}^2}
-   \;\approx\;158\ \text{fs at}\ f_{\mathrm{BW,opt}}\approx21\ \text{MHz}\;} $$
+   \;\approx\;158\ \text{fs at}\ f_{\mathrm{BW,opt}}\approx20.2\ \text{MHz}\;} $$
 
 <div class="note">
   <span class="callout-t">數值演練——標準點上的最佳值</span>
@@ -342,7 +342,7 @@ $$ \boxed{\;F_{\mathrm{bbpll}}
   $B = \dfrac{\sigma_{\mathrm{in}}^2}{f_{\mathrm{BW}}}\Big|_{2\,\mathrm{MHz}}
   = \dfrac{(60\times10^{-15})^2}{2\times10^{6}}=1.8\times10^{-33}\ \text{s}^2/\text{Hz}$。<br>
   在 $G_{\mathrm{bb}}=3$ 下：輸入係數變成 $B/G_{\mathrm{bb}}=6.0\times10^{-34}$，因此被基底壓平的
-  U 形曲線底部落在 $f_{\mathrm{BW,opt}}\approx\sqrt{A/B}=20.7$ MHz（引擎網格 $20.8$ MHz）。
+  U 形曲線底部落在 $f_{\mathrm{BW,opt}}\approx\sqrt{G_{\mathrm{bb}}\,A/B}=20.7$ MHz（引擎網格 $20.2$ MHz）。
   幾何平均的部分為
   $\sqrt2\,(AB/G_{\mathrm{bb}})^{1/4}=3^{-1/4}\times207.6=0.760\times207.6=157.7$ fs（VCO 與輸入
   兩項各貢獻 $111.5$ fs）。<br>
@@ -363,7 +363,7 @@ $G_{\mathrm{bb}}=3$ 是比 SSPLL 的 $G_{ss}=6$ 或過取樣迴路的 $G_{\mathr
 <code>'conv'</code>；共用的下降 VCO 項與上升的輸入項以淡色顯示。點狀
 垂直線標出各個來自 <code>PLL.optimumBW</code> 的 $f_{\mathrm{BW,opt}}$；虛線水平線標出
 bang-bang 的 hunting 基底 $\sigma_{\mathrm{bb,hunt}}=12$ fs（引擎 <code>bbHunt</code>）。
-bang-bang 迴路的最小值 $158$ fs（於 $\approx21$ MHz），落在傳統（$207.6$ fs）與 SSPLL
+bang-bang 迴路的最小值 $158$ fs（於 $\approx20.2$ MHz），落在傳統（$207.6$ fs）與 SSPLL
 （$132.6$ fs）之間：一個溫和的輸入端勝出，加上一個不可化約的基底。x 軸為對數刻度。</p>
 
 <p>下面的片段對著引擎確認最佳值，掃描一個更細的網格，並顯示 hunting 基底那小但
@@ -423,15 +423,15 @@ $K=1.156$——任何分頻迴路中最差的 VCO 抑制——因為其 1-bit �
 <tr><td><span class="chip c-ilcm"></span>校正型 ILCM</td><td>$1.8$ MHz†</td><td><b>$45.9$ fs</b></td><td><span class="tag good">最佳</span></td></tr>
 <tr><td><span class="chip c-injpll"></span>注入鎖定 PLL</td><td>$1.8$ MHz†</td><td>$59.4$ fs</td><td><span class="tag good">第 2</span></td></tr>
 <tr><td><span class="chip c-mdll"></span>MDLL</td><td>$1.8$ MHz†</td><td>$64.3$ fs</td><td><span class="tag good">第 3</span></td></tr>
-<tr><td><span class="chip c-firfn"></span>FIR Fractional-N PLL</td><td>$116$ MHz</td><td>$67.5$ fs</td><td><span class="tag good">第 4</span></td></tr>
-<tr><td><span class="chip c-dtcqnc"></span>DTC Fractional-N PLL</td><td>$116$ MHz</td><td>$67.7$ fs</td><td><span class="tag good">第 4（並列）</span></td></tr>
-<tr><td><span class="chip c-ospll"></span>參考過取樣 PLL</td><td>$41.8$ MHz</td><td>$111.5$ fs</td><td><span class="tag mid">輸入端最佳</span></td></tr>
-<tr><td><span class="chip c-adpll"></span>全數位 PLL</td><td>$33$ MHz</td><td>$123$ fs</td><td><span class="tag mid">輸入端</span></td></tr>
-<tr><td><span class="chip c-sspll"></span>SSPLL</td><td>$29.5$ MHz</td><td>$132.6$ fs</td><td><span class="tag mid">輸入端</span></td></tr>
-<tr><td><span class="chip c-afpll"></span>AFPLL</td><td>$6.1$ MHz</td><td>$146.8$ fs</td><td><span class="tag mid">部分</span></td></tr>
-<tr><td><span class="chip c-bbpll"></span><b>Bang-Bang PLL</b></td><td>$20.8$ MHz</td><td><b>$158.2$ fs</b></td><td><span class="tag mid">輸入端 + 基底</span></td></tr>
-<tr><td><span class="chip c-casc"></span>串接式 PLL</td><td>$16$ MHz</td><td>$179$ fs</td><td><span class="tag mid">VCO 端</span></td></tr>
-<tr><td><span class="chip c-conv"></span>傳統</td><td>$11.6$ MHz</td><td>$207.6$ fs</td><td><span class="tag bad">基準</span></td></tr>
+<tr><td><span class="chip c-firfn"></span>FIR Fractional-N PLL</td><td>$120$ MHz</td><td>$67.5$ fs</td><td><span class="tag good">第 4</span></td></tr>
+<tr><td><span class="chip c-dtcqnc"></span>DTC Fractional-N PLL</td><td>$122$ MHz</td><td>$67.7$ fs</td><td><span class="tag good">第 4（並列）</span></td></tr>
+<tr><td><span class="chip c-ospll"></span>參考過取樣 PLL</td><td>$42.6$ MHz</td><td>$111.5$ fs</td><td><span class="tag mid">輸入端最佳</span></td></tr>
+<tr><td><span class="chip c-adpll"></span>全數位 PLL</td><td>$33.8$ MHz</td><td>$123.4$ fs</td><td><span class="tag mid">輸入端</span></td></tr>
+<tr><td><span class="chip c-sspll"></span>SSPLL</td><td>$30.4$ MHz</td><td>$132.6$ fs</td><td><span class="tag mid">輸入端</span></td></tr>
+<tr><td><span class="chip c-afpll"></span>AFPLL</td><td>$6.2$ MHz</td><td>$146.8$ fs</td><td><span class="tag mid">部分</span></td></tr>
+<tr><td><span class="chip c-bbpll"></span><b>Bang-Bang PLL</b></td><td>$20.2$ MHz</td><td><b>$158.2$ fs</b></td><td><span class="tag mid">輸入端 + 基底</span></td></tr>
+<tr><td><span class="chip c-casc"></span>串接式 PLL</td><td>$16.5$ MHz</td><td>$179.1$ fs</td><td><span class="tag mid">VCO 端</span></td></tr>
+<tr><td><span class="chip c-conv"></span>傳統</td><td>$12.1$ MHz</td><td>$207.6$ fs</td><td><span class="tag bad">基準</span></td></tr>
 </tbody>
 </table>
 </div>
@@ -473,7 +473,7 @@ $K=1.156$——任何分頻迴路中最差的 VCO 抑制——因為其 1-bit �
   <em>不</em>是一個直接的 VCO 雜訊抑制器。</li>
   <li><b>最佳 BW 下的 $F$：</b>
   $\sqrt{(\sqrt2(AB/G_{\mathrm{bb}})^{1/4})^2+\sigma_{\mathrm{bb,hunt}}^2}\approx\mathbf{158.2}$ fs，於
-  $f_{\mathrm{BW,opt}}\approx20.8$ MHz——輸入係數被 $G_{\mathrm{bb}}=3$ 削減，外加一個 $12$-fs
+  $f_{\mathrm{BW,opt}}\approx20.2$ MHz——輸入係數被 $G_{\mathrm{bb}}=3$ 削減，外加一個 $12$-fs
   hunting 基底。</li>
   <li><b>機制：</b><span class="tag mid">僅在輸入端縮減</span>——1-bit slicer 的
   增益 $K_{\mathrm{bb}}=\sqrt{2/\pi}/\sigma_{\mathrm{in}}$ 以近乎零功耗壓垮換算到輸入端的 PD 雜訊，
@@ -492,7 +492,7 @@ $K=1.156$——任何分頻迴路中最差的 VCO 抑制——因為其 1-bit �
 （$K_{\mathrm{bbpll}}=1.156$，於 $f_{c}=214$ MHz，對比 $K_{\mathrm{conv}}=0.618$，於 $750$ MHz），
 因為其 1-bit 管線是最慢的數位校正路徑，把穩定頻寬壓得最低；它的勝出是 slicer 增益
 $\sqrt{2/\pi}/\sigma_{\mathrm{in}}$ 以近乎零功耗交付的輸入端雜訊壓垮，記為 $G_{\mathrm{bb}}=3$，
-把最佳值重新定位到 $20.8$ MHz / $158.2$ fs——溫和，並被一個 $12$-fs hunting limit cycle 設下基底。
+把最佳值重新定位到 $20.2$ MHz / $158.2$ fs——溫和，並被一個 $12$-fs hunting limit cycle 設下基底。
 它最親近的親戚是 <a href="12-adpll.zh.html">全數位 PLL</a>（第&nbsp;12 頁）：兩者都是數位輸入端
 迴路，而 bang-bang 檢測器事實上是現代 ADPLL 內部最常見的相位檢測器——但 bang-bang 的管線延遲
 更高，故其轉角（$214$ MHz）剛好坐在 ADPLL（$225$ MHz）之下。在 VCO 軸上它與
@@ -678,9 +678,9 @@ $\sqrt{2/\pi}/\sigma_{\mathrm{in}}$ 以近乎零功耗交付的輸入端雜訊�
       var opt = PLL.optimumBW('bbpll', {});
       var huntFs = Math.sqrt(PLL.totalJitterCurve('bbpll', {}).floor2) * 1e15;
       ro.innerHTML =
-        "<div class='r'><b>" + k.toFixed(2) + "</b><span>K_bbpll (PLL.kArch), corner f_c = f_BW = " + (PLL.fcArch('bbpll', {}) / 1e6).toFixed(0) + " MHz</span></div>" +
-        "<div class='r'><b>" + (PLL.sigmaVco('bbpll', {}) * 1e15).toFixed(1) + " fs</b><span>σ_PLL,VCO,bbpll = K·σ_c2c at σ_c2c = 30 fs — equals conv</span></div>" +
-        "<div class='r'><b>" + (k / kc).toFixed(2) + "×</b><span>vs conventional (K_conv = " + kc.toFixed(2) + ") — an exact tie at fixed BW</span></div>" +
+        "<div class='r'><b>" + k.toFixed(2) + "</b><span>K_bbpll (PLL.kArch), latency-limited corner f_c = " + (PLL.fcArch('bbpll', {}) / 1e6).toFixed(0) + " MHz</span></div>" +
+        "<div class='r'><b>" + (PLL.sigmaVco('bbpll', {}) * 1e15).toFixed(1) + " fs</b><span>σ_PLL,VCO,bbpll = K·σ_c2c at σ_c2c = 30 fs — highest of the divider loops</span></div>" +
+        "<div class='r'><b>" + (k / kc).toFixed(2) + "×</b><span>vs conventional (K_conv = " + kc.toFixed(2) + ", " + (PLL.sigmaVco('conv', {}) * 1e15).toFixed(1) + " fs) — the widest ratio, worst of the divider loops</span></div>" +
         "<div class='r'><b>" + (opt.fBWopt / 1e6).toFixed(1) + " MHz / " + (opt.sigmaTotalMin * 1e15).toFixed(1) + " fs</b><span>optimum-BW point, PLL.optimumBW('bbpll'); G_bb = " + GBB + ", hunting floor " + huntFs.toFixed(0) + " fs</span></div>";
     }
   })();
